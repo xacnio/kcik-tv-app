@@ -68,6 +68,21 @@
             android:theme="@style/Theme.KCIKTV.LauncherTransparent"
             android:launchMode="singleTask" />
 
+        <!-- TV channel profile and VOD playback -->
+        <activity
+            android:name=".tv.TvChannelProfileActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.KCIKTV.Fullscreen"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation" />
+
+        <activity
+            android:name=".tv.TvVodPlayerActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.KCIKTV.Fullscreen"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation" />
+
         <!-- Launcher Alias for App Icon -->
         <activity-alias
             android:name=".LauncherGreen"

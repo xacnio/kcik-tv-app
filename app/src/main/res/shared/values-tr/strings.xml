@@ -1439,4 +1439,10 @@
     <string name="active_chatters_sort_level">Seviye</string>
     <string name="active_chatters_sort_recent">Son görülme</string>
     <string name="active_chatters_sort_direction">Sıralamayı ters çevir</string>
+    <!-- TV channel profile & VOD -->
+    <string name="tv_profile">Profil</string>
+    <string name="tv_watch_live">Canlı izle</string>
+    <string name="tv_offline_profile_hint">Profil ve geçmiş yayınlar için OK\'a bas</string>
+    <string name="tv_vod_watched_percent">%%%d izlendi</string>
+    <string name="tv_rewind">Geri sar</string>
 </resources>

@@ -1439,4 +1439,10 @@
     <string name="active_chatters_sort_level">المستوى</string>
     <string name="active_chatters_sort_recent">آخر ظهور</string>
     <string name="active_chatters_sort_direction">عكس الترتيب</string>
+    <!-- TV channel profile & VOD -->
+    <string name="tv_profile">الملف الشخصي</string>
+    <string name="tv_watch_live">شاهد البث المباشر</string>
+    <string name="tv_offline_profile_hint">اضغط OK للملف الشخصي والبثوث السابقة</string>
+    <string name="tv_vod_watched_percent">تمت مشاهدة %d%%</string>
+    <string name="tv_rewind">ترجيع</string>
 </resources>

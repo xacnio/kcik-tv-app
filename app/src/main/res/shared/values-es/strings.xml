@@ -1439,4 +1439,10 @@
     <string name="active_chatters_sort_level">Nivel</string>
     <string name="active_chatters_sort_recent">Visto por última vez</string>
     <string name="active_chatters_sort_direction">Invertir el orden</string>
+    <!-- TV channel profile & VOD -->
+    <string name="tv_profile">Perfil</string>
+    <string name="tv_watch_live">Ver en directo</string>
+    <string name="tv_offline_profile_hint">Pulsa OK para ver el perfil y las emisiones anteriores</string>
+    <string name="tv_vod_watched_percent">%d %% visto</string>
+    <string name="tv_rewind">Retroceder</string>
 </resources>

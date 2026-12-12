@@ -1207,7 +1207,9 @@ class PlayerActivity : FragmentActivity() {
         channelSidebarAdapter = ChannelSidebarAdapter(mutableListOf(), 0, prefs.themeColor, java.util.Locale.getDefault().language, nextCursor != null, { pos ->
             currentChannelIndex = pos
             playCurrentChannelInternal()
-        }, { loadMoreChannels() })
+        }, { loadMoreChannels() }, { pos ->
+            allChannels.getOrNull(pos)?.let { openChannelProfile(it) }
+        })
         binding.sidebarRecyclerView.adapter = channelSidebarAdapter
     }
     
@@ -2220,7 +2222,9 @@ class PlayerActivity : FragmentActivity() {
         binding.sidebarLoadingBar.indeterminateTintList = ColorStateList.valueOf(themeColor)
         
         // Apply to Quick Menu Buttons
+        applyThemeToQuickButton(binding.btnProfileQuick, themeColor)
         applyThemeToQuickButton(binding.btnQualityQuick, themeColor)
+        applyThemeToQuickButton(binding.btnRewindQuick, themeColor)
         applyThemeToQuickButton(binding.btnRefreshQuick, themeColor)
         applyThemeToQuickButton(binding.btnStatsQuick, themeColor)
         applyThemeToQuickButton(binding.btnPipQuick, themeColor, Color.parseColor("#1976D2")) // Distinct Blue for PIP
@@ -2289,8 +2293,14 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun setupQuickMenu() {
+        binding.btnProfileQuick.setOnClickListener {
+            allChannels.getOrNull(currentChannelIndex)?.let { openChannelProfile(it) }
+        }
         binding.btnQualityQuick.setOnClickListener { toggleQualityMenu() }
         binding.btnRefreshQuick.setOnClickListener { hideAllOverlays(); playCurrentChannel() }
+        binding.btnRewindQuick.setOnClickListener {
+            allChannels.getOrNull(currentChannelIndex)?.let { openRewind(it) }
+        }
         binding.btnStatsQuick.setOnClickListener { toggleStats() }
     }
     
@@ -2650,6 +2660,7 @@ class PlayerActivity : FragmentActivity() {
 
         if (!channel.isLive) {
             updateChannelUIForOffline(channel)
+            showError(offlineMessage())
             return
         }
 
@@ -2896,6 +2907,7 @@ class PlayerActivity : FragmentActivity() {
         
         binding.btnQualityQuick.visibility = if (isLive) View.VISIBLE else View.GONE
         binding.btnStatsQuick.visibility = if (isLive) View.VISIBLE else View.GONE
+        binding.btnRewindQuick.visibility = if (isLive) View.VISIBLE else View.GONE
         binding.btnRefreshQuick.visibility = View.VISIBLE
         
         // Show PIP button: Always on TV, only for "Manual" mode on Mobile
@@ -3987,10 +3999,8 @@ class PlayerActivity : FragmentActivity() {
                 // In Quick Menu: allow left navigation between buttons, trap only at first visible button
                 if (currentState == MenuState.QUICK_MENU) {
                     val focused = currentFocus
-                    val isQualityVisible = binding.btnQualityQuick.visibility == View.VISIBLE
-                    // Trap at Quality if visible, otherwise trap at Refresh
-                    val firstButton = if (isQualityVisible) binding.btnQualityQuick else binding.btnRefreshQuick
-                    if (focused == firstButton) {
+                    // Profile is always the first button
+                    if (focused == binding.btnProfileQuick) {
                         return true // At first button, trap
                     }
                     // Otherwise let default focus handling move to previous button
@@ -3998,7 +4008,9 @@ class PlayerActivity : FragmentActivity() {
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 if (currentState == MenuState.NONE) {
-                    showInfoOverlay()
+                    // An offline channel has nothing to show; OK opens its profile with past broadcasts
+                    val channel = allChannels.getOrNull(currentChannelIndex)
+                    if (channel != null && !channel.isLive) openChannelProfile(channel) else showInfoOverlay()
                     return true
                 } else if (currentState == MenuState.INFO) {
                     showQuickMenu() // OK while info is visible opens Quick Menu
@@ -4251,6 +4263,48 @@ class PlayerActivity : FragmentActivity() {
         }
     }
 
+    private val channelProfileLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != TvChannelProfileActivity.RESULT_WATCH_LIVE) return@registerForActivityResult
+            val slug = result.data?.getStringExtra(TvChannelProfileActivity.EXTRA_SLUG) ?: return@registerForActivityResult
+            val index = allChannels.indexOfFirst { it.slug.equals(slug, ignoreCase = true) }
+            if (index < 0) return@registerForActivityResult
+            val channel = allChannels[index]
+            // Already watching it: onResume restarts playback.
+            if (index == currentChannelIndex && channel.isLive) return@registerForActivityResult
+            // The profile saw it live; the list entry may be stale. The stream URL is fetched by slug.
+            if (!channel.isLive) allChannels[index] = channel.copy(isLive = true)
+            currentChannelIndex = index
+            playCurrentChannel()
+        }
+
+    /** Back from rewinding: catch up with the live edge again. */
+    private val rewindLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+            if (allChannels.getOrNull(currentChannelIndex)?.isLive == true) playCurrentChannel()
+        }
+
+    /** Plays the ongoing broadcast from its DVR archive in the TV VOD player. */
+    private fun openRewind(channel: ChannelItem) {
+        hideAllOverlays()
+        rewindLauncher.launch(
+            TvVodPlayerActivity.dvrIntent(
+                this, channel.slug, channel.username, channel.title, channel.getEffectiveProfilePicUrl()
+            )
+        )
+    }
+
+    /** Opens the channel profile (header, follow, past broadcasts) on top of the player. */
+    private fun openChannelProfile(channel: ChannelItem) {
+        hideAllOverlays()
+        channelProfileLauncher.launch(
+            TvChannelProfileActivity.intent(this, channel.slug, channel.username, channel.getEffectiveProfilePicUrl())
+        )
+    }
+
+    private fun offlineMessage(): String =
+        getString(R.string.stream_offline) + "\n" + getString(R.string.tv_offline_profile_hint)
+
     private fun showError(msg: String) {
         binding.errorPanel.visibility = View.VISIBLE
         binding.errorText.text = msg
@@ -4331,7 +4385,7 @@ class PlayerActivity : FragmentActivity() {
         ivsPlayer?.pause()
         binding.playerView.visibility = View.GONE
         channelSidebarAdapter?.notifyItemChanged(currentIndex)
-        showError(getString(R.string.stream_offline))
+        showError(offlineMessage())
     }
     
     private fun markCurrentChannelOffline() {
@@ -4358,7 +4412,7 @@ class PlayerActivity : FragmentActivity() {
         // Update adapter if sidebar is open
         channelSidebarAdapter?.notifyItemChanged(currentChannelIndex)
         
-        showError(getString(R.string.stream_offline))
+        showError(offlineMessage())
     }
     private fun updateChannelUIForOffline(channel: ChannelItem) {
         binding.channelName.text = channel.username
@@ -4882,7 +4936,9 @@ class PlayerActivity : FragmentActivity() {
                 hideSearchPanel()
                 hideDrawer(immediate = true)
                 playCurrentChannel(showInfo = true)
-                
+                // Offline result: go straight to the profile with its past broadcasts
+                if (!channelItem.isLive) openChannelProfile(channelItem)
+
             }.onFailure {
                 binding.searchLoading.visibility = View.GONE
                 binding.searchErrorText.text = getString(R.string.search_no_result)

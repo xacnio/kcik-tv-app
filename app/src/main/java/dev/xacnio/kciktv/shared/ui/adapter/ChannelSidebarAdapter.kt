@@ -35,7 +35,9 @@ class ChannelSidebarAdapter(
     private var languageCode: String = "en",
     private var hasMore: Boolean = false,
     private val onChannelSelected: (Int) -> Unit,
-    private val onLoadMore: () -> Unit
+    private val onLoadMore: () -> Unit,
+    /** Long-pressing OK on a channel; the TV player opens that channel's profile. */
+    private val onChannelLongPressed: ((Int) -> Unit)? = null
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     companion object {
@@ -180,6 +182,11 @@ class ChannelSidebarAdapter(
                     // Then change channel
                     onChannelSelected(position)
                 }
+            }
+            holder.itemView.setOnLongClickListener {
+                val callback = onChannelLongPressed ?: return@setOnLongClickListener false
+                callback(holder.adapterPosition)
+                true
             }
         } else if (holder is LoadMoreViewHolder) {
             holder.txtLoadMore.text = holder.itemView.context.getString(R.string.load_more)

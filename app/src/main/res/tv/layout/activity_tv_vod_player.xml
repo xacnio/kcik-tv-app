@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fullscreen VOD / clip playback on TV: bottom HUD with chat and quality actions,
+     a chat replay panel on the right and a quality list. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:keepScreenOn="true">
+
+    <!-- Video and HUD; its end margin makes room for the chat panel. -->
+    <FrameLayout
+        android:id="@+id/vodStage"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <com.amazonaws.ivs.player.PlayerView
+            android:id="@+id/vodPlayerView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center" />
+
+        <ProgressBar
+            android:id="@+id/vodLoading"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/brand_green" />
+
+        <ImageView
+            android:id="@+id/vodPausedIcon"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:layout_gravity="center"
+            android:padding="20dp"
+            android:background="@drawable/bg_play_button"
+            android:src="@drawable/ic_pause"
+            android:visibility="gone"
+            android:importantForAccessibility="no" />
+
+        <LinearLayout
+            android:id="@+id/vodHud"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:background="@drawable/tv_vod_hud_scrim"
+            android:orientation="vertical"
+            android:paddingStart="48dp"
+            android:paddingEnd="48dp"
+            android:paddingTop="72dp"
+            android:paddingBottom="24dp">
+
+            <!-- Channel row -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/vodHudAvatar"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="10dp"
+                    android:visibility="gone"
+                    android:importantForAccessibility="no" />
+
+                <TextView
+                    android:id="@+id/vodHudChannel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/brand_green"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/vodHudLiveBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:background="@drawable/bg_live_badge"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:paddingTop="1dp"
+                    android:paddingBottom="1dp"
+                    android:text="@string/live"
+                    android:textAllCaps="true"
+                    android:textColor="@color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/vodHudTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/white"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:shadowColor="#99000000"
+                android:shadowRadius="6" />
+
+            <!-- Seek bar with a thumb and, while seeking, the target time above it -->
+            <FrameLayout
+                android:id="@+id/vodSeekArea"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="2dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <TextView
+                    android:id="@+id/vodSeekChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|start"
+                    android:background="@drawable/tv_vod_seek_chip"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:textColor="#000000"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:fontFeatureSettings="tnum"
+                    android:visibility="invisible" />
+
+                <ProgressBar
+                    android:id="@+id/vodHudProgress"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="6dp"
+                    android:layout_gravity="bottom"
+                    android:layout_marginBottom="9dp"
+                    android:max="1000"
+                    android:progressDrawable="@drawable/tv_vod_progress" />
+
+                <View
+                    android:id="@+id/vodSeekThumb"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="bottom|start"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_circle" />
+            </FrameLayout>
+
+            <!-- Times -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/vodHudTime"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textColor="@color/white"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:fontFeatureSettings="tnum" />
+
+                <TextView
+                    android:id="@+id/vodHudDuration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#B3FFFFFF"
+                    android:textSize="14sp"
+                    android:fontFeatureSettings="tnum" />
+            </LinearLayout>
+
+            <!-- Actions -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:layout_marginStart="-8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <include
+                    android:id="@+id/btnVodLive"
+                    layout="@layout/item_tv_vod_action"
+                    android:visibility="gone" />
+
+                <include
+                    android:id="@+id/btnVodChat"
+                    layout="@layout/item_tv_vod_action" />
+
+                <include
+                    android:id="@+id/btnVodSpeed"
+                    layout="@layout/item_tv_vod_action" />
+
+                <include
+                    android:id="@+id/btnVodQuality"
+                    layout="@layout/item_tv_vod_action" />
+
+                <include
+                    android:id="@+id/btnVodFormat"
+                    layout="@layout/item_tv_vod_action" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/vodQualityPopup"
+            android:layout_width="200dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_marginTop="24dp"
+            android:layout_marginStart="40dp"
+            android:layout_marginBottom="130dp"
+            android:background="@drawable/sidebar_background"
+            android:orientation="vertical"
+            android:padding="8dp"
+            android:elevation="12dp"
+            android:visibility="gone">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/vodQualityList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Chat replay -->
+    <LinearLayout
+        android:id="@+id/vodChatPanel"
+        android:layout_width="300dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="@drawable/chat_panel_background"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/vodChatList"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:scrollbars="none"
+            android:overScrollMode="never"
+            android:focusable="false"
+            android:descendantFocusability="blocksDescendants"
+            android:fadingEdgeLength="24dp"
+            android:requiresFadingEdge="vertical" />
+    </LinearLayout>
+</FrameLayout>
