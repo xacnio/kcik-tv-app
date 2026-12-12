@@ -21,7 +21,14 @@ data class WebChannelVideo(
     /** Current video id (UUIDv7). This is the id the playback endpoint accepts. */
     @SerializedName("id") val id: String?,
     @SerializedName("start_time") val startTime: String?,
-    @SerializedName("is_live") val isLive: Boolean?
+    @SerializedName("is_live") val isLive: Boolean?,
+    /** A frame from this broadcast (the legacy list only has the channel's current thumbnail). */
+    @SerializedName("thumbnail") val thumbnail: WebVideoThumbnail?
+)
+
+data class WebVideoThumbnail(
+    @SerializedName("src") val src: String?,
+    @SerializedName("srcset") val srcset: String?
 )
 
 /** Body for POST web.kick.com/api/v1/stream/{videoId}/playback */

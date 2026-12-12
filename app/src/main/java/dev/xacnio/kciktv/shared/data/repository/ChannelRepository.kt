@@ -88,30 +88,34 @@ class ChannelRepository {
 
     /**
      * The legacy list still carries old UUIDs for older broadcasts, while the playback
-     * endpoint only accepts the current ids. Replace them by matching on start time.
-     * Any failure leaves the list unchanged.
+     * endpoint only accepts the current ids. It also gives every item the channel's
+     * current thumbnail. Take the id and a frame of each broadcast from the web list,
+     * matching on start time. Any failure leaves the list unchanged.
      */
     private suspend fun withCurrentVideoIds(videos: List<ListChannelVideo>): List<ListChannelVideo> {
         val channelId = videos.firstNotNullOfOrNull { it.channelId } ?: return videos
-        val currentIds = try {
+        val current = try {
             val response = liveStreamsService.getChannelVideoIds(channelId)
             response.body()?.data.orEmpty()
                 .mapNotNull { v ->
                     val start = parseVideoStartSeconds(v.startTime)
-                    if (v.id.isNullOrBlank() || start == 0L) null else start to v.id
+                    if (v.id.isNullOrBlank() || start == 0L) null else start to v
                 }
                 .toMap()
         } catch (e: Exception) {
             Log.w(TAG, "Current video ids unavailable: ${e.message}")
             return videos
         }
-        if (currentIds.isEmpty()) return videos
+        if (current.isEmpty()) return videos
 
         return videos.map { item ->
-            val detail = item.video ?: return@map item
-            val currentId = currentIds[parseVideoStartSeconds(item.startTime ?: item.createdAt)]
-            if (currentId == null || currentId == detail.uuid) item
-            else item.copy(video = detail.copy(uuid = currentId))
+            val match = current[parseVideoStartSeconds(item.startTime ?: item.createdAt)] ?: return@map item
+            val detail = item.video
+            val thumb = match.thumbnail?.src?.takeIf { it.isNotBlank() }
+            item.copy(
+                video = if (detail != null && match.id != null) detail.copy(uuid = match.id) else detail,
+                thumbnail = thumb?.let { VideoThumbnail(src = it, srcset = match.thumbnail?.srcset) } ?: item.thumbnail
+            )
         }
     }
 
