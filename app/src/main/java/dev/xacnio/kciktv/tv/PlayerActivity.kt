@@ -131,6 +131,7 @@ import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 import dev.xacnio.kciktv.shared.PlaybackService
 import dev.xacnio.kciktv.shared.data.api.UserResponse
 import dev.xacnio.kciktv.shared.data.model.ChannelDetailResponse
+import dev.xacnio.kciktv.shared.data.model.ListChannelVideo
 import dev.xacnio.kciktv.R
 import dev.xacnio.kciktv.BuildConfig
 
@@ -141,8 +142,9 @@ class PlayerActivity : FragmentActivity() {
     private var originalThemeColor: Int = 0
 
     private lateinit var binding: ActivityPlayerBinding
-    private lateinit var prefs: AppPreferences
-    private var ivsPlayer: Player? = null
+    internal lateinit var prefs: AppPreferences
+    internal var ivsPlayer: Player? = null
+    private lateinit var tvVodManager: TvVodManager
 
     private val isPipMode: Boolean
         get() = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && isInPictureInPictureMode
@@ -756,6 +758,7 @@ class PlayerActivity : FragmentActivity() {
         // Always use IVS Player
         binding.playerView.visibility = View.VISIBLE
         initializeIVSPlayer()
+        tvVodManager = TvVodManager(this, repository)
         applySettings() // Call after setup
         setupDrawer()
         setupSearch()
@@ -1235,6 +1238,10 @@ class PlayerActivity : FragmentActivity() {
         binding.btnListFollowing.setOnClickListener { switchListMode(ListMode.FOLLOWING) }
         binding.btnDrawerMyChannel.setOnClickListener { playMyChannel() }
         binding.btnDrawerSearch.setOnClickListener { showSearchPanel() }
+        binding.btnDrawerVods.setOnClickListener {
+            hideDrawer(immediate = true)
+            showChannelVodsSidebar()
+        }
         binding.btnDrawerLanguageFilter.setOnClickListener { showLanguageFilterSidebar() }
         binding.btnDrawerSettings.setOnClickListener { 
             hideDrawer(immediate = true)
@@ -1392,6 +1399,7 @@ class PlayerActivity : FragmentActivity() {
         applyThemeToDynamicButton(binding.btnListFollowing, themeColor, currentListMode == ListMode.FOLLOWING)
         applyThemeToDynamicButton(binding.btnDrawerMyChannel, themeColor, false)
         applyThemeToDynamicButton(binding.btnDrawerSearch, themeColor, currentListMode == ListMode.SEARCH)
+        applyThemeToDynamicButton(binding.btnDrawerVods, themeColor, sidebarContext == "vods")
         applyThemeToDynamicButton(binding.btnDrawerLanguageFilter, themeColor, sidebarContext == "LANGUAGE_FILTER")
         applyThemeToDynamicButton(binding.btnDrawerSettings, themeColor, false)
         applyThemeToDynamicButton(binding.drawerUserContainer, themeColor, false)
@@ -2178,6 +2186,7 @@ class PlayerActivity : FragmentActivity() {
         }
         
         if (event.contains("StreamerIsLive")) {
+            if (::tvVodManager.isInitialized && tvVodManager.isVodMode) return
             Log.d("PlayerActivity", "Received StreamerIsLive event! Refreshing channel to start playback...")
             stopRecoveryPolling() // Event is better than polling
             // Small delay to ensure HLS playlist is fully ready on server after event
@@ -2220,8 +2229,14 @@ class PlayerActivity : FragmentActivity() {
         binding.sidebarLoadingBar.indeterminateTintList = ColorStateList.valueOf(themeColor)
         
         // Apply to Quick Menu Buttons
+        applyThemeToQuickButton(binding.btnVodPlayPauseQuick, themeColor)
+        applyThemeToQuickButton(binding.btnVodRewindQuick, themeColor)
+        applyThemeToQuickButton(binding.btnVodForwardQuick, themeColor)
+        applyThemeToQuickButton(binding.btnVodSpeedQuick, themeColor)
         applyThemeToQuickButton(binding.btnQualityQuick, themeColor)
         applyThemeToQuickButton(binding.btnRefreshQuick, themeColor)
+        applyThemeToQuickButton(binding.btnVodsQuick, themeColor)
+        applyThemeToQuickButton(binding.btnVodBackToLiveQuick, themeColor, Color.parseColor("#E53935"))
         applyThemeToQuickButton(binding.btnStatsQuick, themeColor)
         applyThemeToQuickButton(binding.btnPipQuick, themeColor, Color.parseColor("#1976D2")) // Distinct Blue for PIP
         
@@ -2289,8 +2304,23 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun setupQuickMenu() {
+        binding.btnVodPlayPauseQuick.setOnClickListener {
+            tvVodManager.togglePlayPause()
+            updateVodQuickMenuControls()
+        }
+        binding.btnVodRewindQuick.setOnClickListener {
+            tvVodManager.seekBy(-10_000L)
+            updateUptimeDisplay()
+        }
+        binding.btnVodForwardQuick.setOnClickListener {
+            tvVodManager.seekBy(10_000L)
+            updateUptimeDisplay()
+        }
+        binding.btnVodSpeedQuick.setOnClickListener { showVodSpeedSidebar() }
         binding.btnQualityQuick.setOnClickListener { toggleQualityMenu() }
         binding.btnRefreshQuick.setOnClickListener { hideAllOverlays(); playCurrentChannel() }
+        binding.btnVodsQuick.setOnClickListener { showChannelVodsSidebar() }
+        binding.btnVodBackToLiveQuick.setOnClickListener { exitVodToLive() }
         binding.btnStatsQuick.setOnClickListener { toggleStats() }
     }
     
@@ -2404,7 +2434,13 @@ class PlayerActivity : FragmentActivity() {
 
                     hideError()
                     resetRetryCount()
-                    startStabilityWatchdog()
+                    val isVod = ::tvVodManager.isInitialized && tvVodManager.isVodMode
+                    if (isVod) {
+                        tvVodManager.onPlayerReadyOrPlaying()
+                        updateVodQuickMenuControls()
+                    } else {
+                        startStabilityWatchdog()
+                    }
                     
                     // Start background audio service immediately when playback starts (like a music player)
                     // This prevents audio interruption when screen is locked
@@ -2424,16 +2460,29 @@ class PlayerActivity : FragmentActivity() {
                             binding.offlineBannerView.visibility = View.GONE
                             hideError()
                             resetRetryCount()
-                            startStabilityWatchdog()
+                            if (!(::tvVodManager.isInitialized && tvVodManager.isVodMode)) {
+                                startStabilityWatchdog()
+                            }
                         }
                     }, 150)
                 } else if (state == Player.State.READY) {
                     binding.sidebarLoadingBar.visibility = View.GONE
                     stopStabilityWatchdog()
+                    if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+                        tvVodManager.onPlayerReadyOrPlaying()
+                        updateVodQuickMenuControls()
+                    }
                 } else if (state == Player.State.ENDED) {
                     stopStabilityWatchdog()
-                    allChannels.getOrNull(currentChannelIndex)?.let { updateChannelUIForOffline(it) }
-                    startRecoveryPolling()
+                    if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+                        val slug = tvVodManager.currentChannel?.slug
+                        tvVodManager.clearCurrentWatchProgress()
+                        tvVodManager.stopVodPlayback(restoreLiveFlags = true)
+                        showChannelVodsSidebar(slug)
+                    } else {
+                        allChannels.getOrNull(currentChannelIndex)?.let { updateChannelUIForOffline(it) }
+                        startRecoveryPolling()
+                    }
                 } else {
                     stopStabilityWatchdog()
                 }
@@ -2442,6 +2491,11 @@ class PlayerActivity : FragmentActivity() {
                 updateMediaSessionState()
             }
             override fun onError(exception: PlayerException) {
+                if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+                    binding.sidebarLoadingBar.visibility = View.GONE
+                    Toast.makeText(this@PlayerActivity, getString(R.string.error_generic), Toast.LENGTH_SHORT).show()
+                    return
+                }
                 scheduleRetry()
             }
             override fun onQualityChanged(quality: Quality) {
@@ -2598,6 +2652,9 @@ class PlayerActivity : FragmentActivity() {
     
     private fun playCurrentChannel(useZapDelay: Boolean = false, showInfo: Boolean = true, keepBanner: Boolean = false, isRetry: Boolean = false) {
         if (allChannels.isEmpty()) return
+        if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+            tvVodManager.stopVodPlayback(restoreLiveFlags = true)
+        }
         
         stopRecoveryPolling()
         if (!isRetry) {
@@ -2890,34 +2947,36 @@ class PlayerActivity : FragmentActivity() {
         
         currentState = MenuState.QUICK_MENU
         
-        // Quality available only for live streams
+        val isVod = ::tvVodManager.isInitialized && tvVodManager.isVodMode
         val currentChannel = allChannels.getOrNull(currentChannelIndex)
         val isLive = currentChannel?.isLive == true
-        
-        binding.btnQualityQuick.visibility = if (isLive) View.VISIBLE else View.GONE
-        binding.btnStatsQuick.visibility = if (isLive) View.VISIBLE else View.GONE
-        binding.btnRefreshQuick.visibility = View.VISIBLE
-        
-        // Show PIP button: Always on TV, only for "Manual" mode on Mobile
         val showPipButton = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && 
                            (isTvDevice() || !prefs.autoPipEnabled)
-        binding.btnPipQuick.visibility = if (showPipButton) View.VISIBLE else View.GONE
-        
-        // Set focus navigation for PIP button based on visible buttons
-        if (showPipButton) {
-            if (isLive) {
-                // Stats visible: Stats -> PIP
-                binding.btnStatsQuick.nextFocusRightId = R.id.btnPipQuick
-                binding.btnPipQuick.nextFocusLeftId = R.id.btnStatsQuick
-            } else {
-                // Stats hidden: Refresh -> PIP
-                binding.btnRefreshQuick.nextFocusRightId = R.id.btnPipQuick
-                binding.btnPipQuick.nextFocusLeftId = R.id.btnRefreshQuick
-            }
-        } else {
-            // Reset focus navigation
-            binding.btnStatsQuick.nextFocusRightId = View.NO_ID
-            binding.btnRefreshQuick.nextFocusRightId = View.NO_ID
+
+        // VOD-only controls
+        val vodVisibility = if (isVod) View.VISIBLE else View.GONE
+        binding.btnVodPlayPauseQuick.visibility = vodVisibility
+        binding.btnVodRewindQuick.visibility = vodVisibility
+        binding.btnVodForwardQuick.visibility = vodVisibility
+        binding.btnVodSpeedQuick.visibility = vodVisibility
+        binding.btnVodBackToLiveQuick.visibility = if (isVod && allChannels.isNotEmpty()) View.VISIBLE else View.GONE
+
+        // Live / shared controls
+        binding.btnQualityQuick.visibility = if (isVod || isLive) View.VISIBLE else View.GONE
+        binding.btnRefreshQuick.visibility = if (isVod) View.GONE else View.VISIBLE
+        binding.btnVodsQuick.visibility = if (isVod || currentChannel != null) View.VISIBLE else View.GONE
+        binding.btnStatsQuick.visibility = if (!isVod && isLive) View.VISIBLE else View.GONE
+        binding.btnPipQuick.visibility = if (!isVod && showPipButton) View.VISIBLE else View.GONE
+
+        if (isVod) {
+            updateVodQuickMenuControls()
+        }
+
+        // Chain horizontal D-pad focus cleanly across all currently visible quick-menu buttons
+        val visibleButtons = getVisibleQuickMenuButtons()
+        visibleButtons.forEachIndexed { index, button ->
+            button.nextFocusLeftId = if (index > 0) visibleButtons[index - 1].id else View.NO_ID
+            button.nextFocusRightId = if (index < visibleButtons.lastIndex) visibleButtons[index + 1].id else View.NO_ID
         }
         
         // PIP button click handler
@@ -2926,7 +2985,7 @@ class PlayerActivity : FragmentActivity() {
             enterPipMode()
         }
         
-        val targetButton = if (isLive) binding.btnQualityQuick else binding.btnRefreshQuick
+        val targetButton = visibleButtons.firstOrNull() ?: binding.btnRefreshQuick
         
         if (prefs.animationsEnabled) {
             binding.quickMenuOverlay.translationY = 50f
@@ -3970,9 +4029,7 @@ class PlayerActivity : FragmentActivity() {
                 // In Quick Menu: allow right navigation between buttons, trap only at last visible button
                 if (currentState == MenuState.QUICK_MENU) {
                     val focused = currentFocus
-                    val isPipVisible = binding.btnPipQuick.visibility == View.VISIBLE
-                    // Trap at PIP if visible, otherwise trap at Stats
-                    val lastButton = if (isPipVisible) binding.btnPipQuick else binding.btnStatsQuick
+                    val lastButton = getVisibleQuickMenuButtons().lastOrNull()
                     if (focused == lastButton) {
                         return true // At last button, trap
                     }
@@ -3987,9 +4044,7 @@ class PlayerActivity : FragmentActivity() {
                 // In Quick Menu: allow left navigation between buttons, trap only at first visible button
                 if (currentState == MenuState.QUICK_MENU) {
                     val focused = currentFocus
-                    val isQualityVisible = binding.btnQualityQuick.visibility == View.VISIBLE
-                    // Trap at Quality if visible, otherwise trap at Refresh
-                    val firstButton = if (isQualityVisible) binding.btnQualityQuick else binding.btnRefreshQuick
+                    val firstButton = getVisibleQuickMenuButtons().firstOrNull()
                     if (focused == firstButton) {
                         return true // At first button, trap
                     }
@@ -4010,6 +4065,46 @@ class PlayerActivity : FragmentActivity() {
                         focused.performClick()
                         return true
                     }
+                }
+            }
+            // VOD media transport keys (active only during VOD playback)
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+                    tvVodManager.togglePlayPause()
+                    updateVodQuickMenuControls()
+                    showInfoOverlay()
+                    return true
+                }
+            }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+                    ivsPlayer?.play()
+                    updateVodQuickMenuControls()
+                    showInfoOverlay()
+                    return true
+                }
+            }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+                    ivsPlayer?.pause()
+                    tvVodManager.saveWatchProgress()
+                    updateVodQuickMenuControls()
+                    showInfoOverlay()
+                    return true
+                }
+            }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+                    tvVodManager.seekBy(-10_000L)
+                    showInfoOverlay()
+                    return true
+                }
+            }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+                    tvVodManager.seekBy(10_000L)
+                    showInfoOverlay()
+                    return true
                 }
             }
             // CH+ / CH- and Media Next/Previous buttons
@@ -4065,6 +4160,8 @@ class PlayerActivity : FragmentActivity() {
                         } else if (sidebarContext == "settings") {
                             showChannelSidebar(requestFocus = false)
                             showDrawer(focusType = "settings") // Drawer focus wins
+                        } else if (sidebarContext == "vod_speed") {
+                            showQuickMenu()
                         } else {
                             hideAllOverlays()
                         }
@@ -4090,7 +4187,11 @@ class PlayerActivity : FragmentActivity() {
                         return true
                     }
                     MenuState.QUALITY -> {
-                        showDrawer()
+                        if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+                            showQuickMenu()
+                        } else {
+                            showDrawer()
+                        }
                         return true
                     }
                     else -> { hideAllOverlays(); return true }
@@ -4121,10 +4222,12 @@ class PlayerActivity : FragmentActivity() {
         playCurrentChannel(useZapDelay = true) 
     }
     private fun refreshActiveChannelDetails() {
+        if (::tvVodManager.isInitialized && tvVodManager.isVodMode) return
         if (allChannels.isEmpty() || currentChannelIndex >= allChannels.size) return
         val activeChannel = allChannels[currentChannelIndex]
         lifecycleScope.launch {
             repository.getLiveStreamDetails(activeChannel.slug).onSuccess { details: LivestreamResponse ->
+                if (::tvVodManager.isInitialized && tvVodManager.isVodMode) return@onSuccess
                 // Check safety again inside coroutine as list might have cleared during API call
                 if (allChannels.isEmpty() || currentChannelIndex >= allChannels.size) return@onSuccess
                 
@@ -4158,6 +4261,7 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun refreshGlobalList() {
+        if (::tvVodManager.isInitialized && tvVodManager.isVodMode) return
         if (allChannels.isEmpty()) return
         
         // Save the slug of the currently watched channel
@@ -4692,14 +4796,17 @@ class PlayerActivity : FragmentActivity() {
         }
         ivsPlayer?.play()
         startRefreshTimer()
-        // Reconnect chat if it was visible
-        if (isChatVisible && allChannels.isNotEmpty()) {
+        // Reconnect chat if it was visible (live mode only)
+        if (isChatVisible && allChannels.isNotEmpty() && !(::tvVodManager.isInitialized && tvVodManager.isVodMode)) {
             val channel = allChannels[currentChannelIndex]
             connectToChat(channel.slug)
         }
     }
     override fun onDestroy() { 
         super.onDestroy()
+        if (::tvVodManager.isInitialized) {
+            tvVodManager.stopVodPlayback(restoreLiveFlags = false)
+        }
         try {
             unregisterReceiver(pipReceiver)
             unregisterReceiver(screenStateReceiver)
@@ -4740,6 +4847,16 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun updateUptimeDisplay() {
+        if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+            val pos = ivsPlayer?.position?.coerceAtLeast(0L) ?: 0L
+            val dur = ivsPlayer?.duration?.takeIf { it > 0L } ?: (tvVodManager.currentVideo?.duration ?: 0L)
+            val posStr = TvVodManager.formatDurationMs(pos)
+            val durStr = if (dur > 0L) " / ${TvVodManager.formatDurationMs(dur)}" else ""
+            val speedStr = if (tvVodManager.playbackSpeed != 1.0f) " • ${formatSpeedLabel(tvVodManager.playbackSpeed)}" else ""
+            binding.streamTimeBadge.text = "${getString(R.string.vod_title)} • $posStr$durStr$speedStr"
+            binding.streamTimeBadge.visibility = View.VISIBLE
+            return
+        }
         val start = streamCreatedAtMillis ?: return
         val now = System.currentTimeMillis()
         val diffSeconds = (now - start) / 1000
@@ -4944,6 +5061,9 @@ class PlayerActivity : FragmentActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+            tvVodManager.saveWatchProgress()
+        }
         
         // Don't do anything if entering PIP mode - player continues seamlessly
         if (isPipMode) {
@@ -4972,6 +5092,9 @@ class PlayerActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+            tvVodManager.saveWatchProgress()
+        }
         
         // On TV: Always stop playback when going to background (no background audio on TV)
         if (isTvDevice()) {
@@ -4994,6 +5117,7 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun startRecoveryPolling() {
+        if (::tvVodManager.isInitialized && tvVodManager.isVodMode) return
         stopRecoveryPolling()
         recoveryAttempts = 0
         Log.d("PlayerActivity", "Starting quick recovery polling for 1 minute...")
@@ -5044,6 +5168,294 @@ class PlayerActivity : FragmentActivity() {
                       }
                  }
              }
+        }
+    }
+
+    // ==================== TV VOD List & Playback ====================
+
+    private fun getVisibleQuickMenuButtons(): List<View> {
+        return listOf(
+            binding.btnVodPlayPauseQuick,
+            binding.btnVodRewindQuick,
+            binding.btnVodForwardQuick,
+            binding.btnVodSpeedQuick,
+            binding.btnQualityQuick,
+            binding.btnRefreshQuick,
+            binding.btnVodsQuick,
+            binding.btnVodBackToLiveQuick,
+            binding.btnStatsQuick,
+            binding.btnPipQuick
+        ).filter { it.visibility == View.VISIBLE }
+    }
+
+    private fun formatSpeedLabel(speed: Float): String {
+        val formatted = if (speed == speed.toInt().toFloat()) {
+            speed.toInt().toString()
+        } else {
+            speed.toString()
+        }
+        return getString(R.string.speed_x_format, formatted)
+    }
+
+    private fun updateVodQuickMenuControls() {
+        if (!::tvVodManager.isInitialized || !tvVodManager.isVodMode) return
+        val isPlaying = ivsPlayer?.state == Player.State.PLAYING || ivsPlayer?.state == Player.State.BUFFERING
+        binding.imgVodPlayPauseQuick.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+        binding.txtVodPlayPauseQuick.text = getString(if (isPlaying) R.string.pause else R.string.play)
+        binding.txtVodSpeedQuick.text = formatSpeedLabel(tvVodManager.playbackSpeed)
+    }
+
+    internal fun preparePlayerForVod(
+        channel: ChannelItem,
+        vodTitle: String,
+        categoryName: String?,
+        views: Int,
+        thumbnailUrl: String?
+    ) {
+        loadingJob?.cancel()
+        zapHandler.removeCallbacksAndMessages(null)
+        stopRecoveryPolling()
+        stopStabilityWatchdog()
+        hideError()
+        resetRetryCount()
+        refreshHandler.removeCallbacks(activeChannelRefreshRunnable)
+        if (isChatVisible) {
+            hideChat()
+        }
+
+        ivsPlayer?.pause()
+        binding.playerView.visibility = View.GONE
+        binding.offlineBannerView.visibility = View.GONE
+        binding.loadingThumbnailView.visibility = View.VISIBLE
+        binding.sidebarLoadingBar.visibility = View.VISIBLE
+
+        streamCreatedAtMillis = null
+        binding.channelName.text = channel.username
+        binding.streamTitle.text = vodTitle
+        binding.channelNumber.text = getString(R.string.vod_title)
+        binding.viewerCount.text = formatViewerCount(views)
+        binding.categoryName.text = CategoryUtils.getLocalizedCategoryName(
+            this,
+            categoryName ?: getString(R.string.vod_title),
+            channel.categorySlug
+        )
+        binding.viewerCount.visibility = View.VISIBLE
+        binding.categoryName.visibility = View.VISIBLE
+        binding.qualityBadge.visibility = View.VISIBLE
+        binding.viewerIcon.visibility = View.VISIBLE
+        binding.tagContainer.visibility = View.GONE
+        binding.channelName.isSelected = true
+        binding.streamTitle.isSelected = true
+        binding.categoryName.isSelected = true
+
+        currentProfileBitmap = null
+        Glide.with(this)
+            .asBitmap()
+            .load(channel.getEffectiveProfilePicUrl())
+            .circleCrop()
+            .into(object : CustomTarget<Bitmap>() {
+                override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
+                    currentProfileBitmap = resource
+                    binding.profileImage.setImageBitmap(resource)
+                }
+                override fun onLoadCleared(placeholder: Drawable?) {
+                    currentProfileBitmap = null
+                    binding.profileImage.setImageDrawable(placeholder)
+                }
+            })
+
+        val defaultThumb = Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
+        val thumbUrl = thumbnailUrl ?: defaultThumb
+        Glide.with(this)
+            .load(thumbUrl)
+            .apply(RequestOptions.bitmapTransform(BlurTransformation(25, 4)))
+            .placeholder(ColorDrawable(Color.BLACK))
+            .error(Glide.with(this).load(defaultThumb).apply(RequestOptions.bitmapTransform(BlurTransformation(25, 4))))
+            .into(binding.loadingThumbnailView)
+
+        updateUptimeDisplay()
+        showInfoOverlay()
+    }
+
+    private fun exitVodToLive() {
+        if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+            tvVodManager.stopVodPlayback(restoreLiveFlags = true)
+        }
+        hideAllOverlays()
+        if (allChannels.isNotEmpty()) {
+            playCurrentChannel(showInfo = true)
+        }
+    }
+
+    private fun showVodSpeedSidebar() {
+        val currentSpeed = tvVodManager.playbackSpeed
+        val items = TvVodManager.SUPPORTED_SPEEDS.map { speed ->
+            val label = if (speed == 1.0f) {
+                getString(R.string.speed_normal_1x)
+            } else {
+                formatSpeedLabel(speed)
+            }
+            SelectionItem(
+                id = "speed_$speed",
+                title = label,
+                isSelected = kotlin.math.abs(currentSpeed - speed) < 0.01f,
+                payload = speed
+            )
+        }
+        showSidebar(
+            title = getString(R.string.playback_speed_title),
+            items = items,
+            context = "vod_speed",
+            animate = sidebarContext != "vod_speed",
+            initialFocusId = items.firstOrNull { it.isSelected }?.id
+        ) { selected ->
+            val speed = selected.payload as? Float ?: return@showSidebar
+            tvVodManager.setPlaybackSpeed(speed)
+            updateVodQuickMenuControls()
+            updateUptimeDisplay()
+            hideAllOverlays()
+            showInfoOverlay()
+        }
+    }
+
+    private fun showChannelVodsSidebar(slugOverride: String? = null) {
+        val rawSlug = slugOverride
+            ?: (if (::tvVodManager.isInitialized && tvVodManager.isVodMode) {
+                tvVodManager.currentChannel?.slug
+            } else {
+                allChannels.getOrNull(currentChannelIndex)?.slug
+            })
+        val slug = rawSlug?.trim()?.lowercase().orEmpty()
+        if (slug.isEmpty()) {
+            showSearchPanel()
+            return
+        }
+
+        val videosLabel = getString(R.string.stream_videos_title)
+        binding.sidebarLoadingBar.visibility = View.VISIBLE
+        showSidebar(
+            title = "$videosLabel • $slug",
+            items = listOf(SelectionItem("loading_vods", getString(R.string.loading))),
+            context = "vods",
+            animate = sidebarContext != "vods"
+        ) { }
+
+        lifecycleScope.launch {
+            val detailsResult = repository.getChannelDetails(slug)
+            val videosResult = repository.getChannelVideos(slug)
+            binding.sidebarLoadingBar.visibility = View.GONE
+
+            // Only update sidebar if user hasn't closed or switched away from the VODs sidebar
+            if (currentState != MenuState.SIDEBAR || sidebarContext != "vods") return@launch
+
+            val detail = detailsResult.getOrNull()
+            val fallbackChannel = tvVodManager.currentChannel?.takeIf { it.slug.equals(slug, ignoreCase = true) }
+                ?: allChannels.firstOrNull { it.slug.equals(slug, ignoreCase = true) }
+
+            val channelItem = when {
+                detail != null -> ChannelItem.fromChannelDetailResponse(detail)
+                fallbackChannel != null -> fallbackChannel
+                else -> ChannelItem(
+                    id = "0",
+                    slug = slug,
+                    username = slug,
+                    title = null,
+                    viewerCount = 0,
+                    thumbnailUrl = null,
+                    profilePicUrl = null,
+                    playbackUrl = null,
+                    categoryName = null,
+                    categorySlug = null,
+                    language = null
+                )
+            }
+
+            val items = mutableListOf<SelectionItem>()
+
+            videosResult.onSuccess { rawVideos ->
+                val videos = rawVideos.sortedByDescending { v ->
+                    val rawTs = (v.startTime ?: v.createdAt ?: v.video?.createdAt ?: "").trim().replace(" ", "T")
+                    val ts = parseIsoDate(rawTs) ?: 0L
+                    if (ts > 0L) ts else v.id
+                }
+                if (videos.isEmpty()) {
+                    items.add(SelectionItem("empty_vods", getString(R.string.no_videos_found)))
+                } else {
+                    videos.forEach { v ->
+                        val vidKey = v.uuid ?: v.id.toString()
+                        val saved = prefs.getVodProgress(vidKey)
+                        val durStr = TvVodManager.formatDurationMs(v.duration ?: 0L)
+                        val rawDate = (v.startTime ?: v.createdAt ?: v.video?.createdAt ?: "").take(10)
+                        val datePart = if (rawDate.isNotEmpty()) " • $rawDate" else ""
+                        val titleText = v.sessionTitle ?: getString(R.string.vod_title)
+                        val resumePart = if (saved != null && saved.watchedDuration > 15_000L) {
+                            " [${TvVodManager.formatDurationMs(saved.watchedDuration)}]"
+                        } else {
+                            ""
+                        }
+                        val isPlayingThis = tvVodManager.isVodMode &&
+                            ((!v.uuid.isNullOrBlank() && tvVodManager.currentVideo?.uuid == v.uuid) ||
+                                (v.uuid.isNullOrBlank() && tvVodManager.currentVideo?.id == v.id))
+
+                        items.add(
+                            SelectionItem(
+                                id = "play_$vidKey",
+                                title = "[$durStr] $titleText$datePart$resumePart",
+                                isSelected = isPlayingThis,
+                                payload = v
+                            )
+                        )
+                        if (saved != null && saved.watchedDuration > 15_000L) {
+                            items.add(
+                                SelectionItem(
+                                    id = "restart_$vidKey",
+                                    title = "↺ 00:00 — $titleText",
+                                    isSelected = false,
+                                    payload = v
+                                )
+                            )
+                        }
+                    }
+                }
+            }.onFailure {
+                items.add(SelectionItem("err_vods", "${getString(R.string.error_generic)} (${getString(R.string.retry)})"))
+            }
+
+            val firstVodFocus = items.firstOrNull { it.isSelected }?.id
+                ?: items.firstOrNull { it.id.startsWith("play_") }?.id
+                ?: items.firstOrNull()?.id
+
+            showSidebar(
+                title = "$videosLabel • ${channelItem.username}",
+                items = items,
+                context = "vods",
+                animate = false,
+                initialFocusId = firstVodFocus
+            ) { selected ->
+                when {
+                    selected.id == "err_vods" -> showChannelVodsSidebar(slug)
+                    selected.id.startsWith("restart_") -> {
+                        val v = selected.payload as? ListChannelVideo ?: return@showSidebar
+                        val ch = if (channelItem.id == "0" && (v.channelId ?: v.channel?.id) != null) {
+                            channelItem.copy(id = (v.channelId ?: v.channel?.id ?: 0L).toString())
+                        } else {
+                            channelItem
+                        }
+                        hideAllOverlays()
+                        tvVodManager.playListVideo(v, ch, forceFromStart = true, explicitStartPositionMs = 0L)
+                    }
+                    selected.id.startsWith("play_") -> {
+                        val v = selected.payload as? ListChannelVideo ?: return@showSidebar
+                        val ch = if (channelItem.id == "0" && (v.channelId ?: v.channel?.id) != null) {
+                            channelItem.copy(id = (v.channelId ?: v.channel?.id ?: 0L).toString())
+                        } else {
+                            channelItem
+                        }
+                        hideAllOverlays()
+                        tvVodManager.playListVideo(v, ch)
+                    }
+                }
+            }
         }
     }
 }

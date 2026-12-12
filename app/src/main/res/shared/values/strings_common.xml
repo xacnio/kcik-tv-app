@@ -11,6 +11,10 @@
     <!-- Player Stats -->
     <string name="stat_fps">FPS</string>
 
+    <!-- TV VOD Seek Controls -->
+    <string name="tv_vod_rewind_10">-10s</string>
+    <string name="tv_vod_forward_10">+10s</string>
+
     <!-- Format Strings -->
     <string name="slow_mode_countdown_format">%ds</string>
     <string name="video_quality_format">%1$dp%2$d</string>
