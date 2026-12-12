@@ -4,7 +4,8 @@ import re
 import sys
 
 # Configuration
-RES_DIR = r"d:\Coding\Github\Xacnio\kick-tv\app\src\main\res\shared"
+# Relative to this script, so it works on any machine and in CI.
+RES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "res", "shared")
 BASE_FILE = os.path.join(RES_DIR, "values", "strings.xml")
 
 def parse_line_structure(line):
@@ -139,7 +140,7 @@ def main():
     print("--- Strict Structural Integrity Check ---")
     if not os.path.exists(BASE_FILE):
         print(f"Base file not found: {BASE_FILE}")
-        return
+        sys.exit(1)
         
     with open(BASE_FILE, 'r', encoding='utf-8') as f:
         base_lines = f.readlines()
