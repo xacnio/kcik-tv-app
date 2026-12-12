@@ -77,9 +77,68 @@ class ChannelRepository {
         try {
             val response = channelService.getChannelVideos(slug)
             if (response.isSuccessful && response.body() != null) {
-                Result.success(response.body()!!)
+                Result.success(withCurrentVideoIds(response.body()!!))
             } else {
                 Result.failure(Exception("API error: ${response.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * The legacy list still carries old UUIDs for older broadcasts, while the playback
+     * endpoint only accepts the current ids. Replace them by matching on start time.
+     * Any failure leaves the list unchanged.
+     */
+    private suspend fun withCurrentVideoIds(videos: List<ListChannelVideo>): List<ListChannelVideo> {
+        val channelId = videos.firstNotNullOfOrNull { it.channelId } ?: return videos
+        val currentIds = try {
+            val response = liveStreamsService.getChannelVideoIds(channelId)
+            response.body()?.data.orEmpty()
+                .mapNotNull { v ->
+                    val start = parseVideoStartSeconds(v.startTime)
+                    if (v.id.isNullOrBlank() || start == 0L) null else start to v.id
+                }
+                .toMap()
+        } catch (e: Exception) {
+            Log.w(TAG, "Current video ids unavailable: ${e.message}")
+            return videos
+        }
+        if (currentIds.isEmpty()) return videos
+
+        return videos.map { item ->
+            val detail = item.video ?: return@map item
+            val currentId = currentIds[parseVideoStartSeconds(item.startTime ?: item.createdAt)]
+            if (currentId == null || currentId == detail.uuid) item
+            else item.copy(video = detail.copy(uuid = currentId))
+        }
+    }
+
+    /** Handles both "2026-12-11 23:26:07" (legacy) and "2026-12-11T23:26:07Z" (web). */
+    private fun parseVideoStartSeconds(value: String?): Long {
+        if (value.isNullOrBlank()) return 0L
+        return DateParseUtils.parseIsoDate(value.trim().replace(' ', 'T')) / 1000L
+    }
+
+    /**
+     * Resolves a playable signed HLS manifest for a video id. For a stream that is
+     * still live, [preferDvr] returns its DVR archive instead of the VOD manifest.
+     * The returned URL expires (about an hour), so resolve it again instead of storing it.
+     */
+    suspend fun getVideoPlaybackUrl(videoId: String, preferDvr: Boolean = false): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val response = liveStreamsService.getStreamPlayback(videoId.trim())
+            val urls = response.body()?.playbackUrl
+            val url = if (preferDvr) {
+                urls?.dvr?.takeIf { it.isNotBlank() } ?: urls?.vod?.takeIf { it.isNotBlank() }
+            } else {
+                urls?.vod?.takeIf { it.isNotBlank() } ?: urls?.dvr?.takeIf { it.isNotBlank() }
+            }
+            if (response.isSuccessful && url != null) {
+                Result.success(url)
+            } else {
+                Result.failure(Exception("Playback API error: ${response.code()}"))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -90,13 +149,56 @@ class ChannelRepository {
         try {
             val response = channelService.getVideo(id)
             if (response.isSuccessful && response.body() != null) {
-                Result.success(response.body()!!)
-            } else {
-                Result.failure(Exception("API error: ${response.code()}"))
+                return@withContext Result.success(response.body()!!)
             }
+            // kick.com/api/v1/video/{id} now returns 404; fall back to the playback endpoint.
+            getVideoFromPlayback(id) ?: Result.failure(Exception("API error: ${response.code()}"))
         } catch (e: Exception) {
-            Result.failure(e)
+            getVideoFromPlayback(id) ?: Result.failure(e)
         }
+    }
+
+    /**
+     * Builds a minimal [ChannelVideo] from the playback endpoint. It has no channel
+     * info, so callers fall back to the channel they already know. The start time is
+     * taken from the UUIDv7 id when possible; chat replay also reads it from the manifest.
+     */
+    private suspend fun getVideoFromPlayback(id: String): Result<ChannelVideo>? {
+        return try {
+            val response = liveStreamsService.getStreamPlayback(id.trim())
+            val body = response.body() ?: return null
+            val url = body.playbackUrl?.vod?.takeIf { it.isNotBlank() } ?: return null
+            val session = body.videoSession
+            val createdAt = uuidV7TimestampMs(session?.videoId ?: id)?.let { ms ->
+                java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+                    .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                    .format(java.util.Date(ms))
+            }
+            Result.success(
+                ChannelVideo(
+                    topId = null,
+                    topLiveStreamId = null,
+                    uuid = session?.videoId ?: id,
+                    createdAt = createdAt,
+                    updatedAt = null,
+                    topSessionTitle = session?.videoTitle,
+                    topDuration = session?.videoDurationSeconds?.let { it * 1000L },
+                    views = null,
+                    topLanguage = session?.languageCode,
+                    source = url,
+                    livestream = null
+                )
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** UUIDv7 ids start with a 48-bit Unix millisecond timestamp. */
+    private fun uuidV7TimestampMs(uuid: String): Long? {
+        val hex = uuid.replace("-", "")
+        if (hex.length != 32 || hex[12] != '7') return null
+        return hex.substring(0, 12).toLongOrNull(16)
     }
     
     /**

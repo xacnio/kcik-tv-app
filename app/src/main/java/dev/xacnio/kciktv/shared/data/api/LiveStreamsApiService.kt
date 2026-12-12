@@ -168,4 +168,26 @@ interface LiveStreamsApiService {
         @Query("lang_code") langCode: String
     ): Response<dev.xacnio.kciktv.shared.data.model.DropLivestreamsResponse>
 
+    /**
+     * Channel VOD list with current video ids (the legacy kick.com list still returns
+     * old UUIDs for older broadcasts, which the playback endpoint does not accept).
+     */
+    @retrofit2.http.Headers("Accept: application/json")
+    @GET("api/v1/channels/{channelId}/videos")
+    suspend fun getChannelVideoIds(
+        @Path("channelId") channelId: Long
+    ): Response<dev.xacnio.kciktv.shared.data.model.WebChannelVideosResponse>
+
+    /**
+     * Resolves a signed HLS manifest for a VOD (playback_url.vod) or, for a stream
+     * that is still live, its DVR archive (playback_url.dvr).
+     */
+    @retrofit2.http.Headers("Accept: application/json", "Content-Type: application/json")
+    @POST("api/v1/stream/{videoId}/playback")
+    suspend fun getStreamPlayback(
+        @Path("videoId") videoId: String,
+        @retrofit2.http.Body request: dev.xacnio.kciktv.shared.data.model.StreamPlaybackRequest =
+            dev.xacnio.kciktv.shared.data.model.StreamPlaybackRequest()
+    ): Response<dev.xacnio.kciktv.shared.data.model.StreamPlaybackResponse>
+
 }

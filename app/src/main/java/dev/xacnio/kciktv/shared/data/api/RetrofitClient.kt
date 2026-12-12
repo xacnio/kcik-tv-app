@@ -105,7 +105,8 @@ object RetrofitClient {
     private val CRITICAL_PROXY_PATH_PREFIXES = listOf(
         "/api/v2/channels/",
         "/api/v1/channels/",
-        "/api/v1/video/"
+        "/api/v1/video/",
+        "/api/v1/stream/"
     )
 
     // Resolves ProxyConfig live per connection so toggling the proxy applies without a restart.

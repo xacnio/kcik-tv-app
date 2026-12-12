@@ -59,6 +59,8 @@ class VodManager(
         super.onDestroy(owner)
     }
     private val TAG = "VodManager"
+    /** Path of Kick's signed, expiring VOD manifests (web.kick.com/api/v1/stream/manifest.m3u8?init=...). */
+    private val SIGNED_MANIFEST_PATH = "/api/v1/stream/manifest.m3u8"
     private val binding = activity.binding
     private val prefs = activity.prefs
     private val lifecycleScope = activity.lifecycleScope
@@ -665,12 +667,11 @@ class VodManager(
         activity.analytics.logVodView()
 
         binding.mentionsButton.visibility = View.GONE
-        val playbackUrl = video.source
-
-        if (playbackUrl != null) {
-            loadDirectUrl(playbackUrl, startPositionMs)
-        } else {
-            Toast.makeText(activity, activity.getString(R.string.video_url_not_found), Toast.LENGTH_SHORT).show()
+        // Kick's video lists now return an empty source, and signed manifests saved with
+        // watch progress expire, so those are resolved again from the video id below.
+        val knownUrl = video.source?.takeIf { it.isNotBlank() && !it.contains(SIGNED_MANIFEST_PATH) }
+        if (knownUrl != null) {
+            loadDirectUrl(knownUrl, startPositionMs)
         }
 
         binding.root.post {
@@ -700,6 +701,25 @@ class VodManager(
 
         val vodCreatedStr = video.video?.createdAt
         lifecycleScope.launch(Dispatchers.IO) {
+            val playbackUrl = knownUrl
+                ?: video.uuid?.takeIf { it.isNotBlank() }?.let { repository.getVideoPlaybackUrl(it).getOrNull() }
+            if (playbackUrl == null) {
+                withContext(Dispatchers.Main) {
+                    if (currentVideo === video) {
+                        activity.hideLoading()
+                        Toast.makeText(activity, activity.getString(R.string.video_url_not_found), Toast.LENGTH_SHORT).show()
+                    }
+                }
+                return@launch
+            }
+            if (knownUrl == null) {
+                val stillCurrent = withContext(Dispatchers.Main) {
+                    if (currentVideo !== video) false
+                    else { loadDirectUrl(playbackUrl, startPositionMs); true }
+                }
+                if (!stillCurrent) return@launch
+            }
+
             var chatroomIdValue = channel.id.toLongOrNull()
             
             // If ID is missing (e.g. from Continue Watching), try to fetch it using slug
@@ -724,16 +744,14 @@ class VodManager(
                 var finalStartTime = 0L
 
                 // 1. Try to fetch precise time from m3u8
-                if (playbackUrl != null) {
-                    try {
-                        val hlsTime = fetchHlsStartTime(playbackUrl)
-                        if (hlsTime != null && hlsTime > 0) {
-                            Log.d(TAG, "playVideo: Found precise HLS time: $hlsTime")
-                            finalStartTime = hlsTime
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "playVideo: HLS fetch failed", e)
+                try {
+                    val hlsTime = fetchHlsStartTime(playbackUrl)
+                    if (hlsTime != null && hlsTime > 0) {
+                        Log.d(TAG, "playVideo: Found precise HLS time: $hlsTime")
+                        finalStartTime = hlsTime
                     }
+                } catch (e: Exception) {
+                    Log.w(TAG, "playVideo: HLS fetch failed", e)
                 }
 
                 // 2. Fallback to createdAt string
