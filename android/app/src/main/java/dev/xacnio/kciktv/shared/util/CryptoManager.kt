@@ -1,11 +1,3 @@
-/**
- * File: CryptoManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Crypto.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.util
 
 import android.security.keystore.KeyGenParameterSpec
@@ -64,7 +56,7 @@ class CryptoManager {
             return "$iv$SEPARATOR$encrypted"
         } catch (e: Exception) {
             e.printStackTrace()
-            return data // Fallback to plain text or handle error
+            return data // falls back to plain text
         }
     }
 
@@ -80,7 +72,7 @@ class CryptoManager {
             val decryptedBytes = cipher.doFinal(encryptedBytes)
             return String(decryptedBytes)
         } catch (e: Exception) {
-            // E.g. data was not encrypted or KeyStore issue, return null or handle gracefully
+            // not encrypted, or a KeyStore issue
             return null
         }
     }

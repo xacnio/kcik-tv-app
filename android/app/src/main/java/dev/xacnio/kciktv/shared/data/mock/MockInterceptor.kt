@@ -7,11 +7,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 
-/**
- * OkHttp interceptor that returns synthetic responses when MockConfig.enabled is true.
- * Placed at the front of the interceptor chain so no real network call is made.
- * Must be added as the FIRST interceptor in RetrofitClient.okHttpClient.
- */
+/** Serves synthetic responses in mock mode; must be the first interceptor in RetrofitClient.okHttpClient. */
 class MockInterceptor : Interceptor {
 
     private val gson = Gson()
@@ -22,8 +18,8 @@ class MockInterceptor : Interceptor {
 
         val request = chain.request()
         val url = request.url
-        val host = url.host          // e.g. "kick.com", "web.kick.com", "search.kick.com"
-        val path = url.encodedPath   // e.g. "/api/v1/livestreams"
+        val host = url.host
+        val path = url.encodedPath
         val method = request.method
 
         // Let non-Kick hosts through (pravatar, picsum, etc.)
@@ -32,8 +28,6 @@ class MockInterceptor : Interceptor {
         }
 
         val body: String = when {
-
-            // ---- web.kick.com ----
 
             isWebKick(host) && path == "/api/v1/livestreams" ->
                 gson.toJson(MockDataFactory.buildLiveStreamsResponse())
@@ -53,8 +47,6 @@ class MockInterceptor : Interceptor {
 
             isWebKick(host) && path.contains("/api/v1/kicks/gifts") ->
                 """{"data":[]}"""
-
-            // ---- kick.com ----
 
             isMainKick(host) && path == "/api/v2/channels/followed-page" ->
                 gson.toJson(MockDataFactory.buildFollowedChannelsResponse())
@@ -122,7 +114,7 @@ class MockInterceptor : Interceptor {
                     gson.toJson(MockDataFactory.buildChatHistory(id))
                 } ?: emptyOk()
 
-            // Channel detail — must be last among channel/* patterns (catch-all)
+            // Catch-all: must stay last among the channels/* patterns.
             isMainKick(host) && path.matches(Regex("/api/v2/channels/[^/]+")) ->
                 slugFromPath(path, after = "channels/").let { slug ->
                     gson.toJson(MockDataFactory.buildChannelDetailResponse(slug))
@@ -136,7 +128,6 @@ class MockInterceptor : Interceptor {
                 return chain.proceed(request.newBuilder().url(newUrl).build())
             }
 
-            // Auth/pusher
             isMainKick(host) && path.contains("/pusher/auth") ->
                 """{"auth":"mock:mock"}"""
 
@@ -146,11 +137,8 @@ class MockInterceptor : Interceptor {
             isMainKick(host) && path.contains("/api/v2/channels/") ->
                 emptyOk() // any other channel sub-resource (bans, polls, predictions…)
 
-            // Websocket viewer token
             host.contains("websockets.kick.com") ->
                 """{"token":"mock_viewer_token"}"""
-
-            // ---- api.github.com ----
 
             host.contains("github.com") ->
                 MockDataFactory.buildGithubReleases()
@@ -167,10 +155,6 @@ class MockInterceptor : Interceptor {
             .build()
     }
 
-    // ------------------------------------------------------------------
-    // Helpers
-    // ------------------------------------------------------------------
-
     private fun isWebKick(host: String) = host == "web.kick.com"
     private fun isMainKick(host: String) = host == "kick.com"
 
@@ -181,11 +165,7 @@ class MockInterceptor : Interceptor {
         return Regex("/([0-9]+)/").find(path)?.groupValues?.getOrNull(1)?.toLongOrNull()
     }
 
-    /**
-     * Extracts a slug from a path segment.
-     * E.g. path="/api/v2/channels/my-channel/livestream", after="channels/", stripSuffix="/livestream"
-     * → "my-channel"
-     */
+    /** path="/api/v2/channels/my-channel/livestream", after="channels/", stripSuffix="/livestream" -> "my-channel". */
     private fun slugFromPath(
         path: String,
         after: String,
@@ -195,7 +175,6 @@ class MockInterceptor : Interceptor {
         if (idx < 0) return "unknown"
         var slug = path.substring(idx + after.length)
         if (stripSuffix != null) slug = slug.removeSuffix(stripSuffix)
-        // Remove any further path segments
         val slashIdx = slug.indexOf('/')
         if (slashIdx > 0) slug = slug.substring(0, slashIdx)
         return slug.ifBlank { "unknown" }

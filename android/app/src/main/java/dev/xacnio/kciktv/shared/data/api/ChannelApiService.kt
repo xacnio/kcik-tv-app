@@ -1,11 +1,3 @@
-/**
- * File: ChannelApiService.kt
- *
- * Description: Background service handling Channel Api tasks.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.api
 
 import dev.xacnio.kciktv.shared.data.model.ChannelDetailResponse
@@ -40,14 +32,8 @@ import dev.xacnio.kciktv.shared.data.model.ToggleFollowResponse
 import dev.xacnio.kciktv.shared.data.model.TopCategory
 import dev.xacnio.kciktv.shared.data.model.ViewerCountItem
 
-/**
- * Channel API service (kick.com)
- */
 interface ChannelApiService {
     
-    /**
-     * Returns information for a specific channel
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/channels/{slug}")
     suspend fun getChannel(
@@ -55,18 +41,12 @@ interface ChannelApiService {
         @Header("Authorization") token: String? = null
     ): Response<ChannelDetailResponse>
     
-    /**
-     * Returns live stream information for a specific channel
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/channels/{slug}/livestream")
     suspend fun getChannelLivestream(
         @Path("slug") slug: String
     ): Response<dev.xacnio.kciktv.shared.data.model.LivestreamResponseWrapper>
 
-    /**
-     * Returns the detailed list of followed channels (paginated)
-     */
     @Headers(
         "Accept: application/json",
         "Referer: https://kick.com/following"
@@ -77,9 +57,7 @@ interface ChannelApiService {
         @Query("cursor") cursor: Int? = null
     ): Response<FollowedChannelsResponse>
 
-    /**
-     * Returns live streams of followed channels from the v1 API (for thumbnail support)
-     */
+    /** v1, for its thumbnails. */
     @Headers(
         "Accept: application/json",
         "Referer: https://kick.com/following"
@@ -89,9 +67,7 @@ interface ChannelApiService {
         @Header("Authorization") token: String
     ): Response<List<LiveStreamItem>>
 
-    /**
-     * Returns emotes for a specific channel (channel emotes + global + emoji)
-     */
+    /** Channel emotes plus the global and emoji sets. */
     @Headers("Accept: application/json")
     @GET("emotes/{slug}")
     suspend fun getEmotes(
@@ -104,9 +80,6 @@ interface ChannelApiService {
     @retrofit2.http.Streaming
     suspend fun checkUrl(@retrofit2.http.Url url: String): Response<okhttp3.ResponseBody>
 
-    /**
-     * Returns the message history of a specific chatroom (v2)
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/chatrooms/{chatroomId}/messages")
     suspend fun getChatMessages(
@@ -114,9 +87,6 @@ interface ChannelApiService {
         @Query("nextCursor") cursor: String? = null
     ): Response<dev.xacnio.kciktv.shared.data.model.ChatHistoryResponse>
 
-    /**
-     * Returns user info for a specific channel (subscription status, badges, etc.)
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/channels/{channelSlug}/users/{userSlug}")
     suspend fun getChannelUserInfo(
@@ -125,9 +95,6 @@ interface ChannelApiService {
         @Header("Authorization") token: String? = null
     ): Response<dev.xacnio.kciktv.shared.data.model.ChannelUserResponse>
 
-    /**
-     * Returns personal relationship with a channel for the current authenticated user
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/channels/{slug}/me")
     suspend fun getChannelUserMe(
@@ -144,9 +111,6 @@ interface ChannelApiService {
         @Body body: okhttp3.RequestBody
     ): Response<okhttp3.ResponseBody>
 
-    /**
-     * Follows a channel
-     */
     @Headers("Accept: application/json")
     @POST("api/v2/channels/{slug}/follow")
     suspend fun followChannel(
@@ -154,9 +118,6 @@ interface ChannelApiService {
         @Header("Authorization") token: String
     ): Response<Void>
 
-    /**
-     * Unfollows a channel
-     */
     @Headers("Accept: application/json")
     @DELETE("api/v2/channels/{slug}/follow")
     suspend fun unfollowChannel(
@@ -165,9 +126,6 @@ interface ChannelApiService {
     ): Response<Void>
 
 
-    /**
-     * Returns chat identity for a specific user in a specific channel
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/channels/{channelId}/users/{userId}/identity")
     suspend fun getChatIdentity(
@@ -176,9 +134,6 @@ interface ChannelApiService {
         @Header("Authorization") token: String? = null
     ): Response<dev.xacnio.kciktv.shared.data.model.ChatIdentityResponse>
 
-    /**
-     * Updates chat identity for a specific user in a specific channel
-     */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json",
@@ -193,20 +148,12 @@ interface ChannelApiService {
         @retrofit2.http.Body body: okhttp3.RequestBody
     ): Response<Void>
 
-    /**
-     * Returns current viewer counts for given livestream IDs
-     * Example: current-viewers?ids[]=91649180
-     */
     @Headers("Accept: application/json")
     @GET("current-viewers")
     suspend fun getCurrentViewers(
         @Query("ids[]") livestreamId: Long
     ): Response<List<dev.xacnio.kciktv.shared.data.model.ViewerCountItem>>
 
-    /**
-     * Removes the pinned message from a channel
-     * DELETE https://kick.com/api/v2/channels/{slug}/pinned-message
-     */
     @Headers(
         "Accept: application/json",
         "Referer: https://kick.com/",
@@ -218,11 +165,7 @@ interface ChannelApiService {
         @Header("Authorization") token: String
     ): Response<Void>
 
-    /**
-     * Pins a message to a channel
-     * POST https://kick.com/api/v2/channels/{slug}/pinned-message
-     * Body: {"message": {...}, "duration": 1200}
-     */
+    /** Body: {"message": {...}, "duration": 1200}. */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json",
@@ -236,10 +179,6 @@ interface ChannelApiService {
         @retrofit2.http.Body body: okhttp3.RequestBody
     ): Response<Void>
 
-    /**
-     * Deletes a chat message
-     * DELETE https://kick.com/api/v2/chatrooms/{chatroomId}/messages/{messageId}
-     */
     @Headers(
         "Accept: application/json",
         "Referer: https://kick.com/",
@@ -252,11 +191,7 @@ interface ChannelApiService {
         @Header("Authorization") token: String
     ): Response<Void>
 
-    /**
-     * Timeout a user (temporary ban)
-     * POST https://kick.com/api/v2/channels/{channelId}/bans
-     * Body: {"banned_username": "username", "duration": 60, "permanent": false}
-     */
+    /** Body: {"banned_username": "username", "duration": 60, "permanent": false}. */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json",
@@ -270,11 +205,7 @@ interface ChannelApiService {
         @retrofit2.http.Body body: okhttp3.RequestBody
     ): Response<Void>
 
-    /**
-     * Permanently ban a user
-     * POST https://kick.com/api/v2/channels/{channelId}/bans
-     * Body: {"banned_username": "username", "permanent": true}
-     */
+    /** Body: {"banned_username": "username", "permanent": true}. */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json",
@@ -300,9 +231,6 @@ interface ChannelApiService {
         @Header("Authorization") token: String
     ): Response<Void>
 
-    /**
-     * Returns the list of banned users for a specific channel
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/channels/{slug}/bans")
     suspend fun getBans(
@@ -310,15 +238,8 @@ interface ChannelApiService {
         @Header("Authorization") token: String
     ): Response<List<dev.xacnio.kciktv.shared.data.model.BanItem>>
 
-    /**
-     * Updates chatroom settings (slow mode, followers only, subscribers only, emotes only)
-     * PUT https://kick.com/api/v2/channels/{slug}/chatroom
-     * Body examples: 
-     *   {"slow_mode": true, "message_interval": 15}
-     *   {"subscribers_mode": true}
-     *   {"followers_mode": true, "min_duration": 10}
-     *   {"emotes_mode": true}
-     */
+    /** Body, e.g. {"slow_mode": true, "message_interval": 15}, {"followers_mode": true, "min_duration": 10},
+     *  {"subscribers_mode": true} or {"emotes_mode": true}. */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json",
@@ -356,9 +277,6 @@ interface ChannelApiService {
         @Header("Authorization") token: String? = null
     ): Response<dev.xacnio.kciktv.shared.data.model.StreamInfoResponse>
 
-    /**
-     * Returns the message history of a specific user in a specific channel
-     */
     @Headers(
         "Accept: application/json",
         "Origin: https://dashboard.kick.com",
@@ -372,11 +290,7 @@ interface ChannelApiService {
         @Query("cursor") cursor: String? = null
     ): Response<dev.xacnio.kciktv.shared.data.model.ChatHistoryResponse>
 
-    /**
-     * Executes a chat command (e.g., /clear)
-     * POST https://kick.com/api/v2/channels/{slug}/chat-commands
-     * Body: {"command": "clear"}
-     */
+    /** Body: {"command": "clear"}. */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json",
@@ -390,9 +304,6 @@ interface ChannelApiService {
         @retrofit2.http.Body body: okhttp3.RequestBody
     ): Response<Void>
     
-    /**
-     * Returns loyalty rewards for the channel
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/channels/{slug}/rewards")
     suspend fun getChannelRewards(
@@ -400,7 +311,7 @@ interface ChannelApiService {
         @Query("is_enabled") isEnabled: Boolean = true
     ): Response<dev.xacnio.kciktv.shared.data.model.LoyaltyRewardsResponse>
 
-    /** Moderator: fetch all custom rewards (queue management). Requires auth. */
+    /** Moderator: all custom rewards, for queue management. */
     @Headers("Accept: application/json")
     @GET("api/v2/channels/{slug}/rewards")
     suspend fun getCustomChannelRewards(
@@ -455,9 +366,6 @@ interface ChannelApiService {
         @Body body: dev.xacnio.kciktv.shared.data.model.RedemptionBatchRequest
     ): Response<okhttp3.ResponseBody>
 
-    /**
-     * Redeems a loyalty reward
-     */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json"
@@ -470,9 +378,6 @@ interface ChannelApiService {
         @Body body: Map<String, String>
     ): Response<dev.xacnio.kciktv.shared.data.model.RedeemRewardResponse>
 
-    /**
-     * Gets user's loyalty points for the channel
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/channels/{slug}/points")
     suspend fun getChannelPoints(
@@ -480,11 +385,7 @@ interface ChannelApiService {
         @Header("Authorization") token: String
     ): Response<dev.xacnio.kciktv.shared.data.model.ChannelPointsResponse>
 
-    /**
-     * Votes in a channel poll
-     * POST https://kick.com/api/v2/channels/{slug}/polls/vote
-     * Body: {"id": option_id}
-     */
+    /** Body: {"id": optionId}. */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json",
@@ -498,11 +399,6 @@ interface ChannelApiService {
         @Body body: Map<String, Int>
     ): Response<Void>
 
-    /**
-     * Votes in a channel prediction
-     * POST https://kick.com/api/v2/channels/{slug}/predictions/vote
-     * Body: {"amount": amount, "outcome_id": "id"}
-     */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json",
@@ -516,10 +412,7 @@ interface ChannelApiService {
         @Body body: dev.xacnio.kciktv.shared.data.model.PredictionVoteRequest
     ): Response<dev.xacnio.kciktv.shared.data.model.PredictionVoteResponse>
 
-    /**
-     * Updates current prediction state (LOCKED, RESOLVED, CANCELLED)
-     * PATCH https://kick.com/api/v2/channels/{slug}/predictions/{id}
-     */
+    /** State: LOCKED, RESOLVED or CANCELLED. */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json",
@@ -567,11 +460,6 @@ interface ChannelApiService {
     @GET
     suspend fun getViewerToken(@Url url: String = "https://websockets.kick.com/viewer/v1/token"): Response<okhttp3.ResponseBody>
 
-    /**
-     * Creates a poll in the channel
-     * POST https://kick.com/api/v2/channels/{slug}/polls
-     * Body: {"duration":30,"result_display_duration":15,"options":["option1","option2"],"title":"question"}
-     */
     @Headers(
         "Accept: application/json",
         "Content-Type: application/json",
@@ -585,10 +473,6 @@ interface ChannelApiService {
         @Body body: dev.xacnio.kciktv.shared.data.model.CreatePollRequest
     ): Response<Void>
 
-    /**
-     * Deletes/ends the current poll in the channel
-     * DELETE https://kick.com/api/v2/channels/{slug}/polls
-     */
     @Headers(
         "Accept: application/json",
         "Referer: https://kick.com/",
@@ -631,7 +515,7 @@ interface ChannelApiService {
     suspend fun createClipDraft(
         @Path("slug") slug: String,
         @Header("Authorization") token: String,
-        @Body body: Map<String, String> = emptyMap() // Usually sent with an empty body
+        @Body body: Map<String, String> = emptyMap()
     ): Response<dev.xacnio.kciktv.shared.data.model.ClipResponse>
     
     @Headers(
@@ -663,19 +547,14 @@ interface ChannelApiService {
         @Path("slug") slug: String
     ): Response<List<dev.xacnio.kciktv.shared.data.model.ChannelLink>>
 
-    /**
-     * Returns clip play details including started_at for chat sync
-     */
+    /** Includes started_at, for chat sync. */
     @Headers("Accept: application/json")
     @GET("api/v2/clips/{clipId}/play")
     suspend fun getClipPlayDetails(
         @Path("clipId") clipId: String
     ): Response<dev.xacnio.kciktv.shared.data.model.ClipPlayResponse>
 
-    /**
-     * Returns chat history from a specific time for VOD/Clip replay
-     * https://web.kick.com/api/v1/chat/{channelId}/history?start_time=2026-01-16T15:06:29.688Z
-     */
+    /** For VOD/clip chat replay; start_time is ISO8601, e.g. 2026-01-16T15:06:29.688Z. */
     @Headers("Accept: application/json")
     @GET("api/v1/chat/{channelId}/history")
     suspend fun getChatHistoryFromTime(
@@ -690,20 +569,13 @@ interface ChannelApiService {
         @Path("id") id: String
     ): Response<dev.xacnio.kciktv.shared.data.model.ChannelVideo>
 
-    /**
-     * Returns chat rules for a specific channel
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/channels/{slug}/chatroom/rules")
     suspend fun getChatRules(
         @Path("slug") slug: String
     ): Response<dev.xacnio.kciktv.shared.data.model.ChatRulesResponse>
 
-    /**
-     * Returns browse clips list (global clips feed)
-     * GET https://kick.com/api/v2/clips
-     * Params: sort (date|view), time (day|week|month|all), cursor
-     */
+    /** Global clips feed. sort: date|view; time: day|week|month|all. */
     @Headers("Accept: application/json")
     @GET("api/v2/clips")
     suspend fun getBrowseClips(
@@ -712,10 +584,6 @@ interface ChannelApiService {
         @Query("cursor") cursor: String? = null
     ): Response<dev.xacnio.kciktv.shared.data.model.BrowseClipsResponse>
 
-    /**
-     * Returns clips for a specific category
-     * GET https://kick.com/api/v2/categories/{slug}/clips
-     */
     @Headers("Accept: application/json")
     @GET("api/v2/categories/{slug}/clips")
     suspend fun getCategoryClips(
@@ -731,9 +599,6 @@ interface ChannelApiService {
         @Header("Authorization") token: String? = null
     ): Response<dev.xacnio.kciktv.shared.data.model.ClipDownloadResponse>
 
-    /**
-     * Toggles follow status for a category
-     */
     @Headers("Accept: application/json")
     @POST("api/v1/subcategories/{slug}/toggle-follow")
     suspend fun toggleCategoryFollow(
@@ -741,9 +606,6 @@ interface ChannelApiService {
         @Header("Authorization") token: String
     ): Response<dev.xacnio.kciktv.shared.data.model.ToggleFollowResponse>
 
-    /**
-     * Returns top followed categories for the user
-     */
     @Headers("Accept: application/json")
     @GET("api/v1/user/categories/top")
     suspend fun getFollowedCategories(

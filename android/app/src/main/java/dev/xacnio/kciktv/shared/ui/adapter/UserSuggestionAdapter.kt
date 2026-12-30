@@ -1,11 +1,3 @@
-/**
- * File: UserSuggestionAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying User Suggestion lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.view.LayoutInflater
@@ -28,7 +20,7 @@ class UserSuggestionAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_command_suggestion, parent, false)
+            .inflate(R.layout.item_chat_suggest_user, parent, false)
         return ViewHolder(view)
     }
 

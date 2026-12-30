@@ -1,13 +1,3 @@
-/**
- * File: PlayerGestureManager.kt
- *
- * Description: Manages touch gestures on the player view.
- * It handles single taps for toggling overlays, double taps (disabled/handled elsewhere),
- * and complex swipe gestures for volume/brightness control or seeking, delegating touch events appropriately.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.annotation.SuppressLint
@@ -22,7 +12,6 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
 
     @SuppressLint("ClickableViewAccessibility")
     fun setupPlayerGestureDetector() {
-        // Initialize Gesture Detector for Rewind and Player Controls
         playerGestureDetector = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean {
                 return true
@@ -34,7 +23,6 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
                     return false
                 }
 
-                // Helper function to check if tap is within a view's bounds
                 fun isTapOnView(view: View): Boolean {
                     if (view.visibility != View.VISIBLE) return false
                     val location = IntArray(2)
@@ -49,7 +37,6 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
                 if (isTapOnView(activity.binding.chatOverlayContainer) ||
                     isTapOnView(activity.binding.predictionContainer) ||
                     isTapOnView(activity.binding.pinnedGiftsBlur)) {
-                    // Tap is on overlay element, don't toggle video overlay
                     return false
                 }
                 
@@ -70,12 +57,10 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
 
             override fun onLongPress(e: MotionEvent) {
                  try {
-                     // Handle Theatre Mode resizing on long press
                      if (activity.fullscreenToggleManager.isTheatreMode) {
                          activity.fullscreenToggleManager.toggleTheatreFitMode()
                      }
                  } catch (e: Exception) {
-                     // Safety catch
                  }
             }
             
@@ -100,7 +85,7 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
                 val isVisualLandscape = screenWidth > screenHeight
                 val effectiveLandscape = isLandscapeConfig || isFullscreen || isVisualLandscape
                 
-                val edgeMargin = 24 * activity.resources.displayMetrics.density // Reduced to 24dp (minimal system edge)
+                val edgeMargin = 24 * activity.resources.displayMetrics.density
                 
                 if (effectiveLandscape) {
                      android.util.Log.d("PlayerGesture", "onScroll: deltaX=$deltaX, deltaY=$deltaY, isSideChatVisible=$isSideChatVisible, effectiveLandscape=true (conf=$isLandscapeConfig, full=$isFullscreen, vis=$isVisualLandscape)")
@@ -109,15 +94,11 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
                 // In landscape, prioritize horizontal swipes for chat (split-view)
                 if (effectiveLandscape) {
                     if (kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY) * 1.1) {
-                        // Open Chat (Swipe Left)
-                        // Ignore if swipe starts from the right edge (Nav Gesture protection)
                         if (deltaX < -20 && !isSideChatVisible) {
                             android.util.Log.d("PlayerGesture", "onScroll: Open Chat Triggered")
-                            // Removing edge check to allow opening chat if app receives the touch
                             activity.fullscreenToggleManager.showSideChat()
                             return true
                         }
-                        // Hide Chat (Swipe Right)
                         if (deltaX > 20 && isSideChatVisible) {
                             android.util.Log.d("PlayerGesture", "onScroll: Hide Chat Triggered")
                             activity.fullscreenToggleManager.hideSideChat()
@@ -126,16 +107,12 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
                         // Consume horizontal moves anyway to block overlay tap
                         return true
                     } else if (kotlin.math.abs(deltaY) > kotlin.math.abs(deltaX) * 1.1) {
-                        // Vertical Swipe
-                        
-                        // Swipe Down -> Exit Fullscreen if in fullscreen
                         if (deltaY > 50) {
-                            // Helper to ignore top edge swipe (Notification Shade)
+                            // Ignore swipes from the top edge (notification shade).
                             if (e1.rawY < edgeMargin) {
                                 return false
                             }
 
-                            // Block Swipe Down in Theatre Mode
                             if (activity.fullscreenToggleManager.isTheatreMode) {
                                 return true
                             }
@@ -177,12 +154,10 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
                      android.util.Log.d("PlayerGesture", "onFling: deltaX=$deltaX, deltaY=$deltaY, effectiveLandscape=true")
                  }
 
-                // In landscape, prioritize horizontal swipes for chat (split-view)
                 if (effectiveLandscape) {
                      if (kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY)) {
                          if (deltaX < -30 && !activity.fullscreenToggleManager.isSideChatVisible) {
                              android.util.Log.d("PlayerGesture", "onFling: Open Chat Triggered")
-                             // Removing edge check to allow opening chat if app receives the touch
                              activity.fullscreenToggleManager.showSideChat()
                              return true
                          }
@@ -195,7 +170,6 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
                      }
                  }
 
-                 // Helper function to check if gesture started on overlay elements
                  fun isOnOverlayElement(): Boolean {
                      fun checkView(view: View): Boolean {
                          if (view.visibility != View.VISIBLE) return false
@@ -211,24 +185,20 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
                             checkView(activity.binding.pinnedGiftsBlur)
                  }
                  
-                 // Don't handle fling if it started on overlay elements (except side chat which we handle above)
+                 // Skip flings that started on overlay elements (side chat is handled above).
                  if (isOnOverlayElement()) return false
                  
-                 // Swipe Down (Vertical > Horizontal, Downwards) to Open Profile
-                 // Swipe Down (Vertical > Horizontal, Downwards)
-                 // Ignore if starting from top edge (Notification Shade)
+                 // Ignore swipes from the top edge (notification shade).
                  val topEdgeMargin = 24 * activity.resources.displayMetrics.density
                  if (e1.rawY < topEdgeMargin) {
                      return false
                  }
                  
                  if (kotlin.math.abs(deltaY) > kotlin.math.abs(deltaX) && deltaY > 150 && kotlin.math.abs(velocityY) > 100) {
-                      // Block Swipe Down in Theatre Mode
                       if (activity.fullscreenToggleManager.isTheatreMode) {
                           return true
                       }
 
-                      // If Fullscreen, exit fullscreen
                       if (activity.isFullscreen) {
                           activity.fullscreenToggleManager.exitFullscreen()
                           return true
@@ -254,32 +224,25 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
             
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    // Always notify drag manager of touch start
                     dragManager.onTouchDown(event.rawX, event.rawY)
-                    // Always pass to gesture detector so it can track onDown
+                    // Gesture detector needs every DOWN to track onDown.
                     playerGestureDetector.onTouchEvent(event)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (dragManager.isDragToMiniActive) {
-                        // Drag-to-mini is actively handling - don't pass to gesture detector
                         dragManager.onTouchMove(event.rawX, event.rawY)
                     } else {
-                        // Check if drag manager wants to start handling this
                         val handled = dragManager.onTouchMove(event.rawX, event.rawY)
                         if (!handled) {
-                            // Drag manager isn't interested, pass to gesture detector
                             playerGestureDetector.onTouchEvent(event)
                         }
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (dragManager.isDragToMiniActive) {
-                        // Drag-to-mini was active, let it handle the release
                         dragManager.onTouchUp(event.rawY)
                     } else {
-                        // Normal flow - pass to gesture detector
                         playerGestureDetector.onTouchEvent(event)
-                        // Overlay auto-hide timer
                         if (event.action == MotionEvent.ACTION_UP) {
                             if (activity.binding.videoOverlay.visibility == View.VISIBLE) {
                                 activity.mainHandler.removeCallbacks(activity.getHideOverlayRunnable())
@@ -301,7 +264,6 @@ class PlayerGestureManager(private val activity: MobilePlayerActivity) {
         activity.binding.sideChatContainer.setOnTouchListener(touchListener)
         activity.binding.videoContainer.setOnTouchListener(touchListener)
         
-        // Setup Rewind Button
         activity.binding.rewindButton.setOnClickListener {
             activity.handleRewindRequest()
         }

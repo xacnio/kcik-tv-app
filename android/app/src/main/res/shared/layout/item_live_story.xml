@@ -1,39 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="72dp"
+    android:layout_width="86dp"
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:gravity="center_horizontal"
     android:paddingHorizontal="4dp"
     android:paddingVertical="6dp"
-    android:background="?attr/selectableItemBackgroundBorderless">
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
-    <!-- Ring + profile pic + LIVE badge, all in a FrameLayout -->
+    <!-- Ring + profile pic + LIVE badge, all in a FrameLayout: the circle at its top, the badge
+         over the circle's foot (inside the frame, so nothing of it is cut off). -->
     <FrameLayout
-        android:layout_width="60dp"
-        android:layout_height="60dp">
+        android:id="@+id/liveStoryCircle"
+        android:layout_width="72dp"
+        android:layout_height="79dp"
+        android:clipChildren="false">
 
         <!-- Red gradient ring (outer) -->
         <View
             android:id="@+id/liveStoryRing"
-            android:layout_width="60dp"
-            android:layout_height="60dp"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:layout_gravity="top|center_horizontal"
             android:background="@drawable/bg_live_story_ring" />
 
         <!-- White gap between ring and image -->
         <View
-            android:layout_width="54dp"
-            android:layout_height="54dp"
-            android:layout_gravity="center"
+            android:layout_width="66dp"
+            android:layout_height="66dp"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="3dp"
             android:background="@drawable/bg_rounded_circle"
-            android:backgroundTint="#111111" />
+            android:backgroundTint="@color/page_bg" />
 
         <!-- Profile picture (circular) -->
         <ImageView
             android:id="@+id/liveStoryProfilePic"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
-            android:layout_gravity="center"
+            android:layout_width="62dp"
+            android:layout_height="62dp"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="5dp"
             android:scaleType="centerCrop"
             android:background="@drawable/bg_rounded_circle"
             android:backgroundTint="#1A1A1A"
@@ -43,15 +50,15 @@
         <TextView
             android:id="@+id/liveStoryBadge"
             android:layout_width="wrap_content"
-            android:layout_height="16dp"
+            android:layout_height="17dp"
             android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="-4dp"
-            android:paddingHorizontal="6dp"
+            android:paddingHorizontal="7dp"
+            android:includeFontPadding="false"
             android:text="@string/live"
-            android:textColor="#000000"
-            android:textSize="9sp"
+            android:textColor="#FFFFFF"
+            android:textSize="9.5sp"
             android:textStyle="bold"
-            android:background="@drawable/bg_live_badge"
+            android:background="@drawable/bg_live_chip"
             android:gravity="center" />
 
     </FrameLayout>
@@ -61,11 +68,11 @@
         android:id="@+id/liveStoryUsername"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="5dp"
         android:maxLines="1"
         android:ellipsize="end"
         android:gravity="center"
-        android:textColor="#FFFFFF"
-        android:textSize="11sp" />
+        android:textColor="#E6FFFFFF"
+        android:textSize="12sp" />
 
 </LinearLayout>

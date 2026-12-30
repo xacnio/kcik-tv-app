@@ -1,12 +1,3 @@
-/**
- * File: ActiveChattersManager.kt
- *
- * Description: Builds the Active Chatters bottom sheet — everyone seen this session with their
- * message counts, searchable, badge-filterable, grouped and sorted. A row opens user actions.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.os.Handler
@@ -35,7 +26,6 @@ import dev.xacnio.kciktv.shared.ui.utils.BadgeRenderUtils
 
 class ActiveChattersManager(private val activity: MobilePlayerActivity) {
 
-    /** One entry of the badge filter strip, carrying the art to draw for it. */
     private class BadgeFilterOption(
         val key: String,
         val v1: ChatBadge?,
@@ -92,7 +82,7 @@ class ActiveChattersManager(private val activity: MobilePlayerActivity) {
         }
 
     fun showSheet() {
-        val dialog = BottomSheetDialog(activity, R.style.Theme_KcikTV_Dialog)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.Theme_KcikTV_Dialog)
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_active_chatters, null)
         dialog.setContentView(view)
         activity.trackBottomSheet(dialog)
@@ -167,7 +157,6 @@ class ActiveChattersManager(private val activity: MobilePlayerActivity) {
                     filterViews[option.key] = addFilterOption(
                         filterStrip, option, badgeLabel(option.key, option), subscriberBadges
                     ) {
-                        // Tapping the active badge clears the filter
                         selectedBadgeKey = if (selectedBadgeKey == option.key) null else option.key
                         refresh()
                     }
@@ -268,8 +257,6 @@ class ActiveChattersManager(private val activity: MobilePlayerActivity) {
         dialog.show()
     }
 
-    // --- Badge filter strip ---
-
     /** One entry per badge worn by someone. Ignores the search so the strip stays put while typing. */
     private fun buildFilterOptions(chatters: List<ActiveChatter>): List<BadgeFilterOption> {
         val options = LinkedHashMap<String, BadgeFilterOption>()
@@ -336,8 +323,6 @@ class ActiveChattersManager(private val activity: MobilePlayerActivity) {
         strip.addView(itemView)
         return itemView
     }
-
-    // --- Grouping & sorting ---
 
     /** Flattens chatters into headers + rows. [badgeOptions] supplies badge-header art. */
     private fun buildItems(
@@ -425,8 +410,6 @@ class ActiveChattersManager(private val activity: MobilePlayerActivity) {
         return chatters.sortedWith(if (sortDescending) stable.reversed() else stable)
     }
 
-    // --- Labels ---
-
     private fun roleLabelRes(role: ChatterRole): Int = when (role) {
         ChatterRole.MODERATOR -> R.string.active_chatters_group_moderators
         ChatterRole.VIP -> R.string.active_chatters_group_vips
@@ -448,10 +431,8 @@ class ActiveChattersManager(private val activity: MobilePlayerActivity) {
         ChatterSort.RECENT -> R.string.active_chatters_sort_recent
     }
 
-    /**
-     * The badge's own wording instead of a table to keep in step with Kick: the API's `text`,
-     * else the name. Numeric text is a subscriber month count, not a label, so it falls back too.
-     */
+    /** Uses the badge's own `text` (else its name) instead of a local table to keep in step with Kick.
+     *  Numeric text is a subscriber month count, so it falls back to the name too. */
     private fun badgeLabel(key: String, option: BadgeFilterOption?): String {
         if (key == ChatterClassifier.NO_BADGE) return activity.getString(R.string.badge_name_none)
 

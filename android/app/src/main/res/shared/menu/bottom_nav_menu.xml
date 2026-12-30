@@ -13,6 +13,10 @@
         android:icon="@drawable/ic_heart_filled"
         android:title="@string/nav_following" />
     <item
+        android:id="@+id/nav_chats"
+        android:icon="@drawable/ic_nav_chats"
+        android:title="@string/nav_chats" />
+    <item
         android:id="@+id/nav_search"
         android:icon="@drawable/ic_search"
         android:title="@string/nav_search" />

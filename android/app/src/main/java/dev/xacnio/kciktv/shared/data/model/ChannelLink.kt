@@ -1,11 +1,3 @@
-/**
- * File: ChannelLink.kt
- *
- * Description: Implementation of Channel Link functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

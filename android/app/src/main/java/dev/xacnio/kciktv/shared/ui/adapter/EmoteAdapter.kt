@@ -1,11 +1,3 @@
-/**
- * File: EmoteAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Emote lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.view.LayoutInflater
@@ -51,16 +43,13 @@ class EmoteAdapter(
     fun setEmotes(newEmotes: List<Emote>) {
         items.clear()
         
-        // Separate normal and subscriber-only emotes
         val normalEmotes = newEmotes.filter { !it.subscribersOnly }
         val subscriberEmotes = newEmotes.filter { it.subscribersOnly }
         
-        // Add normal emotes
         normalEmotes.forEach { items.add(EmoteItem.EmoteEntry(it)) }
         
-        // Add subscriber section with divider if there are subscriber emotes
         if (subscriberEmotes.isNotEmpty()) {
-            items.add(EmoteItem.SectionHeader(null)) // Will display section header from resource
+            items.add(EmoteItem.SectionHeader(null))
             subscriberEmotes.forEach { items.add(EmoteItem.EmoteEntry(it)) }
         }
         
@@ -102,6 +91,34 @@ class EmoteAdapter(
 
     override fun getItemCount(): Int = items.size
 
+    /** Width of one grid cell (margins included); 0 until the list has been measured. */
+    private var cellWidth = 0
+
+    /** Equal cells so emotes run edge to edge; wide (collectible) emotes span as many cells as needed. */
+    fun setCellWidth(px: Int) {
+        if (px <= 0 || px == cellWidth) return
+        cellWidth = px
+        notifyDataSetChanged()
+    }
+
+    private fun sizeCell(view: View, drawable: android.graphics.drawable.Drawable?) {
+        if (cellWidth <= 0) return
+        val lp = view.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        val margins = lp.leftMargin + lp.rightMargin
+        var span = 1
+        if (drawable != null && drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+            val d = view.resources.displayMetrics.density
+            val art = 32 * d * drawable.intrinsicWidth / drawable.intrinsicHeight
+            val needed = art + view.paddingLeft + view.paddingRight + margins
+            span = kotlin.math.ceil(needed / cellWidth).toInt().coerceAtLeast(1)
+        }
+        val w = span * cellWidth - margins
+        if (lp.width != w) {
+            lp.width = w
+            view.layoutParams = lp
+        }
+    }
+
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         if (holder is EmoteViewHolder) {
             dev.xacnio.kciktv.shared.ui.utils.EmoteManager.unregisterViewer(holder.itemView.findViewById(R.id.emoteImage))
@@ -109,21 +126,15 @@ class EmoteAdapter(
         super.onViewRecycled(holder)
     }
     
-    /**
-     * Check if an emote can be used by the current user
-     * - For current channel emotes: check subscription status
-     * - For other channels' subscriber emotes: always allowed (user is subscribed to those channels)
-     */
+    /** Other channels' sub emotes are always usable: they only show up when the user is subscribed there. */
     private fun canUseEmote(emote: Emote): Boolean {
         if (!emote.subscribersOnly) return true
         
-        // If emote belongs to the current channel, check current channel subscription
         val emoteChannelId = emote.channelId
         if (emoteChannelId != null && currentChannelId != null && emoteChannelId == currentChannelId) {
             return isSubscribedToCurrentChannel
         }
         
-        // For other channels' subscriber emotes, always allow (they appear because user is subscribed there)
         return true
     }
 
@@ -133,14 +144,14 @@ class EmoteAdapter(
 
         fun bind(emote: Emote) {
             val size = (40 * itemView.context.resources.displayMetrics.density).toInt()
-            // Tag the view with this emote's ID so stale async callbacks can be discarded
+            // Lets stale async loads be discarded
             emoteImage.tag = emote.id
             emoteImage.setImageDrawable(null)
 
-            // Reset per bind: this holder is recycled, so it may arrive already revealed from
-            // whatever emote it showed last.
+            // A recycled holder may arrive already revealed.
             emotePlaceholder.visibility = View.VISIBLE
             emoteImage.visibility = View.INVISIBLE
+            sizeCell(itemView, null)
 
             dev.xacnio.kciktv.shared.ui.utils.EmoteManager.loadSynchronizedEmote(
                 itemView.context,
@@ -150,6 +161,7 @@ class EmoteAdapter(
             ) { sharedDrawable ->
                 if (emoteImage.tag == emote.id) {
                     emoteImage.setImageDrawable(sharedDrawable)
+                    sizeCell(itemView, sharedDrawable)
                     emotePlaceholder.visibility = View.GONE
                     emoteImage.visibility = View.VISIBLE
                 }
@@ -157,11 +169,15 @@ class EmoteAdapter(
 
             val canUse = canUseEmote(emote)
             
-            // Dim subscriber-only emotes if user cannot use them
             emoteImage.alpha = if (canUse) 1.0f else 0.4f
             
             itemView.setOnClickListener {
                 if (canUse) {
+                    emoteImage.animate().cancel()
+                    emoteImage.scaleX = 0.8f
+                    emoteImage.scaleY = 0.8f
+                    emoteImage.animate().scaleX(1f).scaleY(1f).setDuration(200)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()
                     onEmoteClick(emote)
                 } else {
                     android.widget.Toast.makeText(
@@ -172,7 +188,6 @@ class EmoteAdapter(
                 }
             }
             
-            // Long press to show emote name
             itemView.setOnLongClickListener {
                 val suffix = if (emote.subscribersOnly) itemView.context.getString(R.string.emote_subscriber_only_suffix) else ""
                 android.widget.Toast.makeText(itemView.context, emote.name + suffix, android.widget.Toast.LENGTH_SHORT).show()

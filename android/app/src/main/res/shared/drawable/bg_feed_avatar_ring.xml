@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ring around the channel avatar in the feeds. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#101114" />
+    <stroke android:width="2dp" android:color="#E6FFFFFF" />
+</shape>

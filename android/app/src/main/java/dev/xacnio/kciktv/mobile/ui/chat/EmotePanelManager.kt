@@ -1,13 +1,3 @@
-/**
- * File: EmotePanelManager.kt
- *
- * Description: Manages the Emote Picker panel interface.
- * It handles loading emote data, organizing emotes into tabs (Recents, Collectibles, Global, Channel, Emoji),
- * and managing the grid layout and user selection interactions.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.content.Context
@@ -26,9 +16,6 @@ import dev.xacnio.kciktv.shared.ui.adapter.EmoteAdapter
 import dev.xacnio.kciktv.shared.util.EmoteCache
 import dev.xacnio.kciktv.shared.ui.utils.EmoteManager
 
-/**
- * Manages the emote panel UI, loading emotes, and interactions.
- */
 class EmotePanelManager(
     private val activity: MobilePlayerActivity,
     private val binding: ActivityMobilePlayerBinding,
@@ -47,22 +34,24 @@ class EmotePanelManager(
     private var displayCategories: List<dev.xacnio.kciktv.shared.data.model.EmoteCategory> = emptyList()
     private var activeEmoteSlug: String? = null
     private var currentEmoteCategoryIndex = 0
-    private var emoteNameToId: Map<String, Long> = emptyMap() // For quick emote name lookup
+    private var emoteNameToId: Map<String, Long> = emptyMap()
     private var isEmotePanelInitialized = false
     private var modEmoteChannelsManager: ModEmoteChannelsManager? = null
 
+    /** The slug whose disk-cached emotes are already applied (by [preloadCachedEmotes]). */
+    private var cacheAppliedSlug: String? = null
+
     fun resetForNewChannel() {
+        modEmotesJob?.cancel()
+        modEmotesJob = null
+        cacheAppliedSlug = null
         emoteCategories = emptyList()
         displayCategories = emptyList()
         currentEmoteCategoryIndex = 0
         activeEmoteSlug = null
     }
 
-    /**
-     * Builds the "recently used" category from the stored recent emote ids, resolving them
-     * against the emotes the current channel actually offers. Returns null when nothing is
-     * usable yet, so the tab only appears once the user has picked some emotes.
-     */
+    /** Recently used emotes the current channel offers; null until there are some, so the tab stays hidden. */
     private fun buildRecentsCategory(): dev.xacnio.kciktv.shared.data.model.EmoteCategory? {
         val channelId = activity.currentChannel?.id?.toLongOrNull()
         val stored = (channelId?.let { activity.prefs.getChannelRecentEmoteIds(it) })
@@ -92,10 +81,7 @@ class EmotePanelManager(
         )
     }
 
-    /**
-     * Rebuilds the recents tab after the stored list changed, so a clicked emote moves to the
-     * front of it. Delayed so the grid does not shift while the click ripple is still running.
-     */
+    /** Delayed so the grid doesn't shift while the click ripple is still running. */
     fun refreshRecents() {
         if (!isEmotePanelInitialized) return
         if (binding.emotePanelContainer.visibility != View.VISIBLE) return
@@ -125,10 +111,7 @@ class EmotePanelManager(
         }, RECENTS_REFRESH_DELAY_MS)
     }
 
-    /**
-     * Orders the API categories for the tab strip. sortedBy is stable, so channels keep the
-     * order the API sent them, and any unknown category lands with the channels.
-     */
+    /** sortedBy is stable: channels keep the API order and unknown categories land with them. */
     private fun buildDisplayCategories(): List<dev.xacnio.kciktv.shared.data.model.EmoteCategory> {
         val ordered = emoteCategories.sortedBy { category ->
             when {
@@ -147,23 +130,18 @@ class EmotePanelManager(
         val isVisible = panel.visibility == View.VISIBLE
         
         if (isVisible) {
-            // Panel closing -> Switch to Emoji icon
             binding.chatEmoteButton.setImageResource(R.drawable.ic_emoji)
 
-            // Close panel
             panel.visibility = View.GONE
             
             if (showKeyboardOnClose) {
-                // Open keyboard only if requested
                 binding.chatInput.requestFocus()
                 val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                 imm.showSoftInput(binding.chatInput, InputMethodManager.SHOW_IMPLICIT)
             }
         } else {
-            // Panel opening -> Switch to Keyboard icon
             binding.chatEmoteButton.setImageResource(R.drawable.ic_keyboard)
 
-            // Close keyboard, open panel
             val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.hideSoftInputFromWindow(binding.chatInput.windowToken, 0)
             
@@ -183,7 +161,6 @@ class EmotePanelManager(
                 val loadingContainer = panel.findViewById<View>(R.id.emoteLoadingContainer)
                 if (loadingContainer != null) loadingContainer.visibility = View.VISIBLE
                 
-                // Retry loading emotes if list is empty
                 activity.currentChannel?.slug?.let { slug ->
                      lifecycleScope.launch {
                         loadChannelEmotes(slug)
@@ -199,22 +176,19 @@ class EmotePanelManager(
             panel.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.emoteRecyclerView)
                 ?: return
 
-        // 1. Create Adapter & LayoutManager IMMEDIATELY (Before post)
-        // This ensures adapter is not null when populateEmotePanel is called right after setup.
+        // The adapter must exist before the post: populateEmotePanel may run right after setup.
         val emoteAdapter = dev.xacnio.kciktv.shared.ui.adapter.EmoteAdapter { emote ->
             activity.appendEmoteToInput(binding.chatInput, emote)
             activity.addRecentEmote(emote)
         }
         recyclerView.adapter = emoteAdapter
         
-        // Pass info
         emoteAdapter.setSubscriptionStatus(activity.chatStateManager.isSubscribedToCurrentChannel)
         val currentChannelIdLong = activity.currentChannel?.id?.toLongOrNull()
         emoteAdapter.setCurrentChannelId(currentChannelIdLong)
 
-        // Flow layout, not a grid: collectible emotes are card-shaped and wider than the rest, and
-        // a fixed-cell grid can only fit them via whole extra cells, leaving ragged holes. Flexbox
-        // packs each item at its own width and wraps.
+        // Flexbox, not a grid: card-shaped collectible emotes are wider than the rest and a fixed-cell
+        // grid leaves ragged holes around them.
         recyclerView.layoutManager = com.google.android.flexbox.FlexboxLayoutManager(activity).apply {
             flexDirection = com.google.android.flexbox.FlexDirection.ROW
             flexWrap = com.google.android.flexbox.FlexWrap.WRAP
@@ -222,15 +196,26 @@ class EmotePanelManager(
             alignItems = com.google.android.flexbox.AlignItems.CENTER
         }
 
+        // Equal cells that fill the full row width (about 46dp each), recomputed on resize/rotation.
+        fun fitCells() {
+            val avail = recyclerView.width - recyclerView.paddingLeft - recyclerView.paddingRight
+            if (avail <= 0) return
+            val target = 46 * activity.resources.displayMetrics.density
+            val cols = (avail / target).toInt().coerceAtLeast(1)
+            emoteAdapter.setCellWidth(avail / cols)
+        }
+        recyclerView.addOnLayoutChangeListener { _, l, _, r, _, ol, _, oldR, _ ->
+            if (r - l != oldR - ol) recyclerView.post { fitCells() }
+        }
+
         recyclerView.post {
             if (!recyclerView.isAttachedToWindow) return@post
-            // Populate initial data if empty (fallback)
+            fitCells()
             if (displayCategories.isNotEmpty() && currentEmoteCategoryIndex < displayCategories.size && emoteAdapter.itemCount == 0) {
                 emoteAdapter.setEmotes(displayCategories[currentEmoteCategoryIndex].emotes)
             }
         }
 
-        // Setup Delete (Backspace) Button
         panel.findViewById<View>(R.id.btnDeleteEmote)?.setOnClickListener {
             // Take out a whole emote if one is sitting before the cursor, otherwise fall back to
             // a plain backspace.
@@ -243,13 +228,7 @@ class EmotePanelManager(
         isEmotePanelInitialized = true
     }
 
-    /**
-     * Removes the emote immediately before the cursor in one press. Emotes are typed into the
-     * input as their bare name, with no tag/span to delete as a unit, so this matches the word
-     * before the cursor against the known emote names instead.
-     *
-     * @return false when there's no emote there, leaving the caller to delete normally.
-     */
+    /** Deletes the emote name before the cursor in one press (emotes are plain text, no spans); false if none. */
     private fun deleteEmoteBeforeCursor(): Boolean {
         val editText = binding.chatInput
         val editable = editText.text ?: return false
@@ -274,7 +253,6 @@ class EmotePanelManager(
     }
 
     private fun updatePanelHeight() {
-        // Adjust height for landscape mode
         val config = activity.resources.configuration
         val isLandscape = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         
@@ -282,7 +260,6 @@ class EmotePanelManager(
         val params = emotePickerLayout.layoutParams as? android.view.ViewGroup.MarginLayoutParams ?: return
         
         if (isLandscape) {
-             // Use 70% of screen height for landscape to maximize visibility
              val screenHeight = activity.resources.displayMetrics.heightPixels
              val height = (screenHeight * 0.70).toInt()
              params.height = height
@@ -290,30 +267,40 @@ class EmotePanelManager(
              // Add bottom margin to avoid accidental seek bar touches
              params.bottomMargin = (24 * activity.resources.displayMetrics.density).toInt()
         } else {
-             // Standard height for portrait
              params.height = (280 * activity.resources.displayMetrics.density).toInt()
              params.bottomMargin = 0
         }
         emotePickerLayout.layoutParams = params
     }
 
-    /** No-op since the switch to Flexbox — items carry their own width. Kept: still called on rotation/re-open. */
+    /** No-op with Flexbox (items carry their own width); still called on rotation/re-open. */
     private fun updateSpanCount() {
-        // Intentionally empty.
     }
 
+    /** Applies the channel's emotes from the disk cache, if any, without touching the network. */
+    suspend fun preloadCachedEmotes(slug: String) {
+        activeEmoteSlug = slug
+        val cached = withContext(Dispatchers.IO) { EmoteCache.load(activity, slug) } ?: return
+        if (slug != activeEmoteSlug || cacheAppliedSlug == slug) return
+        cacheAppliedSlug = slug
+        applyCategories(slug, cached)
+    }
 
     suspend fun loadChannelEmotes(slug: String) {
         activeEmoteSlug = slug
-        // Load from disk cache for instant display
+        if (cacheAppliedSlug == slug) {
+            // Already showing the cached list; just pick up changes.
+            refreshFromApi(slug)
+            return
+        }
         val cached = withContext(Dispatchers.IO) { EmoteCache.load(activity, slug) }
         if (cached != null) {
+            cacheAppliedSlug = slug
             applyCategories(slug, cached)
             // Background refresh to pick up any newly added emotes
             lifecycleScope.launch { refreshFromApi(slug) }
             return
         }
-        // No cache yet — fetch from network
         refreshFromApi(slug)
     }
 
@@ -370,19 +357,24 @@ class EmotePanelManager(
             Log.e(TAG, "Error setting emote map to ChatUiManager", e)
         }
 
-        if (activity.chatStateManager.isModeratorOrOwner) {
-            loadModEmoteChannels()
-        }
-
+        // Bar and panel first: the moderated channels' emotes below cost a network round trip each.
         if (isEmotePanelInitialized) {
             activity.runOnUiThread { populateEmotePanel() }
         }
         activity.runOnUiThread { activity.updateQuickEmoteBar() }
+
+        if (activity.chatStateManager.isModeratorOrOwner) {
+            modEmotesJob?.cancel()
+            modEmotesJob = lifecycleScope.launch { loadModEmoteChannels() }
+        }
     }
+
+    private var modEmotesJob: kotlinx.coroutines.Job? = null
 
     suspend fun loadModEmoteChannels() {
         val savedSlugs = activity.prefs.modEmoteChannelSlugs
         if (savedSlugs.isEmpty()) return
+        val forSlug = activeEmoteSlug
 
         // Collect slugs already in panel (from channel categories that have profile pics / are channel-based)
         val existingSlugs = emoteCategories
@@ -408,6 +400,9 @@ class EmotePanelManager(
             }
         }
 
+        // Switched channel meanwhile: these belong to the old one's panel.
+        if (forSlug != activeEmoteSlug) return
+
         if (modCategories.isNotEmpty()) {
             // Merge: base categories + mod-only categories (no duplicates by slug)
             val base = emoteCategories.filter { !it.isModEmoteOnly }
@@ -415,7 +410,6 @@ class EmotePanelManager(
             val filtered = modCategories.filter { it.slug !in existingModSlugs }
             emoteCategories = base + filtered
 
-            // Add mod emote names to the replacement map
             val updatedMap = emoteNameToId.toMutableMap()
             filtered.forEach { cat ->
                 cat.emotes.forEach { emote -> updatedMap[emote.name] = emote.id }
@@ -430,6 +424,7 @@ class EmotePanelManager(
             if (isEmotePanelInitialized) {
                 activity.runOnUiThread { populateEmotePanel() }
             }
+            activity.runOnUiThread { activity.updateQuickEmoteBar() }
         }
     }
 
@@ -448,7 +443,6 @@ class EmotePanelManager(
             return
         }
 
-        // Show settings button only for mods
         if (settingsButton != null) {
             val isMod = activity.chatStateManager.isModeratorOrOwner
             settingsButton.visibility = if (isMod) View.VISIBLE else View.GONE
@@ -476,7 +470,6 @@ class EmotePanelManager(
         displayCategories = buildDisplayCategories()
         if (currentEmoteCategoryIndex >= displayCategories.size) currentEmoteCategoryIndex = 0
 
-        // Ensure adapter is ready
         var adapter = recyclerView?.adapter as? dev.xacnio.kciktv.shared.ui.adapter.EmoteAdapter
         if (adapter == null) {
             if (!isEmotePanelInitialized) setupEmotePanel()
@@ -484,22 +477,58 @@ class EmotePanelManager(
             if (adapter == null) return
         }
         
-        // Initial data set
         if (displayCategories.isNotEmpty() && currentEmoteCategoryIndex < displayCategories.size) {
             adapter.setEmotes(displayCategories[currentEmoteCategoryIndex].emotes)
         }
         
-        // Build Tabs
-        val size = (40 * activity.resources.displayMetrics.density).toInt()
-        val padding = (8 * activity.resources.displayMetrics.density).toInt()
+        // Build Tabs: 38dp tiles, the picked one lit on a soft fill, the rest dimmed (as on desktop).
+        val dens = activity.resources.displayMetrics.density
+        val size = (38 * dens).toInt()
+        val padding = (7 * dens).toInt()
+        val gap = (2 * dens).toInt()
+        val title = panel.findViewById<android.widget.TextView>(R.id.emoteCategoryTitle)
+        val tabScroll = panel.findViewById<android.widget.HorizontalScrollView>(R.id.emoteTabScroll)
+
+        fun categoryTitle(category: dev.xacnio.kciktv.shared.data.model.EmoteCategory): String = when {
+            category.isRecents -> activity.getString(R.string.emote_tab_recents)
+            category.isGlobal -> activity.getString(R.string.emote_tab_global)
+            category.isEmoji -> activity.getString(R.string.emote_tab_emoji)
+            category.isCollectibles -> activity.getString(R.string.collectibles_title)
+            else -> category.displayName
+        }
+
+        fun select(index: Int, animate: Boolean) {
+            for (i in 0 until tabContainer.childCount) {
+                val child = tabContainer.getChildAt(i)
+                val on = i == index
+                child.setBackgroundResource(if (on) R.drawable.bg_emote_tab_selected else R.drawable.bg_emote_tab)
+                val alpha = if (on) 1f else 0.5f
+                if (animate) child.animate().alpha(alpha).setDuration(150).start() else child.alpha = alpha
+            }
+            displayCategories.getOrNull(index)?.let { title?.text = categoryTitle(it) }
+            // Keep the picked tile in sight.
+            tabContainer.getChildAt(index)?.let { tab ->
+                tabScroll?.post {
+                    val l = tab.left - size
+                    val r = tab.right + size - tabScroll.width
+                    when {
+                        l < tabScroll.scrollX -> tabScroll.smoothScrollTo(l.coerceAtLeast(0), 0)
+                        r > tabScroll.scrollX -> tabScroll.smoothScrollTo(r, 0)
+                    }
+                }
+            }
+        }
 
         displayCategories.forEachIndexed { index, category ->
              val tabView = android.widget.ImageView(activity)
-             tabView.layoutParams = android.widget.LinearLayout.LayoutParams(size, size)
+             tabView.layoutParams = android.widget.LinearLayout.LayoutParams(size, size).apply {
+                 marginStart = gap
+                 marginEnd = gap
+             }
              tabView.setPadding(padding, padding, padding, padding)
              tabView.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-             
-             // Load category icon
+             tabView.contentDescription = categoryTitle(category)
+
              when {
                  category.isRecents -> {
                      tabView.setImageResource(R.drawable.ic_history)
@@ -520,7 +549,7 @@ class EmotePanelManager(
                  else -> {
                      val profilePic = category.profilePic
                      val firstEmoteId = category.emotes.firstOrNull()?.id
-                     
+
                      if (profilePic != null) {
                          // Categories with profile pics (streamers) get circle crop
                          com.bumptech.glide.Glide.with(activity).load(profilePic).circleCrop().into(tabView)
@@ -539,37 +568,21 @@ class EmotePanelManager(
                      }
                  }
              }
-             
-             // Selected state
-             if (index == currentEmoteCategoryIndex) {
-                 tabView.alpha = 1.0f
-                 tabView.setBackgroundResource(R.drawable.bg_item_ripple)
-             } else {
-                 tabView.alpha = 0.5f
-                 tabView.background = null
-             }
-             
+
              tabView.setOnClickListener {
+                 if (currentEmoteCategoryIndex == index) return@setOnClickListener
                  currentEmoteCategoryIndex = index
-                 
-                 // Update adapter content
                  adapter.setEmotes(displayCategories[index].emotes)
-                 
-                 // Update tab UI
-                 for (i in 0 until tabContainer.childCount) {
-                     val child = tabContainer.getChildAt(i)
-                     if (i == index) {
-                         child.alpha = 1.0f
-                         child.setBackgroundResource(R.drawable.bg_item_ripple)
-                     } else {
-                         child.alpha = 0.5f
-                         child.background = null
-                     }
-                 }
+                 recyclerView?.scrollToPosition(0)
+                 // The new emotes fade in rather than popping.
+                 recyclerView?.alpha = 0.4f
+                 recyclerView?.animate()?.alpha(1f)?.setDuration(160)?.start()
+                 select(index, animate = true)
              }
-             
+
              tabContainer.addView(tabView)
         }
+        select(currentEmoteCategoryIndex, animate = false)
     }
 
     fun updateSubscriptionStatus() {

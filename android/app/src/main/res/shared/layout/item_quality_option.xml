@@ -1,36 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- One choice in the player menu's sub pages: a check slot, the label, then a quiet detail. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/qualityItemContainer"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_item_ripple"
+    android:minHeight="42dp"
+    android:paddingVertical="6dp"
+    android:background="@drawable/bg_menu_row"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="14dp">
+    android:paddingStart="10dp"
+    android:paddingEnd="12dp">
 
-    <!-- Quality Tier Badge (FHD/HD/SD/LD) -->
-    <TextView
-        android:id="@+id/qualityBadge"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:minWidth="40dp"
-        android:background="@drawable/bg_quality_tier_badge"
-        android:gravity="center"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="3dp"
-        android:textColor="#CCCCCC"
-        android:textSize="10sp"
-        android:textStyle="bold"
-        tools:text="HD" />
+    <ImageView
+        android:id="@+id/selectedCheck"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_check"
+        android:visibility="invisible"
+        app:tint="#53fc18" />
 
-    <!-- Quality Label -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="12dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -38,26 +34,48 @@
             android:id="@+id/qualityLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:ellipsize="end"
             android:textColor="#FFFFFF"
-            android:textSize="15sp"
-            tools:text="qualityLabel" />
+            android:textSize="14sp"
+            tools:text="1080p60" />
 
+        <!-- A longer explanation under the label (synthesized audio only) -->
         <TextView
-            android:id="@+id/qualityBitrate"
+            android:id="@+id/qualityNote"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textColor="#888888"
-            android:textSize="12sp"
-            tools:text="qualityBitrate" />
+            android:layout_marginTop="1dp"
+            android:textColor="#8C9099"
+            android:textSize="11.5sp"
+            android:visibility="gone"
+            tools:text="Will play from 160p" />
     </LinearLayout>
 
-    <!-- Selected Checkmark -->
-    <ImageView
-        android:id="@+id/selectedCheck"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:src="@drawable/ic_check"
-        android:visibility="gone"
-        app:tint="#53fc18" />
+    <TextView
+        android:id="@+id/qualityBitrate"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:maxWidth="96dp"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="#8C9099"
+        android:textSize="12sp"
+        tools:text="6.0 Mbps" />
+
+    <TextView
+        android:id="@+id/qualityBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:minWidth="34dp"
+        android:background="@drawable/bg_quality_tier_badge"
+        android:gravity="center"
+        android:paddingHorizontal="5dp"
+        android:paddingVertical="2dp"
+        android:textColor="#B3FFFFFF"
+        android:textSize="9.5sp"
+        android:textStyle="bold"
+        tools:text="FHD" />
 </LinearLayout>

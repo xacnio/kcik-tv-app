@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.swiperefreshlayout.widget.SwipeRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<dev.xacnio.kciktv.mobile.ui.glass.GlassRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/refreshProfile"
@@ -9,7 +9,7 @@
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/background_dark">
+        android:background="@color/page_bg">
 
         <androidx.core.widget.NestedScrollView
             android:id="@+id/scrollView"
@@ -24,36 +24,40 @@
                 android:orientation="vertical"
                 android:paddingBottom="100dp">
 
-                <!-- Banner Image -->
+                <!-- Banner: melts into the page at its bottom, where the avatar overlaps it -->
                 <FrameLayout
+                    android:id="@+id/profileBannerFrame"
                     android:layout_width="match_parent"
-                    android:layout_height="180dp">
+                    android:layout_height="210dp">
 
                     <ImageView
                         android:id="@+id/channelBanner"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:scaleType="centerCrop"
-                        android:background="#1A1A1A" />
+                        android:background="#15171B" />
 
-                    <!-- Gradient Overlay -->
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="96dp"
+                        android:background="@drawable/gradient_profile_top" />
+
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:background="@drawable/gradient_bottom_dark" />
+                        android:background="@drawable/gradient_profile_banner" />
 
-                    <!-- Back Button -->
                     <ImageButton
                         android:id="@+id/btnBack"
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:layout_margin="12dp"
                         android:background="@drawable/circle_bg_translucent"
-                        android:padding="8dp"
+                        android:contentDescription="@null"
+                        android:padding="9dp"
                         android:src="@drawable/ic_arrow_back"
                         app:tint="#FFFFFF" />
 
-                    <!-- More Options Button -->
                     <ImageButton
                         android:id="@+id/btnMore"
                         android:layout_width="40dp"
@@ -61,217 +65,319 @@
                         android:layout_gravity="end"
                         android:layout_margin="12dp"
                         android:background="@drawable/circle_bg_translucent"
-                        android:padding="8dp"
+                        android:contentDescription="@null"
+                        android:padding="9dp"
                         android:src="@drawable/ic_more_vert"
                         app:tint="#FFFFFF" />
                 </FrameLayout>
 
-                <!-- Channel Info Section -->
+                <!-- Channel header: a centred hero over the banner's foot -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="-60dp"
                     android:orientation="vertical"
-                    android:paddingHorizontal="16dp"
-                    android:paddingTop="12dp">
+                    android:paddingHorizontal="16dp">
 
-                    <!-- Avatar + Name Row -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <FrameLayout
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
+                        android:layout_gravity="center_horizontal">
 
-                        <!-- Channel Avatar -->
                         <com.google.android.material.imageview.ShapeableImageView
                             android:id="@+id/channelAvatar"
-                            android:layout_width="56dp"
-                            android:layout_height="56dp"
+                            android:layout_width="108dp"
+                            android:layout_height="108dp"
+                            android:padding="2dp"
                             android:scaleType="centerCrop"
                             android:src="@drawable/default_avatar"
                             app:shapeAppearanceOverlay="@style/CircleImageView"
-                            app:strokeColor="#53FC18"
-                            app:strokeWidth="2dp" />
+                            app:strokeColor="@color/page_bg"
+                            app:strokeWidth="4dp" />
 
-                        <LinearLayout
-                            android:layout_width="0dp"
+                        <TextView
+                            android:id="@+id/profileLiveBadge"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginStart="12dp"
-                            android:orientation="vertical">
+                            android:layout_gravity="bottom|center_horizontal"
+                            android:background="@drawable/bg_badge_live"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="2dp"
+                            android:text="@string/live_badge"
+                            android:textColor="#FFFFFF"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
+                    </FrameLayout>
 
-                            <!-- Channel Name + Verified Badge -->
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
+                    <!-- Name + verified -->
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                                <TextView
-                                    android:id="@+id/channelName"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:textColor="#FFFFFF"
-                                    android:textSize="18sp"
-                                    android:textStyle="bold"
-                                    tools:text="channelName" />
+                        <TextView
+                            android:id="@+id/channelName"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:singleLine="true"
+                            android:textColor="#FFFFFF"
+                            android:textSize="26sp"
+                            tools:text="channelName" />
 
-                                <ImageView
-                                    android:id="@+id/verifiedBadge"
-                                    android:layout_width="18dp"
-                                    android:layout_height="18dp"
-                                    android:layout_marginStart="6dp"
-                                    android:src="@drawable/ic_verified"
-                                    android:visibility="gone"
-                                    tools:visibility="visible" />
-                            </LinearLayout>
-
-                            <!-- Last Stream + Followers -->
-                            <TextView
-                                android:id="@+id/channelSubtitle"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textColor="#888888"
-                                android:textSize="13sp"
-                                tools:text="channelSubtitle" />
-                        </LinearLayout>
+                        <ImageView
+                            android:id="@+id/verifiedBadge"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_marginStart="7dp"
+                            android:src="@drawable/ic_verified"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
                     </LinearLayout>
 
-                    <!-- Social Links -->
-                    <com.google.android.material.chip.ChipGroup
+                    <TextView
+                        android:id="@+id/channelSubtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="2dp"
+                        android:textColor="#8C9099"
+                        android:textSize="14.5sp"
+                        tools:text="channelSubtitle" />
+
+                    <!-- Big actions: follow (accent pill, its state in words) + share (glass) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:id="@+id/btnFollow"
+                            android:layout_width="0dp"
+                            android:layout_height="50dp"
+                            android:layout_marginEnd="10dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_follow_pill"
+                            android:gravity="center"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="18dp">
+
+                            <ImageView
+                                android:id="@+id/btnFollowIcon"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_person_add"
+                                app:tint="#FFFFFF" />
+
+                            <TextView
+                                android:id="@+id/btnFollowText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/follow"
+                                android:textColor="#FFFFFF"
+                                android:textSize="16sp" />
+
+                            <ProgressBar
+                                android:id="@+id/btnFollowLoader"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:indeterminate="true"
+                                android:indeterminateTint="#FFFFFF"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <dev.xacnio.kciktv.mobile.ui.glass.GlassFrameLayout
+                            android:id="@+id/btnProfileShare"
+                            android:layout_width="50dp"
+                            android:layout_height="50dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="@drawable/ripple_circle_white"
+                            app:glassCornerRadius="-1dp"
+                            app:glassFallbackTint="#1AFFFFFF"
+                            app:glassRim="true"
+                            app:glassSheen="true">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_share"
+                                app:tint="#FFFFFF" />
+                        </dev.xacnio.kciktv.mobile.ui.glass.GlassFrameLayout>
+                    </LinearLayout>
+
+                    <!-- Social links: glass pills, centred (added from code) -->
+                    <com.google.android.flexbox.FlexboxLayout
                         android:id="@+id/socialLinksList"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        app:singleLine="false"
-                        app:chipSpacingHorizontal="12dp"
-                        app:chipSpacingVertical="8dp"
+                        android:layout_marginTop="14dp"
                         android:visibility="gone"
+                        app:flexWrap="wrap"
+                        app:justifyContent="center"
                         tools:visibility="visible" />
 
-                    <!-- Live Stream Card -->
+                    <!-- Live now: a large 16:9 card -->
                     <androidx.cardview.widget.CardView
                         android:id="@+id/liveStreamCard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="18dp"
+                        android:foreground="?attr/selectableItemBackground"
                         android:visibility="gone"
-                        app:cardBackgroundColor="#1A1A1A"
-                        app:cardCornerRadius="8dp"
-                        app:cardElevation="2dp"
+                        app:cardBackgroundColor="@color/glass_surface"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
                         app:contentPadding="0dp"
                         tools:visibility="visible">
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal">
+                            android:orientation="vertical">
 
-                            <!-- Thumbnail Container -->
-                            <FrameLayout
-                                android:layout_width="170dp"
-                                android:layout_height="100dp">
+                            <androidx.constraintlayout.widget.ConstraintLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content">
 
                                 <ImageView
                                     android:id="@+id/cardLiveThumbnail"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="match_parent"
-                                    android:scaleType="fitCenter"
-                                    android:background="#000000" />
+                                    android:layout_width="0dp"
+                                    android:layout_height="0dp"
+                                    android:background="#000000"
+                                    android:scaleType="centerCrop"
+                                    app:layout_constraintDimensionRatio="H,16:9"
+                                    app:layout_constraintEnd_toEndOf="parent"
+                                    app:layout_constraintStart_toStartOf="parent"
+                                    app:layout_constraintTop_toTopOf="parent" />
 
-                                <!-- Live Badge -->
-                                <TextView
+                                <LinearLayout
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_gravity="top|start"
-                                    android:layout_margin="6dp"
-                                    android:background="#E9113C"
-                                    android:paddingHorizontal="6dp"
-                                    android:paddingVertical="2dp"
-                                    android:text="@string/live_badge"
-                                    android:textColor="#FFFFFF"
-                                    android:textSize="10sp"
-                                    android:textStyle="bold" />
+                                    android:layout_margin="10dp"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal"
+                                    app:layout_constraintStart_toStartOf="parent"
+                                    app:layout_constraintTop_toTopOf="parent">
 
-                                <!-- Uptime Badge -->
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:background="@drawable/bg_badge_live"
+                                        android:paddingHorizontal="7dp"
+                                        android:paddingVertical="2dp"
+                                        android:text="@string/live_badge"
+                                        android:textColor="#FFFFFF"
+                                        android:textSize="10.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/cardLiveViewers"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="6dp"
+                                        android:background="@drawable/bg_badge_dark"
+                                        android:drawablePadding="4dp"
+                                        android:gravity="center_vertical"
+                                        android:paddingHorizontal="7dp"
+                                        android:paddingVertical="2dp"
+                                        android:textColor="#FFFFFF"
+                                        android:textSize="10.5sp"
+                                        android:textStyle="bold"
+                                        android:visibility="gone"
+                                        tools:text="1.2K"
+                                        tools:visibility="visible" />
+                                </LinearLayout>
+
                                 <TextView
                                     android:id="@+id/cardLiveUptime"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_gravity="bottom|end"
-                                    android:layout_margin="6dp"
-                                    android:background="#99000000"
-                                    android:paddingHorizontal="4dp"
+                                    android:layout_margin="10dp"
+                                    android:background="@drawable/bg_badge_dark"
+                                    android:paddingHorizontal="7dp"
                                     android:paddingVertical="2dp"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="10sp"
+                                    android:textSize="10.5sp"
                                     android:textStyle="bold"
+                                    app:layout_constraintBottom_toBottomOf="@id/cardLiveThumbnail"
+                                    app:layout_constraintEnd_toEndOf="parent"
                                     tools:text="00:00" />
-                            </FrameLayout>
+                            </androidx.constraintlayout.widget.ConstraintLayout>
 
-                            <!-- Live Info -->
                             <LinearLayout
-                                android:layout_width="0dp"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
                                 android:orientation="vertical"
-                                android:padding="10dp"
-                                android:gravity="center_vertical">
+                                android:paddingHorizontal="14dp"
+                                android:paddingTop="12dp"
+                                android:paddingBottom="14dp">
 
                                 <TextView
                                     android:id="@+id/cardLiveTitle"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:ellipsize="end"
-                                    android:maxLines="3"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:lineSpacingMultiplier="1.1"
+                                    android:maxLines="2"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold"
+                                    android:textSize="17sp"
                                     tools:text="cardLiveTitle" />
 
                                 <TextView
                                     android:id="@+id/cardLiveCategory"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:textColor="#53FC18"
-                                    android:textSize="12sp"
-                                    android:maxLines="1"
+                                    android:layout_marginTop="4dp"
                                     android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:textColor="#53FC18"
+                                    android:textSize="14sp"
                                     tools:text="cardLiveCategory" />
 
                                 <com.google.android.material.chip.ChipGroup
                                     android:id="@+id/cardInfoBadges"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="6dp"
+                                    android:layout_marginTop="10dp"
                                     app:singleLine="false"
                                     app:chipSpacingHorizontal="6dp"
-                                    app:chipSpacingVertical="4dp">
+                                    app:chipSpacingVertical="6dp">
 
                                     <TextView
                                         android:id="@+id/cardLiveLanguage"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:background="#333333"
-                                        android:paddingHorizontal="6dp"
-                                        android:paddingVertical="2dp"
-                                        tools:text="cardLiveLanguage"
-                                        android:textColor="#AAAAAA"
-                                        android:textSize="10sp"
-                                        android:textStyle="bold"
-                                        android:layout_marginEnd="6dp" />
+                                        android:background="@drawable/bg_badge_chip"
+                                        android:paddingHorizontal="9dp"
+                                        android:paddingVertical="3dp"
+                                        android:textColor="#CCFFFFFF"
+                                        android:textSize="11sp"
+                                        android:fontFamily="sans-serif-medium"
+                                        tools:text="cardLiveLanguage" />
 
                                     <TextView
                                         android:id="@+id/cardLiveMature"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:background="#FFCA28"
-                                        android:paddingHorizontal="6dp"
-                                        android:paddingVertical="2dp"
+                                        android:background="@drawable/bg_badge_mature"
+                                        android:paddingHorizontal="8dp"
+                                        android:paddingVertical="3dp"
                                         android:text="@string/rating_18_plus"
                                         android:textColor="#000000"
-                                        android:textSize="10sp"
+                                        android:textSize="11sp"
                                         android:textStyle="bold"
                                         android:visibility="gone"
                                         tools:visibility="visible" />
@@ -282,28 +388,32 @@
                         </LinearLayout>
                     </androidx.cardview.widget.CardView>
 
-                    <!-- Offline Stream Card -->
+                    <!-- Offline: the last stream, compact -->
                     <androidx.cardview.widget.CardView
                         android:id="@+id/offlineStreamCard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="18dp"
                         android:visibility="gone"
-                        app:cardBackgroundColor="#1A1A1A"
-                        app:cardCornerRadius="8dp"
-                        app:cardElevation="2dp"
+                        app:cardBackgroundColor="@color/glass_surface"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
                         app:contentPadding="0dp"
                         tools:visibility="visible">
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal">
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="10dp">
 
-                            <!-- Offline Banner Container -->
-                            <FrameLayout
-                                android:layout_width="170dp"
-                                android:layout_height="100dp">
+                            <androidx.cardview.widget.CardView
+                                android:layout_width="132dp"
+                                android:layout_height="74dp"
+                                app:cardBackgroundColor="#000000"
+                                app:cardCornerRadius="10dp"
+                                app:cardElevation="0dp">
 
                                 <ImageView
                                     android:id="@+id/offlineThumbnail"
@@ -312,29 +422,26 @@
                                     android:scaleType="centerCrop"
                                     android:background="#000000" />
 
-                                <!-- Offline Badge -->
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_gravity="top|start"
                                     android:layout_margin="6dp"
-                                    android:background="#555555"
+                                    android:background="@drawable/bg_badge_offline"
                                     android:paddingHorizontal="6dp"
-                                    android:paddingVertical="2dp"
+                                    android:paddingVertical="1dp"
                                     android:text="@string/offline_badge"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="10sp"
+                                    android:textSize="9.5sp"
                                     android:textStyle="bold" />
-                            </FrameLayout>
+                            </androidx.cardview.widget.CardView>
 
-                            <!-- Offline Info -->
                             <LinearLayout
                                 android:layout_width="0dp"
-                                android:layout_height="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="12dp"
                                 android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:padding="10dp"
-                                android:gravity="center_vertical">
+                                android:orientation="vertical">
 
                                 <FrameLayout
                                     android:layout_width="match_parent"
@@ -344,8 +451,8 @@
                                         android:id="@+id/offlineLastStreamTime"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:textColor="#888888"
-                                        android:textSize="12sp"
+                                        android:textColor="#A6FFFFFF"
+                                        android:textSize="12.5sp"
                                         android:visibility="gone"
                                         tools:text="offlineLastStreamTime"
                                         tools:visibility="visible" />
@@ -357,88 +464,64 @@
                                         android:visibility="visible">
 
                                         <View
-                                            android:layout_width="150dp"
-                                            android:layout_height="14dp"
+                                            android:layout_width="130dp"
+                                            android:layout_height="12dp"
                                             android:background="@drawable/bg_rounded_grey_search"
-                                            android:backgroundTint="#2A2A2A" />
+                                            android:backgroundTint="#22262B" />
                                     </dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout>
                                 </FrameLayout>
 
                                 <com.google.android.material.button.MaterialButton
+                                    style="@style/Widget.KCIKTV.Button.Pill"
                                     android:id="@+id/btnGoToChat"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="36dp"
+                                    android:layout_height="34dp"
                                     android:layout_marginTop="8dp"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minWidth="0dp"
+                                    android:paddingHorizontal="14dp"
                                     android:text="@string/go_to_chat"
-                                    android:textColor="#FFFFFF"
-                                    android:textSize="12sp"
-                                    android:textAllCaps="false"
-                                    app:backgroundTint="#53FC18"
-                                    app:cornerRadius="18dp"
+                                    android:textSize="12.5sp"
                                     app:icon="@drawable/ic_chat"
-                                    app:iconTint="#FFFFFF"
-                                    app:iconSize="16dp"
                                     app:iconGravity="textStart"
-                                    app:iconPadding="4dp" />
+                                    app:iconPadding="6dp"
+                                    app:iconSize="15dp" />
                             </LinearLayout>
                         </LinearLayout>
                     </androidx.cardview.widget.CardView>
 
-                    <!-- Action Buttons Row -->
-                    <LinearLayout
+                    <!-- Tabs: a glass segmented control -->
+                    <dev.xacnio.kciktv.mobile.ui.glass.GlassFrameLayout
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_height="52dp"
+                        android:layout_marginTop="22dp"
+                        android:padding="5dp"
+                        app:glassCornerRadius="-1dp"
+                        app:glassFallbackTint="#14FFFFFF"
+                        app:glassRim="true"
+                        app:glassSheen="true">
 
-                        <!-- Follow Button (Container) -->
-                        <FrameLayout
-                            android:id="@+id/btnFollow"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:background="@drawable/bg_action_button_outline">
-                            
-                            <ImageView
-                                android:id="@+id/btnFollowIcon"
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:padding="10dp"
-                                android:src="@drawable/ic_person_add"
-                                app:tint="#FFFFFF" />
-
-                            <ProgressBar
-                                android:id="@+id/btnFollowLoader"
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
-                                android:layout_gravity="center"
-                                android:indeterminate="true"
-                                android:indeterminateTint="#FFFFFF"
-                                android:visibility="gone" />
-                        </FrameLayout>
-
-                        <View
-                            android:layout_width="0dp"
-                            android:layout_height="1dp"
-                            android:layout_weight="1" />
-                    </LinearLayout>
-
-                    <!-- Tab Layout -->
-                    <com.google.android.material.tabs.TabLayout
-                        android:id="@+id/channelTabs"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="16dp"
-                        android:background="@android:color/transparent"
-                        app:tabGravity="start"
-                        app:tabMode="scrollable"
-                        app:tabIndicatorColor="#53FC18"
-                        app:tabIndicatorHeight="2dp"
-                        app:tabSelectedTextColor="#53FC18"
-                        app:tabTextColor="#888888"
-                        app:tabRippleColor="#2053FC18"
-                        app:tabPaddingStart="0dp"
-                        app:tabPaddingEnd="24dp" />
+                        <com.google.android.material.tabs.TabLayout
+                            android:id="@+id/channelTabs"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@android:color/transparent"
+                            app:tabGravity="fill"
+                            app:tabMode="fixed"
+                            app:tabIndicator="@drawable/bg_tab_pill"
+                            app:tabIndicatorColor="#2EFFFFFF"
+                            app:tabIndicatorFullWidth="true"
+                            app:tabIndicatorGravity="stretch"
+                            app:tabIndicatorAnimationMode="elastic"
+                            app:tabMinWidth="0dp"
+                            app:tabSelectedTextColor="#FFFFFF"
+                            app:tabTextColor="#8C9099"
+                            app:tabTextAppearance="@style/TextAppearance.KCIKTV.ProfileTab"
+                            app:tabRippleColor="@android:color/transparent"
+                            app:tabPaddingStart="4dp"
+                            app:tabPaddingEnd="4dp" />
+                    </dev.xacnio.kciktv.mobile.ui.glass.GlassFrameLayout>
                 </LinearLayout>
 
                 <!-- ======= HOME TAB ======= -->
@@ -472,15 +555,15 @@
                                 android:layout_weight="1"
                                 android:text="@string/stream_videos_title"
                                 android:textColor="#FFFFFF"
-                                android:textSize="18sp"
-                                android:textStyle="bold" />
+                                android:textSize="20sp"
+                                android:fontFamily="sans-serif-medium" />
 
                             <ImageView
                                 android:id="@+id/btnVideosMore"
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
+                                android:layout_width="26dp"
+                                android:layout_height="26dp"
                                 android:src="@drawable/ic_chevron_right"
-                                app:tint="#888888" />
+                                app:tint="#8C9099" />
                         </LinearLayout>
 
                         <!-- Videos RecyclerView (Horizontal) -->
@@ -530,15 +613,15 @@
                                 android:layout_weight="1"
                                 android:text="@string/popular_clips_title"
                                 android:textColor="#FFFFFF"
-                                android:textSize="18sp"
-                                android:textStyle="bold" />
+                                android:textSize="20sp"
+                                android:fontFamily="sans-serif-medium" />
 
                             <ImageView
                                 android:id="@+id/btnClipsMore"
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
+                                android:layout_width="26dp"
+                                android:layout_height="26dp"
                                 android:src="@drawable/ic_chevron_right"
-                                app:tint="#888888" />
+                                app:tint="#8C9099" />
                         </LinearLayout>
 
                         <!-- Clips RecyclerView (Horizontal) -->
@@ -655,7 +738,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/sort_label"
-                                android:textColor="#888888"
+                                android:textColor="#8C9099"
                                 android:textSize="12sp"
                                 android:textAllCaps="true"
                                 android:fontFamily="sans-serif-medium" />
@@ -681,8 +764,11 @@
                                         android:text="@string/sort_popular"
                                         android:textColor="@color/clip_chip_text_selector"
                                         app:chipBackgroundColor="@color/clip_chip_bg_selector"
-                                        app:chipStrokeColor="#33FFFFFF"
+                                        app:chipStrokeColor="#1FFFFFFF"
                                         app:chipStrokeWidth="1dp"
+                                        app:chipCornerRadius="999dp"
+                                        app:chipMinHeight="36dp"
+                                        app:ensureMinTouchTargetSize="false"
                                         app:chipIconVisible="false" />
 
                                     <com.google.android.material.chip.Chip
@@ -693,8 +779,11 @@
                                         android:text="@string/sort_newest"
                                         android:textColor="@color/clip_chip_text_selector"
                                         app:chipBackgroundColor="@color/clip_chip_bg_selector"
-                                        app:chipStrokeColor="#33FFFFFF"
-                                        app:chipStrokeWidth="1dp" />
+                                        app:chipStrokeColor="#1FFFFFFF"
+                                        app:chipStrokeWidth="1dp"
+                                        app:chipCornerRadius="999dp"
+                                        app:chipMinHeight="36dp"
+                                        app:ensureMinTouchTargetSize="false" />
                                 </com.google.android.material.chip.ChipGroup>
                             </HorizontalScrollView>
                         </LinearLayout>
@@ -712,7 +801,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/time_label"
-                                android:textColor="#888888"
+                                android:textColor="#8C9099"
                                 android:textSize="12sp"
                                 android:textAllCaps="true"
                                 android:fontFamily="sans-serif-medium" />
@@ -738,8 +827,11 @@
                                         android:text="@string/time_all"
                                         android:textColor="@color/clip_chip_text_selector"
                                         app:chipBackgroundColor="@color/clip_chip_bg_selector"
-                                        app:chipStrokeColor="#33FFFFFF"
-                                        app:chipStrokeWidth="1dp" />
+                                        app:chipStrokeColor="#1FFFFFFF"
+                                        app:chipStrokeWidth="1dp"
+                                        app:chipCornerRadius="999dp"
+                                        app:chipMinHeight="36dp"
+                                        app:ensureMinTouchTargetSize="false" />
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipTimeDay"
@@ -749,8 +841,11 @@
                                         android:text="@string/time_24h"
                                         android:textColor="@color/clip_chip_text_selector"
                                         app:chipBackgroundColor="@color/clip_chip_bg_selector"
-                                        app:chipStrokeColor="#33FFFFFF"
-                                        app:chipStrokeWidth="1dp" />
+                                        app:chipStrokeColor="#1FFFFFFF"
+                                        app:chipStrokeWidth="1dp"
+                                        app:chipCornerRadius="999dp"
+                                        app:chipMinHeight="36dp"
+                                        app:ensureMinTouchTargetSize="false" />
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipTimeWeek"
@@ -760,8 +855,11 @@
                                         android:text="@string/time_weekly"
                                         android:textColor="@color/clip_chip_text_selector"
                                         app:chipBackgroundColor="@color/clip_chip_bg_selector"
-                                        app:chipStrokeColor="#33FFFFFF"
-                                        app:chipStrokeWidth="1dp" />
+                                        app:chipStrokeColor="#1FFFFFFF"
+                                        app:chipStrokeWidth="1dp"
+                                        app:chipCornerRadius="999dp"
+                                        app:chipMinHeight="36dp"
+                                        app:ensureMinTouchTargetSize="false" />
 
                                     <com.google.android.material.chip.Chip
                                         android:id="@+id/chipTimeMonth"
@@ -771,8 +869,11 @@
                                         android:text="@string/time_monthly"
                                         android:textColor="@color/clip_chip_text_selector"
                                         app:chipBackgroundColor="@color/clip_chip_bg_selector"
-                                        app:chipStrokeColor="#33FFFFFF"
-                                        app:chipStrokeWidth="1dp" />
+                                        app:chipStrokeColor="#1FFFFFFF"
+                                        app:chipStrokeWidth="1dp"
+                                        app:chipCornerRadius="999dp"
+                                        app:chipMinHeight="36dp"
+                                        app:ensureMinTouchTargetSize="false" />
                                 </com.google.android.material.chip.ChipGroup>
                             </HorizontalScrollView>
                         </LinearLayout>
@@ -846,15 +947,80 @@
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
 
+        <!-- Glass bar with the name: fades in once the banner has scrolled away (ChannelProfileManager) -->
+        <dev.xacnio.kciktv.mobile.ui.glass.GlassFrameLayout
+            android:id="@+id/profileTopBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:alpha="0"
+            android:visibility="invisible"
+            app:glassCornerRadius="0dp"
+            app:glassTint="@color/glass_panel_tint"
+            app:glassFallbackTint="@color/player_bar"
+            app:glassBlur="24dp"
+            app:glassRim="false"
+            app:glassSheen="false"
+            app:glassBottomLine="true">
+
+            <LinearLayout
+                android:id="@+id/profileTopBarContent"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp">
+
+                <ImageButton
+                    android:id="@+id/profileTopBack"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@null"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_arrow_back"
+                    app:tint="#FFFFFF" />
+
+                <ImageView
+                    android:id="@+id/profileTopAvatar"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/circle_border" />
+
+                <TextView
+                    android:id="@+id/profileTopTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    tools:text="channelName" />
+
+                <ImageButton
+                    android:id="@+id/profileTopMore"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@null"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_more_vert"
+                    app:tint="#FFFFFF" />
+            </LinearLayout>
+        </dev.xacnio.kciktv.mobile.ui.glass.GlassFrameLayout>
+
         <!-- Loading Overlay (Shimmer) -->
         <dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout
             android:id="@+id/loadingOverlay"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@android:color/black"
+            android:background="@color/page_bg"
             android:visibility="gone">
 
             <include layout="@layout/layout_shimmer_channel_profile" />
         </dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout>
     </FrameLayout>
-</androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+</dev.xacnio.kciktv.mobile.ui.glass.GlassRefreshLayout>

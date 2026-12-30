@@ -1,11 +1,3 @@
-/**
- * File: BlerpBottomSheetFragment.kt
- *
- * Description: Implements a BottomSheetDialogFragment that displays Blerp content within a WebView. This fragment handles WebView configuration, cookie synchronization for authenticated sessions, file upload support via WebChromeClient, and manages the bottom sheet's expansion behavior and layout.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile
 
 import android.annotation.SuppressLint
@@ -43,32 +35,29 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                 val displayMetrics = resources.displayMetrics
                 val height = (displayMetrics.heightPixels * 0.90).toInt()
                 
-                // Set fixed height and state for 90% coverage
                 it.layoutParams.height = height
                 behavior.peekHeight = height
                 behavior.state = BottomSheetBehavior.STATE_EXPANDED
                 
-                // Disable global dragging by default
                 behavior.isDraggable = false
                 behavior.isHideable = true
 
-                // Setup touch listeners to enable dragging ONLY from the header/handle
+                // Dragging is enabled only while the header/handle is touched
                 val dragToggleListener = View.OnTouchListener { _, event ->
                     when (event.action) {
                         android.view.MotionEvent.ACTION_DOWN -> {
                             behavior.isDraggable = true
                         }
                         android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                            // We don't reset immediately to allow the gesture to complete
+                            // Re-locked once the sheet settles, so the drag can finish
                         }
                     }
-                    false // Return false so the touch continues to propagate if needed
+                    false
                 }
 
                 binding.blerpHeader.setOnTouchListener(dragToggleListener)
                 binding.blerpHandle.setOnTouchListener(dragToggleListener)
 
-                // Reset draggable state when the sheet is settled to prevent sticking
                 behavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
                     override fun onStateChanged(bottomSheet: View, newState: Int) {
                         if (newState == BottomSheetBehavior.STATE_EXPANDED || newState == BottomSheetBehavior.STATE_COLLAPSED) {
@@ -97,12 +86,11 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
             persistentWebView = binding.blerpWebView
             setupWebView()
         } else {
-            // Re-use existing binding/view if possible
             val root = binding.root
             (root.parent as? ViewGroup)?.removeView(root)
         }
 
-        // Always re-inject cookies when the view is created/re-shown to catch session changes
+        // Re-inject on every show so a session change is picked up
         injectCookies()
 
         if (!isUrlLoaded && url.isNotEmpty()) {
@@ -116,27 +104,22 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         
-        // Fix Title
         binding.sheetTitle.text = "Blerp"
         binding.sheetSubtitle.visibility = View.GONE
         
-        // Fix Close Button
         binding.btnClose.setOnClickListener { dismiss() }
         
-        // Fix Menu Button
         binding.btnMenu.setOnClickListener { v ->
             val popup = android.widget.PopupMenu(requireContext(), v)
             val currentUrl = persistentWebView?.url ?: arguments?.getString("url") ?: "https://blerp.com"
             val pm = requireContext().packageManager
             
-            // 1. Refresh
             popup.menu.add("Yenile").setOnMenuItemClickListener {
                 persistentWebView?.reload()
                 true
             }
             
-            // 2. Open in External Browser
-            // Resolve generic URL (Google) to find the default browser app
+            // Resolve a generic URL to find the default browser app
             val browserCheckIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://google.com"))
             val browserResolve = pm.resolveActivity(browserCheckIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
             var browserLabel = getString(R.string.browser_label_fallback)
@@ -167,7 +150,6 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                 true
             }
             
-            // 3. Copy Link
             popup.menu.add(getString(R.string.copy_link)).setOnMenuItemClickListener {
                 val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 val clip = android.content.ClipData.newPlainText("URL", currentUrl)
@@ -185,6 +167,7 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
             it.startBlerpCleanupTimer()
             // The viewer may have just signed in, which is what the ticker was missing
             it.ensureBlerpEarnTicker()
+            it.onBlerpWebClosed()
         }
     }
 
@@ -232,7 +215,6 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     if (_binding != null) {
                         binding.blerpProgress.visibility = View.VISIBLE
-                        // Reinforce cookies on navigation start
                         injectCookies()
                     }
                     injectPointsInterceptor(view)
@@ -244,7 +226,6 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                         binding.blerpProgress.visibility = View.GONE
                         CookieManager.getInstance().flush()
 
-                        // Save Blerp Cookies (Only from Blerp domains)
                         if (url != null && url.contains("blerp.com", ignoreCase = true)) {
                             try {
                                 val cookies = CookieManager.getInstance().getCookie(url)
@@ -256,9 +237,7 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                             } catch (e: Exception) {}
                         }
                         
-                        // [disabled] No need to fix layout for now
-                        // Inject JavaScript to hide specific elements using structural traversal and optimize layout
-                        // Monitors URL changes and applies cleanup when path starts with /x/
+                        // Disabled: hid Blerp's nav chrome and made /x/ pages fullscreen
                         // view?.evaluateJavascript("""
                         //     (function() {
                         //         function doCleanup() {
@@ -403,25 +382,21 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
             cookieManager.setAcceptCookie(true)
             cookieManager.setAcceptThirdPartyCookies(webView, true)
 
-            // 1. Kick Cookies pool injection
             val savedCookies = prefs.savedCookies
             
             fun injectKickCookie(cookie: String) {
                 val trimmed = cookie.trim()
                 if (trimmed.isEmpty()) return
                 
-                // Extract only the descriptor part (name=value) to avoid flag duplication or errors
                 val nameValue = trimmed.split(";")[0].trim()
                 if (nameValue.isEmpty() || !nameValue.contains("=")) return
                 
                 val key = nameValue.split("=")[0].trim().lowercase()
-                // Skip if it's just a protocol flag
                 if (key == "path" || key == "domain" || key == "expires" || key == "samesite" || key == "secure" || key == "httponly") return
 
-                // Force SameSite=None; Secure for cross-origin iframe usage (Blerp needs this to read Kick cookies)
+                // SameSite=None; Secure so the Blerp iframe can read Kick cookies
                 val baseFlags = "; Domain=.kick.com; Path=/; Secure; SameSite=None"
                 
-                // Set for multiple common Kick subdomains to ensure coverage
                 cookieManager.setCookie("https://kick.com", nameValue + baseFlags)
                 cookieManager.setCookie("https://www.kick.com", nameValue + baseFlags)
                 cookieManager.setCookie("https://account.kick.com", nameValue + baseFlags)
@@ -439,7 +414,6 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                 }
             }
             
-            // 2. Extra Identity Reinforcement (Critical for recognition)
             val authToken = prefs.authToken
             if (!authToken.isNullOrEmpty()) {
                 val baseFlags = "; Domain=.kick.com; Path=/; Secure; SameSite=None"
@@ -453,7 +427,6 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                 }
             }
             
-            // 3. Restore Blerp Specific Cookies
             val savedBlerpCookies = prefs.savedBlerpCookies
             if (!savedBlerpCookies.isNullOrEmpty()) {
                 val bCookies = savedBlerpCookies.split(";")
@@ -462,14 +435,12 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                     if (trimmed.isNotBlank() && trimmed.contains("=")) {
                         val nameValue = trimmed.split(";")[0].trim()
                         
-                        // Key fix: Explicitly set for .blerp.com domain so it persists across subdomains
+                        // .blerp.com so the cookies persist across subdomains
                         val baseBlerpFlags = "; Domain=.blerp.com; Path=/; Secure; SameSite=None"
                         
-                        // Set for base domains to ensure coverage
                         cookieManager.setCookie("https://blerp.com", "$nameValue$baseBlerpFlags")
                         cookieManager.setCookie("https://www.blerp.com", "$nameValue$baseBlerpFlags")
                         
-                        // Also set for the current target URL specifically
                         val targetUrl = arguments?.getString("url") ?: "https://blerp.com"
                         cookieManager.setCookie(targetUrl, "$nameValue; Path=/; Secure; SameSite=None")
                     }
@@ -489,10 +460,7 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
     companion object {
         private const val POINTS_BRIDGE_NAME = "KickTvBlerpBridge"
 
-        /**
-         * Wraps fetch and XHR to read point balances out of Blerp's GraphQL responses. Has to live
-         * in the page: shouldInterceptRequest never sees response bodies.
-         */
+        /** Wraps fetch/XHR to read point balances from Blerp's GraphQL responses; shouldInterceptRequest can't see bodies. */
         private val POINTS_INTERCEPTOR_SCRIPT = """
             (function() {
               if (window.__kickTvBlerpHooked) return;

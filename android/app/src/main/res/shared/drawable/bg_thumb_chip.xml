@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A label on a thumbnail (duration, views): dark enough to read on any frame. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#A6000000" />
+    <corners android:radius="999dp" />
+</shape>

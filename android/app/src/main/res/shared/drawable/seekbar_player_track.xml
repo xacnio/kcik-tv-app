@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The player's progress track: a thin rounded glass line, what is buffered a little brighter,
+     what has played lit green (a soft gradient). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background" android:gravity="center_vertical|fill_horizontal" android:height="3dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <solid android:color="#33FFFFFF" />
+        </shape>
+    </item>
+    <item android:id="@android:id/secondaryProgress" android:gravity="center_vertical|fill_horizontal" android:height="3dp">
+        <scale android:scaleWidth="100%">
+            <shape android:shape="rectangle">
+                <corners android:radius="999dp" />
+                <solid android:color="#59FFFFFF" />
+            </shape>
+        </scale>
+    </item>
+    <item android:id="@android:id/progress" android:gravity="center_vertical|fill_horizontal" android:height="3dp">
+        <scale android:scaleWidth="100%">
+            <shape android:shape="rectangle">
+                <corners android:radius="999dp" />
+                <gradient android:angle="0" android:startColor="#FF3FD611" android:endColor="#FF7BFF4A" />
+            </shape>
+        </scale>
+    </item>
+</layer-list>

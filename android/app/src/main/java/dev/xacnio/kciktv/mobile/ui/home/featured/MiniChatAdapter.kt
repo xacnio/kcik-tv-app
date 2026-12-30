@@ -25,18 +25,24 @@ class MiniChatAdapter(private val isCompact: Boolean = true) : RecyclerView.Adap
 
     private val items = mutableListOf<ChatMessage>()
 
-    private val emotePattern = Pattern.compile("\\[emote:(\\d+):([^\\]]+)\\]")
 
     inner class MsgVH(val text: TextView) : RecyclerView.ViewHolder(text)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MsgVH {
         val tv = TextView(parent.context).apply {
-            textSize = if (isCompact) 11f else 13f
+            textSize = if (isCompact) 12.5f else 13f
             setTextColor(Color.WHITE)
             if (isCompact) {
-                maxLines = 3
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            setPadding(if (isCompact) 24 else 32, if (isCompact) 5 else 12, if (isCompact) 24 else 32, if (isCompact) 5 else 12)
+            val d = parent.resources.displayMetrics.density
+            if (isCompact) {
+                setPadding((12 * d).toInt(), (2.5f * d).toInt(), (12 * d).toInt(), (2.5f * d).toInt())
+                setLineSpacing(1.5f * d, 1f)
+            } else {
+                setPadding(32, 12, 32, 12)
+            }
             gravity = Gravity.START
             layoutParams = RecyclerView.LayoutParams(
                 RecyclerView.LayoutParams.MATCH_PARENT,
@@ -107,15 +113,14 @@ class MiniChatAdapter(private val isCompact: Boolean = true) : RecyclerView.Adap
         val emotePlaceholders = mutableListOf<Triple<Int, Int, String>>() // start, end, emoteId
 
         val sb = StringBuilder()
-        val matcher = emotePattern.matcher(content)
         var lastEnd = 0
-        while (matcher.find()) {
-            sb.append(content, lastEnd, matcher.start())
-            val emoteId = matcher.group(1) ?: continue
+        for (tag in dev.xacnio.kciktv.shared.util.EmoteTags.find(content)) {
+            sb.append(content, lastEnd, tag.start)
+            val emoteId = tag.idText
             val emoteStart = msgStartIndex + sb.length
             sb.append(" ")  // one-char placeholder
             emotePlaceholders.add(Triple(emoteStart, emoteStart + 1, emoteId))
-            lastEnd = matcher.end()
+            lastEnd = tag.end
         }
         sb.append(content, lastEnd, content.length)
         builder.append(sb)

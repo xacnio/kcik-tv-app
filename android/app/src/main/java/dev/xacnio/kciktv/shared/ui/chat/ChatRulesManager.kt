@@ -1,11 +1,3 @@
-/**
- * File: ChatRulesManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Chat Rules.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.chat
 
 import android.content.Context
@@ -32,9 +24,6 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import android.util.Log
 
-/**
- * Manages the display and acceptance of Chat Rules.
- */
 class ChatRulesManager(
     private val context: Context,
     private var rootContainer: ViewGroup,
@@ -51,12 +40,8 @@ class ChatRulesManager(
         private const val TAG = "ChatRulesManager"
     }
     
-    /**
-     * Updates the container where rules panel is displayed.
-     * Useful for switching between fullscreen and chat-area containers in landscape mode.
-     */
+    /** Moves the panel between the fullscreen and chat-area containers in landscape. */
     fun updateContainer(newContainer: ViewGroup) {
-        // If currently showing, dismiss and re-show in new container
         val wasShowing = isShowing()
         if (wasShowing) {
             rulesView?.let { view ->
@@ -71,14 +56,10 @@ class ChatRulesManager(
         }
     }
 
-    /**
-     * Checks if rules need to be shown for the channel.
-     * If not accepted or changed, fetches and shows them.
-     */
+    /** Shows the rules unless they were accepted and haven't changed since. */
     fun checkAndShowRules(channel: ChannelItem) {
         currentSlug = channel.slug
         
-        // Check cache first
         val cached = cachedRules[channel.slug]
         if (cached != null) {
             val rulesHash = hashRules(cached)
@@ -112,10 +93,6 @@ class ChatRulesManager(
         }
     }
 
-    /**
-     * Force show rules (e.g. from Settings menu).
-     * Uses cached rules if available, otherwise fetches from API.
-     */
     fun forceShowRules(channel: ChannelItem, isViewOnly: Boolean = true) {
         val cached = cachedRules[channel.slug]
         if (cached != null) {
@@ -156,23 +133,37 @@ class ChatRulesManager(
     }
 
     private fun showRulesPanel(channel: ChannelItem, rules: String, isForced: Boolean) {
-        // Remove existing view if any
         dismiss()
 
         val inflater = LayoutInflater.from(context)
         val view = inflater.inflate(R.layout.view_chat_rules, rootContainer, false)
         rulesView = view
 
-        // Setup View
         val iconView = view.findViewById<ImageView>(R.id.chatRulesChannelIcon)
         val nameView = view.findViewById<TextView>(R.id.chatRulesChannelName)
         val rulesTextView = view.findViewById<TextView>(R.id.chatRulesText)
         val btnAgree = view.findViewById<MaterialButton>(R.id.btnAgreeRules)
         val btnClose = view.findViewById<ImageView>(R.id.chatRulesCloseBtn)
 
-        nameView.text = channel.username
+        nameView.text = "@" + channel.username.ifBlank { channel.slug }
+
+        // Glass over the chat behind it; the rules text scrolls inside past ~45% of the screen.
+        (view as? dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout)?.let { glass ->
+            val host = context as? dev.xacnio.kciktv.mobile.MobilePlayerActivity
+            if (host != null) glass.glass.sources = { listOf<View>(host.binding.chatListContainer) }
+        }
+        val scroll = view.findViewById<View>(R.id.chatRulesScroll)
+        val cap = (context.resources.displayMetrics.heightPixels * 0.45f).toInt()
+        scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                if (scroll.height > cap) {
+                    scroll.layoutParams = scroll.layoutParams.apply { height = cap }
+                }
+            }
+        })
         
-        // Parse only https links and setup clickable spans with warning dialog
+        // http(s) links get clickable spans that open a warning dialog first
         val spannable = android.text.SpannableStringBuilder(rules)
         val urlPattern = java.util.regex.Pattern.compile("https?://\\S+")
         val matcher = urlPattern.matcher(rules)
@@ -210,7 +201,6 @@ class ChatRulesManager(
         rulesTextView.text = spannable
         rulesTextView.movementMethod = android.text.method.LinkMovementMethod.getInstance()
 
-        // Load channel icon - use effective picture
         val picUrl = channel.getEffectiveProfilePicUrl()
         Glide.with(context)
             .load(picUrl)
@@ -219,8 +209,11 @@ class ChatRulesManager(
             .into(iconView)
         
         if (isForced) {
+            // Only reading them: a quiet glass button instead of the green "agree".
             btnAgree.text = context.getString(R.string.chat_rules_close)
-            btnAgree.setBackgroundColor(0xFF444444.toInt())
+            btnAgree.backgroundTintList = android.content.res.ColorStateList.valueOf(0x1FFFFFFF)
+            btnAgree.strokeColor = android.content.res.ColorStateList.valueOf(0x1AFFFFFF)
+            btnAgree.strokeWidth = (context.resources.displayMetrics.density).toInt()
             btnAgree.setTextColor(0xFFFFFFFF.toInt())
         } else {
             btnAgree.text = context.getString(R.string.chat_rules_agree)
@@ -228,7 +221,6 @@ class ChatRulesManager(
 
         btnAgree.setOnClickListener {
             if (!isForced && currentSlug != null && currentRulesHash != null) {
-                // Save acceptance
                 prefs.setAcceptedRuleHash(currentSlug!!, currentRulesHash!!)
             }
             dismiss()
@@ -238,8 +230,6 @@ class ChatRulesManager(
             dismiss()
         }
 
-        // Add to parent
-        // Use auto transition for slide up effect
         val transition = Slide(Gravity.BOTTOM)
         transition.duration = 400
         transition.interpolator = AccelerateDecelerateInterpolator()
@@ -248,7 +238,6 @@ class ChatRulesManager(
         TransitionManager.beginDelayedTransition(rootContainer, transition)
         rootContainer.addView(view)
         
-        // Ensure it is at the bottom
         val params = view.layoutParams
         if (params is android.widget.FrameLayout.LayoutParams) {
             params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -258,7 +247,6 @@ class ChatRulesManager(
             params.width = ViewGroup.LayoutParams.MATCH_PARENT
             params.height = ViewGroup.LayoutParams.WRAP_CONTENT
             params.weight = 0f
-            // If vertical linear layout, gravity controls horizontal alignment
             params.gravity = Gravity.CENTER_HORIZONTAL
         }
         view.layoutParams = params

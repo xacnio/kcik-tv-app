@@ -1,13 +1,3 @@
-/**
- * File: PlayerManager.kt
- *
- * Description: Core manager for the Amazon IVS Player instance.
- * It handles player initialization, listener registration, state changes (Idle, Buffering, Playing),
- * error handling, quality selection logic, and audio effect processing (DynamicsProcessing).
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.animation.ObjectAnimator
@@ -50,6 +40,7 @@ class PlayerManager(
     private val lifecycleScope: LifecycleCoroutineScope
 ) {
     private val TAG = "PlayerManager"
+    private val DEFAULT_OFFLINE_BANNER = "https://kick.com/img/default-channel-banners/offline-banner.webp"
     private val mainHandler = Handler(Looper.getMainLooper())
 
     var ivsPlayer: Player? = null
@@ -58,35 +49,48 @@ class PlayerManager(
     var forcedQualityLimit: String? = null
     var shouldSeekToLiveEdge = false
     var externalListener: Player.Listener? = null
-    // Audio Processing - Only EQ works with IVS Player
+    // DynamicsProcessing is the only audio effect that works with IVS Player.
     private var audioProcessor: DynamicsProcessing? = null
     private var activeSessionId = 0
     
-    // Track loading operations so they can be cancelled
     private var loadStreamJob: Job? = null
 
     // True from resetPlayer() until PLAYING. Re-attaching the listener replays a stale IDLE from
     // the pause() just before it — this guard stops that from clearing the loading cover early.
     private var isLoadingNewChannel = false
+        set(value) {
+            if (field == value) return
+            field = value
+            // Opening counts as active for PiP: let the system's auto-enter follow it.
+            activity.updatePiPUi()
+        }
 
-    private var bufferingSpinnerAnimator: ObjectAnimator? = null
+    /** A channel is being opened: its stream asked for, not playing yet. */
+    val isOpening: Boolean get() = isLoadingNewChannel
+
+    private var bufferingSpinnerAnimator: android.animation.ValueAnimator? = null
+    private var bufferingMark: BufferingMark? = null
 
     fun startBufferingSpinner() {
         if (bufferingSpinnerAnimator != null) return
-        binding.bufferingLogo.visibility = View.VISIBLE
-        // Force white regardless of theme/inflater tint quirks — the drawable's own fill is brand green.
-        androidx.core.widget.ImageViewCompat.setImageTintList(
-            binding.bufferingLogo, android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
-        )
-        bufferingSpinnerAnimator = ObjectAnimator.ofPropertyValuesHolder(
-            binding.bufferingLogo,
-            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.15f),
-            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.15f)
-        ).apply {
-            duration = 900L
+        val logo = binding.bufferingLogo
+        val mark = bufferingMark ?: BufferingMark(activity).also { bufferingMark = it }
+        if (logo.drawable !== mark) {
+            androidx.core.widget.ImageViewCompat.setImageTintList(logo, null)
+            logo.setImageDrawable(mark)
+        }
+        logo.visibility = View.VISIBLE
+        logo.animate().cancel()
+        logo.alpha = 0f
+        logo.scaleX = 0.9f
+        logo.scaleY = 0.9f
+        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220L)
+            .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
+        bufferingSpinnerAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1400L
             repeatCount = android.animation.ValueAnimator.INFINITE
-            repeatMode = android.animation.ValueAnimator.REVERSE
-            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { mark.phase = it.animatedValue as Float }
             start()
         }
     }
@@ -94,7 +98,9 @@ class PlayerManager(
     fun stopBufferingSpinner() {
         bufferingSpinnerAnimator?.cancel()
         bufferingSpinnerAnimator = null
+        binding.bufferingLogo.animate().cancel()
         binding.bufferingLogo.visibility = View.GONE
+        binding.bufferingLogo.alpha = 1f
         binding.bufferingLogo.scaleX = 1f
         binding.bufferingLogo.scaleY = 1f
     }
@@ -106,6 +112,8 @@ class PlayerManager(
                     Player.State.PLAYING -> {
                         isLoadingNewChannel = false
                         activity.hideLoading()
+                        // A picture flown in from where the player was opened fades into this one.
+                        PlayerTransition.onPlaying()
                         stopBufferingSpinner()
                         activity.isErrorStateActive = false
                         // Audio-only keeps the player view hidden behind the placeholder — don't
@@ -116,32 +124,22 @@ class PlayerManager(
                         binding.errorDetailsButton.visibility = View.GONE
                         binding.playPauseButton.setImageResource(R.drawable.ic_pause)
 
-                        // Keep screen on while playing
                         activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-                        // Cap the display refresh to the stream's frame rate (full player only;
-                        // released in mini-player mode). fps may not be known yet here —
-                        // onQualityChanged re-applies once it is.
+                        // Cap display refresh to the stream fps (released in mini-player); onQualityChanged re-applies once fps is known.
                         applyPlaybackRefreshForCurrentState()
 
-                        // Check mobile data quality limit
                         checkAndApplyQualityLimit()
-                        // Now that the manifest is loaded and qualities are known, make sure
-                        // audio-only is actually pinned to a real (or synthetic) target — the
-                        // best-effort pin issued in resetPlayer() may have referenced a quality
-                        // name that doesn't exist on this channel's manifest.
+                        // The resetPlayer() pin was by quality name before the manifest loaded; re-pin now that qualities are known.
                         reapplyAudioOnlyIfNeeded()
 
-                        // Update background audio & MediaSession
                         activity.playbackNotificationManager.setBackgroundAudioEnabled(true)
                         activity.updateMediaSessionState()
 
-                        // Apply audio processing (EQ and/or noise reduction)
                         if (!CustomEqDialogManager(activity, prefs).allEqSettingsFlat() || prefs.noiseReductionLevel > 0) {
                             updateAudioProcessing()
                         }
 
-                        // If we just loaded DVR, seek to live edge
                         if (shouldSeekToLiveEdge) {
                             ivsPlayer?.let { player ->
                                 val duration = player.duration
@@ -162,8 +160,7 @@ class PlayerManager(
                         hideInternalSpinners(binding.playerView)
                         binding.playerView.visibility = View.VISIBLE
                         binding.loadingIndicator.visibility = View.GONE
-                        // loadingOverlay is owned by showLoading()/hideLoading() only — clearing it
-                        // here exposed the previous channel's last frame during a fresh switch.
+                        // loadingOverlay is owned by showLoading()/hideLoading(); clearing it here would expose the previous channel's last frame.
                         startBufferingSpinner()
                     }
                     Player.State.IDLE -> {
@@ -174,8 +171,7 @@ class PlayerManager(
                         }
                         binding.playPauseButton.setImageResource(R.drawable.ic_play_arrow)
                         activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        // Drop the frame rate hint so the system can return to its
-                        // normal refresh policy for UI (scroll feels smoother at high Hz).
+                        // Clear the frame-rate hint so the UI gets its normal (higher) refresh rate back.
                         applyDisplayFrameRate(0f)
                     }
                     Player.State.ENDED -> {
@@ -197,7 +193,7 @@ class PlayerManager(
                 isLoadingNewChannel = false
                 Log.e(TAG, "Player Error: ${exception.message} (${exception.code})")
 
-                // Log analytics event (anonymous - just error type/code)
+                // Anonymous: error code only.
                 activity.analytics.logError("player_error_${exception.code}")
 
                 if (exception.code == 404 || exception.message?.contains("Failed to load playlist", ignoreCase = true) == true) {
@@ -227,9 +223,7 @@ class PlayerManager(
 
         override fun onQualityChanged(quality: Quality) {
             activity.runOnUiThread {
-                // Re-evaluate the refresh policy for the new stream frame rate. Respects
-                // mini-player mode, so a quality change while minimised stays at the panel's
-                // full refresh rate instead of dropping back to the 60/30 Hz cap.
+                // Re-apply the refresh cap for the new fps; it stays released in mini-player mode.
                 if (ivsPlayer?.state == Player.State.PLAYING || ivsPlayer?.state == Player.State.BUFFERING) {
                     applyPlaybackRefreshForCurrentState()
                 }
@@ -245,7 +239,7 @@ class PlayerManager(
             activity.runOnUiThread {
                 activity.fullscreenToggleManager.updateVideoSize(width, height)
                 
-                // Auto-enter Theatre Mode for Portrait (Only once per session)
+                // Auto-enter theatre mode for portrait streams, once per session.
                 if (!activity.fullscreenToggleManager.hasAutoEnteredTheatreMode) {
                     val isPortrait = height > width
                     if (isPortrait && !activity.fullscreenToggleManager.isTheatreMode) {
@@ -262,16 +256,7 @@ class PlayerManager(
         resetPlayer()
     }
 
-    /**
-     * Walks the IVS PlayerView (a FrameLayout) for its inner SurfaceView so we can hint
-     * the display compositor about the expected frame rate. This lets 120 Hz panels drop
-     * to 60 Hz during video playback — the panel itself draws ~30–40 % less power and the
-     * GPU compositor work scales down proportionally. Hint is only valid from Android S
-     * (API 31); on older platforms the call is a no-op.
-     *
-     * Pass 0f to clear the hint when leaving playback so the display can return to its
-     * normal refresh policy (UI/scroll benefits from the higher rate).
-     */
+    /** Finds the IVS PlayerView's inner SurfaceView surface for the frame-rate hint (API 31+). */
     private fun findPlayerSurface(view: View): Surface? {
         if (view is SurfaceView) {
             val s = view.holder?.surface
@@ -285,18 +270,9 @@ class PlayerManager(
         return null
     }
 
-    /**
-     * Picks the display refresh cap for a stream running at [fps]. Never below the content
-     * rate — capping a 60 fps stream to 30 Hz judders. Battery saver may use 30 Hz only for
-     * genuinely <=30 fps content, where it costs nothing. 0/unknown defaults to 60 Hz.
-     */
-    /**
-     * Release the playback refresh-rate cap — e.g. in mini-player mode, where the high-refresh
-     * home feed scroll is what's on screen, so the panel should run at its full rate again.
-     */
+    /** In mini-player mode the home feed is on screen, so the panel should run at its full rate. */
     fun releasePlaybackRefreshCap() = applyDisplayFrameRate(0f)
 
-    /** Re-apply the content-matched refresh cap for the current stream (e.g. back to full player). */
     fun reapplyPlaybackRefreshCap() {
         val state = ivsPlayer?.state
         if (state == Player.State.PLAYING || state == Player.State.BUFFERING) {
@@ -304,16 +280,13 @@ class PlayerManager(
         }
     }
 
-    /**
-     * Applies the refresh policy for the current state: released (system default, high Hz) while
-     * in mini-player mode — the home feed is what's on screen there — otherwise capped to the
-     * stream's frame rate. Centralised so a quality change in mini-player mode can't re-pin the cap.
-     */
+    /** Released in mini-player mode (home feed on screen), otherwise capped to the stream's frame rate. */
     private fun applyPlaybackRefreshForCurrentState() {
         val mini = try { activity.miniPlayerManager.isMiniPlayerMode } catch (e: Exception) { false }
         applyDisplayFrameRate(if (mini) 0f else refreshRateForFps(ivsPlayer?.quality?.framerate ?: 0f))
     }
 
+    /** Never caps below the content rate: 60 fps shown at 30 Hz judders. */
     private fun refreshRateForFps(fps: Float): Float = when {
         fps >= 50f -> 60f
         fps >= 1f -> if (prefs.lowBatteryModeEnabled && prefs.batterySaverLimitQuality) 30f else 60f
@@ -336,18 +309,12 @@ class PlayerManager(
             }
         }
 
-        // 2) Window-level cap: the surface hint above is ignored by many adaptive displays
-        // (notably Samsung's 120 Hz panels, which stay high to keep UI smooth). Pinning the
-        // window to a real ~`rate` Hz display mode of the current resolution is the
-        // authoritative path that actually drops the screen refresh while watching.
+        // 2) Window-level cap: many adaptive displays (e.g. Samsung 120 Hz) ignore the surface hint,
+        // so pin the window to a real display mode at ~rate Hz.
         applyWindowRefreshCap(rate)
     }
 
-    /**
-     * Pins (rate > 0) or releases (rate <= 0) the activity window to a display mode at the
-     * current resolution whose refresh rate is closest to, but not above, [rate]. This forces
-     * the screen refresh down on devices that ignore the surface frame-rate hint.
-     */
+    /** Pins (rate > 0) or releases the window to the closest display mode not above [rate] at the current resolution. */
     private fun applyWindowRefreshCap(rate: Float) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         try {
@@ -389,11 +356,8 @@ class PlayerManager(
             forcedQualityLimit = null
             manualMaxQuality = null
             isLoadingNewChannel = true
-            // Not stopping the buffering spinner here — showLoading() already started it.
 
-            // Drop the display refresh-rate hint before tearing down — listener removal
-            // below means the IDLE state callback that would normally clear it won't
-            // fire, and we don't want a stale 60 Hz hint persisting across teardown.
+            // Listener removal below means the IDLE callback won't clear the refresh-rate hint, so drop it here.
             applyDisplayFrameRate(0f)
 
             ivsPlayer?.removeListener(playerListener)
@@ -417,11 +381,8 @@ class PlayerManager(
             ivsPlayer = binding.playerView.player
             binding.playerView.controlsEnabled = false
 
-            // Audio-only has no video track, so it can't be reached by capping the ABR ladder —
-            // it must always be a hard pin, even while Dynamic Quality is on. This is a
-            // best-effort pin by quality *name* — the new channel's manifest isn't loaded yet,
-            // so it may not resolve to anything meaningful; reapplyAudioOnlyIfNeeded() corrects
-            // it once qualities are actually known (see onStateChanged: PLAYING).
+            // Audio-only has no video track, so ABR capping can't reach it: always hard-pin it, even with Dynamic Quality.
+            // The manifest isn't loaded yet; reapplyAudioOnlyIfNeeded() fixes the pin on PLAYING.
             val userLimit = userSelectedQualityLimit
             val isAutoDesired = when {
                 isAudioOnlyActive -> false
@@ -436,15 +397,11 @@ class PlayerManager(
             // Default buffer strategy: Low Latency for Live, High Buffer for VOD/Clip/DVR
             val isLiveMode = activity.vodManager.currentPlaybackMode == dev.xacnio.kciktv.mobile.ui.player.VodManager.PlaybackMode.LIVE && activity.dvrPlaybackUrl == null
             ivsPlayer?.setRebufferToLive(isLiveMode)
-            // IVS low-latency mode tightens the buffer and lets the decode pipeline run
-            // closer to wall-clock for live streams. The feed previews already enable
-            // this (StreamFeedManager.kt:361-375); enabling it on the main player too
-            // keeps the live experience consistent and slightly trims CPU work.
+            // Low-latency mode keeps live playback closer to wall-clock (feed previews use it too).
             if (isLiveMode) ivsPlayer?.setLiveLowLatencyEnabled(true)
             ivsPlayer?.setLooping(false)
             
             if (!isLiveMode) {
-                // Increase buffer size indirectly by disabling jump-to-live logic
                 Log.d(TAG, "High buffer mode enabled (VOD/DVR/Clip)")
             }
             ivsPlayer?.playbackRate = 1.0f
@@ -455,10 +412,8 @@ class PlayerManager(
                 override fun onStateChanged(state: Player.State) {
                      if (state == Player.State.PLAYING) {
                          binding.root.postDelayed({ updateAudioProcessing() }, 500)
-                         // Handle DVR seek if pending
                          activity.liveDvrManager.onPlayerPlaying()
                          
-                         // Start progress updater to refresh UI (seekbar, timers)
                          activity.playbackControlManager.startProgressUpdater()
                      }
                 }
@@ -516,22 +471,17 @@ class PlayerManager(
          val availableQualities = ivsPlayer?.qualities ?: return
          availableQualities
              .filter { 
-                 // Use short edge for limit comparison to handle Portrait video (9:16) correctly
-                 // "360p" should mean 360 short edge (e.g. 640x360 or 360x640)
-                 // If we strictly checked height, 360x640 (Portrait) has height 640 > 360, so it would be filtered out!
+                 // Compare the short edge so portrait (360x640) counts as 360p.
                  val shortEdge = Math.min(it.width, it.height)
                  shortEdge <= effectiveLimitHeight 
              }
-             .maxByOrNull { it.height } // Still pick the highest resolution available within that limit
+             .maxByOrNull { it.height }
              ?.let { targetQuality ->
                  if (targetQuality != manualMaxQuality || (ivsPlayer?.quality?.height ?: 0) > effectiveLimitHeight) {
                       manualMaxQuality = targetQuality
                       ivsPlayer?.setAutoMaxQuality(targetQuality)
-                      // Only switch mode if we are effectively exceeding the limit. Never while
-                      // audio-only is active: auto mode can never reach a video-less rendition on
-                      // its own, and the currently *playing* quality lags a just-issued pin by up
-                      // to a segment, so checking it here would otherwise bounce a fresh pin
-                      // straight back to auto before it has a chance to converge.
+                      // Skip while audio-only: auto mode can't reach a video-less rendition, and the playing quality
+                      // lags a fresh pin by up to a segment, so this would bounce the pin back to auto.
                       if (!isAudioOnlyActive && ivsPlayer?.isAutoQualityMode == false && (ivsPlayer?.quality?.height ?: 0) > effectiveLimitHeight) {
                            ivsPlayer?.isAutoQualityMode = true
                       }
@@ -539,23 +489,13 @@ class PlayerManager(
              }
     }
 
-    /**
-     * The audio-only rendition has no video track, so the surface either freezes on the last
-     * decoded frame or shows nothing useful. Hide it behind a placeholder (channel avatar +
-     * label) instead so it's clear audio-only is intentional rather than the stream being stuck.
-     */
+    /** Audio-only has no video, so the surface is hidden behind an avatar placeholder instead of a frozen frame. */
     private var audioOnlyShrunk = false
     var isAudioOnlyActive = false
         private set
 
-    /**
-     * Not every channel's manifest carries a genuine no-video "audio_only" rendition. When one
-     * isn't present, fall back to a real quality instead. Measured across a sample channel's
-     * ladder, audio bitrate scales down with video bitrate here (unlike Twitch, where audio stays
-     * constant): 160p carried ~51 kbps AAC, 360p ~65 kbps, 480p ~163 kbps (matching the genuine
-     * audio-only track). The lowest tier's audio is noticeably degraded, so use one tier up —
-     * still a large bandwidth cut from full quality, but with clearly better audio than the floor.
-     */
+    /** Not every manifest has an "audio_only" rendition; then use the tier above the lowest, since Kick's audio bitrate
+     *  scales with video (160p ~51 kbps, 360p ~65 kbps, 480p ~163 kbps) and the lowest tier sounds degraded. */
     fun resolveAudioOnlyQuality(): Quality? {
         val qualities = ivsPlayer?.qualities ?: return null
         qualities.firstOrNull { it.height <= 0 }?.let { return it }
@@ -563,13 +503,8 @@ class PlayerManager(
         return realQualities.getOrNull(1) ?: realQualities.firstOrNull()
     }
 
-    /**
-     * Re-pins audio-only once the current channel's qualities are actually known. The pin issued
-     * from resetPlayer() (before the manifest loads) is by quality *name*, carried over from
-     * whatever channel was playing before — that name may not exist here, in which case IVS falls
-     * back to some other quality on its own (observed: lowest real tier) rather than failing.
-     * This corrects it to a quality we deliberately picked.
-     */
+    /** The pre-manifest pin from resetPlayer() is by quality name and may not exist on this channel (IVS then picks
+     *  its own, often the lowest tier); re-pin to [resolveAudioOnlyQuality] once qualities are known. */
     fun reapplyAudioOnlyIfNeeded() {
         if (!isAudioOnlyActive) return
         val resolved = resolveAudioOnlyQuality() ?: return
@@ -591,9 +526,7 @@ class PlayerManager(
                 .into(binding.audioOnlyAvatar)
         }
 
-        // Shrink the player to a compact strip so chat gets the freed-up space — but only in the
-        // default embedded layout. Fullscreen/theatre/mini-player/PiP each already own this
-        // container's sizing, so leave those alone rather than fighting their own logic.
+        // Shrink to a strip so chat gets the space, only in the default layout: fullscreen/theatre/mini/PiP own this sizing.
         val inDefaultLayout = !activity.fullscreenManager.isFullscreen &&
             !activity.fullscreenToggleManager.isTheatreMode &&
             !activity.miniPlayerManager.isMiniPlayerMode &&
@@ -615,15 +548,13 @@ class PlayerManager(
     }
 
     fun updateAudioProcessing() {
-        // PoC: when noise reduction is requested, install the ART hook that taps IVS's
-        // decoded PCM at AudioTrackRenderer.render(). Idempotent; independent of API level.
+        // Installs the ART hook that taps IVS's decoded PCM; idempotent and independent of API level.
         AudioNrTap.setPreset(prefs.noiseReductionLevel)
         if (prefs.noiseReductionLevel > 0) {
             AudioNrTap.install()
             ivsPlayer?.let { AudioNrTap.logFormat(it) }
         }
 
-        // DynamicsProcessing is only available on Android 9 (API 28) and above
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             return
         }
@@ -634,8 +565,7 @@ class PlayerManager(
             return
         }
 
-        // Power optimization: if EQ is fully flat, release any existing processor and skip.
-        // (Noise reduction runs via RNNoise on the decoded PCM, independent of DynamicsProcessing.)
+        // Flat EQ: release the processor. Noise reduction runs in RNNoise, independent of DynamicsProcessing.
         if (CustomEqDialogManager(activity, prefs).allEqSettingsFlat()) {
             if (audioProcessor != null) {
                 try {
@@ -666,9 +596,8 @@ class PlayerManager(
         }
         
         try {
-            // DynamicsProcessing (EQ) - The only effect that works with IVS Player
             if (audioProcessor == null) {
-                // PreEq(5 bands)=Custom EQ, MBC(4 bands)=Noise Reduction expander, Limiter=safety
+                // PreEq = custom EQ (5 bands), MBC (4 bands) kept neutral, limiter for safety.
                 val config = DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                     1, true, 5, true, 4, false, 0, true
@@ -678,7 +607,6 @@ class PlayerManager(
                 Log.d(TAG, "DynamicsProcessing created for session $sessionId")
             }
             
-            // ALWAYS update EQ parameters - this runs every time regardless of other effects
             audioProcessor?.let { processor ->
                 if (!processor.enabled) processor.enabled = true
                 
@@ -694,7 +622,6 @@ class PlayerManager(
                 eq.getBand(4).apply { cutoffFrequency = 14000f; gain = prefs.eqTrebleGain }
                 processor.setPreEqAllChannelsTo(eq)
 
-                // Noise Reduction / Speech Focus runs on the MBC stage (independent of EQ)
                 applyNoiseReduction(processor)
 
                 Log.d(TAG, "EQ updated: PreAmp=${prefs.eqPreAmpGain}, Bass=${prefs.eqBassGain}, LowMid=${prefs.eqLowMidGain}, Mid=${prefs.eqMidGain}, HighMid=${prefs.eqHighMidGain}, Treble=${prefs.eqTrebleGain}, NR=${prefs.noiseReductionLevel}")
@@ -704,19 +631,8 @@ class PlayerManager(
         }
     }
 
-    /**
-     * Configures the 4-band Multi-Band Compressor as a downward expander / noise-gate to
-     * suppress steady background noise (rumble, hiss, ambient) and bring speech forward.
-     * Bands: 0=0-150Hz (rumble), 1=150-1kHz (body), 2=1-4kHz (speech, least touched),
-     * 3=4-20kHz (hiss). When level==0 all bands are neutral (transparent).
-     *
-     * MbcBand(enabled, cutoffFrequency, attackTime, releaseTime, ratio, threshold,
-     *         kneeWidth, noiseGateThreshold, expanderRatio, preGain, postGain)
-     */
+    /** Keeps the 4-band MBC stage neutral: RNNoise (AudioNrTap) does noise reduction, so this must not double-gate. */
     private fun applyNoiseReduction(processor: DynamicsProcessing) {
-        // Noise reduction is now handled by RNNoise (AudioNrTap, on the decoded PCM),
-        // which is far more effective than a multi-band expander. Keep the MBC stage
-        // fully neutral so it never double-gates the already-denoised signal.
         val cutoffs = floatArrayOf(150f, 1000f, 4000f, 20000f)
         for (i in cutoffs.indices) {
             val band = DynamicsProcessing.MbcBand(
@@ -737,17 +653,12 @@ class PlayerManager(
         }
     }
 
-    /**
-     * Cancels any ongoing stream loading operations.
-     * Call this before loading a new stream or when stopping the player.
-     */
     fun cancelLoadingOperations() {
         loadStreamJob?.cancel()
         loadStreamJob = null
     }
     
     fun loadStreamUrl(channel: ChannelItem) {
-        // Cancel any previous loading operation
         cancelLoadingOperations()
         
         activity.isErrorStateActive = false
@@ -770,8 +681,7 @@ class PlayerManager(
                 binding.blerpPointsBadge.visibility = View.GONE
             }
 
-            // Fetch Blerp info using new GraphQL API. Runs in its own child coroutine so this
-            // non-essential third-party lookup can't delay fetching the actual playback URL below.
+            // Own child coroutine, so this non-essential Blerp lookup can't delay the playback URL fetch below.
             launch {
                 repository.getBlerpInfo(channel.slug, prefs.savedBlerpCookies).onSuccess { blerpInfo ->
                     if (blerpInfo != null) {
@@ -801,13 +711,12 @@ class PlayerManager(
                             val matched = videos?.find { it.id == lsId }
                             Log.d(TAG, "Rewind matched video: ${matched?.uuid} (lsId: $lsId)")
                             val dvrUuid = matched?.video?.uuid ?: matched?.uuid
-                            // The video list no longer returns a source; resolve the DVR archive from the id.
+                            // The video list returns no source; resolve the DVR archive from the id.
                             activity.dvrPlaybackUrl = matched?.source?.takeIf { it.isNotBlank() }
                                 ?: dvrUuid?.let { repository.getVideoPlaybackUrl(it, preferDvr = true).getOrNull() }
                             activity.dvrVideoUuid = dvrUuid
                             if (activity.dvrPlaybackUrl != null) {
                                 activity.runOnUiThread {
-                                    // Trigger immediate UI update to show seekbar
                                     activity.playbackControlManager.updateSeekBarProgress()
                                 }
                             }
@@ -844,9 +753,7 @@ class PlayerManager(
                             if (loc.isNotEmpty()) tagsList.add(loc)
                         }
                         details.livestream?.tags?.take(4)?.let { tagsList.addAll(it) }
-                        // Only start the marquee scroll if the overlay is actually on screen.
-                        // TextView marquee posts Choreographer frames every ~50ms regardless of
-                        // visibility, so leaving it on while the overlay is hidden burns CPU.
+                        // Marquee posts frames every ~50ms even when hidden, so only start it while the overlay is visible.
                         val overlayVisible = binding.videoOverlay.visibility == View.VISIBLE
                         if (tagsList.isNotEmpty()) {
                             binding.infoTagsText.text = tagsList.joinToString(" • ")
@@ -921,13 +828,41 @@ class PlayerManager(
                 } catch (e: Exception) { Log.e(TAG, "Error parsing srcset", e) }
             }
             
-            val finalUrl = finalBanner ?: defaultBannerUrl ?: "https://kick.com/img/default-channel-banners/offline-banner.webp"
+            binding.errorDetailsButton.visibility = View.GONE
             binding.offlineBanner.visibility = View.VISIBLE
-            Glide.with(activity).load(finalUrl).into(binding.offlineBanner)
             binding.playerView.visibility = View.GONE
             ivsPlayer?.pause()
+
+            val known = finalBanner ?: defaultBannerUrl?.takeIf { it != DEFAULT_OFFLINE_BANNER }
+            val slug = activity.currentChannel?.slug
+            if (known != null || slug == null) {
+                Glide.with(activity).load(known ?: DEFAULT_OFFLINE_BANNER).into(binding.offlineBanner)
+                return@runOnUiThread
+            }
+            // A stream that ends while watched: the channel came from a list that carries no
+            // offline banner. Ask for the channel's own before falling back to Kick's default.
+            offlineBannerBySlug[slug]?.let {
+                Glide.with(activity).load(it).into(binding.offlineBanner)
+                return@runOnUiThread
+            }
+            Glide.with(activity).clear(binding.offlineBanner)
+            binding.offlineBanner.setImageDrawable(null)
+            lifecycleScope.launch {
+                val d = activity.repository.getChannelDetails(slug).getOrNull()
+                val url = d?.offlineBannerImage?.let { ChannelItem.getBestImageUrl(it.src, it.srcset) ?: it.url }
+                    ?: DEFAULT_OFFLINE_BANNER
+                offlineBannerBySlug[slug] = url
+                // Still this channel, still offline.
+                if (activity.currentChannel?.slug != slug || !activity.isErrorStateActive) return@launch
+                Glide.with(activity).load(url)
+                    .transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(250))
+                    .into(binding.offlineBanner)
+            }
         }
     }
+
+    /** Channel offline banners already asked for (slug to URL), so a stream ending twice asks once. */
+    private val offlineBannerBySlug = HashMap<String, String>()
 
     private fun hideInternalSpinners(view: View) {
         if (view is android.widget.ProgressBar) {

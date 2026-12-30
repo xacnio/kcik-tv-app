@@ -1,11 +1,3 @@
-/**
- * File: LoyaltyModels.kt
- *
- * Description: Implementation of Loyalty Models functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

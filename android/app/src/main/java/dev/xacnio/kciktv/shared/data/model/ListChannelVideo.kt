@@ -1,11 +1,3 @@
-/**
- * File: ListChannelVideo.kt
- *
- * Description: Implementation of List Channel Video functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
@@ -13,12 +5,9 @@ import dev.xacnio.kciktv.shared.data.model.ChannelVideo
 import dev.xacnio.kciktv.shared.data.model.ListChannelVideo
 import dev.xacnio.kciktv.shared.data.model.TopCategory
 
-/**
- * Model representing a video item in the channel video list (e.g. Previous Broadcasts).
- * Based on the user provided JSON structure.
- */
+/** An entry in the channel's Previous Broadcasts list. */
 data class ListChannelVideo(
-    @SerializedName("id") val id: Long, // Matches livestream ID
+    @SerializedName("id") val id: Long, // same as the livestream id
     @SerializedName("slug") val slug: String?,
     @SerializedName("channel_id") val channelId: Long?,
     @SerializedName("created_at") val createdAt: String?,
@@ -50,9 +39,9 @@ data class ListChannelVideo(
             topViewerCount = viewerCount,
             views = views,
             topLanguage = language,
-            topIsMature = null, // Not explicitly in JSON root but safe to ignore or defaulting
+            topIsMature = null,
             topCategories = categories,
-            topThumbnail = thumbnail, // Compatible type
+            topThumbnail = thumbnail,
             topThumb = null,
             topIsLive = isLive,
             source = source,

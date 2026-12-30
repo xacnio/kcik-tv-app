@@ -1,343 +1,343 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The player's settings menu: a small glass drop-down under the gear button.
+     The root list, then one level of sub pages (quality, speed / catch-up) in place. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/videoSettingsPanelRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@drawable/bg_chat_settings_panel"
-    android:elevation="20dp">
+    android:paddingVertical="6dp">
 
-    <!-- HEADER -->
+    <!-- Sub page header (hidden on the root list) -->
     <LinearLayout
+        android:id="@+id/videoPanelHeader"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:orientation="horizontal"
+        android:layout_height="44dp"
+        android:layout_marginHorizontal="6dp"
+        android:background="@drawable/bg_menu_row"
         android:gravity="center_vertical"
-        android:paddingStart="2dp"
-        android:paddingEnd="4dp">
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="12dp"
+        android:visibility="gone">
 
-        <ImageButton
+        <ImageView
             android:id="@+id/videoPanelBackButton"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@string/back"
+            android:padding="6dp"
             android:src="@drawable/ic_arrow_back"
-            android:padding="10dp"
-            app:tint="#FFFFFF"
-            android:visibility="gone" />
-
-        <View
-            android:id="@+id/videoPanelBackSpacer"
-            android:layout_width="14dp"
-            android:layout_height="1dp" />
+            app:tint="#FFFFFF" />
 
         <TextView
             android:id="@+id/videoPanelTitleText"
             android:layout_width="0dp"
-            android:layout_weight="1"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:singleLine="true"
             android:text="@string/settings"
             android:textColor="#FFFFFF"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-
-        <ImageButton
-            android:id="@+id/btnDismissVideoSettings"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_close"
-            android:padding="11dp"
-            app:tint="#888888" />
+            android:textSize="14sp" />
     </LinearLayout>
 
-    <!-- Separator -->
     <View
+        android:id="@+id/videoPanelHeaderLine"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#18FFFFFF" />
+        android:layout_marginHorizontal="14dp"
+        android:layout_marginVertical="4dp"
+        android:background="#14FFFFFF"
+        android:visibility="gone" />
 
-    <!-- CONTENT AREA -->
-    <FrameLayout
+    <LinearLayout
+        android:id="@+id/videoSettingsMainView"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
 
-        <!-- MAIN SETTINGS VIEW -->
-        <LinearLayout
-            android:id="@+id/videoSettingsMainView"
-            android:layout_width="match_parent"
+    <LinearLayout
+        android:id="@+id/videoSettingQuality"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginHorizontal="6dp"
+        android:background="@drawable/bg_menu_row"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_hd"
+            app:tint="#D9FFFFFF" />
+
+        <TextView
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="10dp">
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/quality_selection"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+        <TextView
+            android:id="@+id/videoSettingQualityValue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:maxWidth="110dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/quality_auto"
+            android:textColor="#8C9099"
+            android:textSize="13sp" />
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="4dp"
+            android:src="@drawable/ic_chevron_right"
+            app:tint="#59FFFFFF" />
+    </LinearLayout>
 
-            <!-- Quality -->
-            <LinearLayout
-                android:id="@+id/videoSettingQuality"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_ripple_rounded"
-                android:paddingHorizontal="10dp">
+    <LinearLayout
+        android:id="@+id/videoSettingSpeed"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginHorizontal="6dp"
+        android:background="@drawable/bg_menu_row"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp"
+        android:visibility="gone">
 
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_settings_card">
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_hd"
-                        app:tint="#AAAAAA" />
-                </FrameLayout>
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_play_arrow"
+            app:tint="#D9FFFFFF" />
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/quality_selection"
-                        android:textColor="#FFFFFF"
-                        android:textSize="15sp" />
-                    <TextView
-                        android:id="@+id/videoSettingQualityValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/quality_auto"
-                        android:textColor="#888888"
-                        android:textSize="12sp" />
-                </LinearLayout>
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/playback_speed_title"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+        <TextView
+            android:id="@+id/videoSettingSpeedValue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:maxWidth="110dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/speed_normal_1x"
+            android:textColor="#8C9099"
+            android:textSize="13sp" />
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="4dp"
+            android:src="@drawable/ic_chevron_right"
+            app:tint="#59FFFFFF" />
+    </LinearLayout>
 
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_chevron_right"
-                    app:tint="#444444" />
-            </LinearLayout>
+    <LinearLayout
+        android:id="@+id/videoSettingCatchUp"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginHorizontal="6dp"
+        android:background="@drawable/bg_menu_row"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp"
+        android:visibility="gone">
 
-            <!-- Refresh -->
-            <LinearLayout
-                android:id="@+id/videoSettingRefresh"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_ripple_rounded"
-                android:paddingHorizontal="10dp">
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_timer"
+            app:tint="#D9FFFFFF" />
 
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_settings_card">
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_refresh"
-                        app:tint="#AAAAAA" />
-                </FrameLayout>
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/setting_catch_up"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+        <TextView
+            android:id="@+id/videoSettingCatchUpValue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:maxWidth="110dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/catch_up_low"
+            android:textColor="#8C9099"
+            android:textSize="13sp" />
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="4dp"
+            android:src="@drawable/ic_chevron_right"
+            app:tint="#59FFFFFF" />
+    </LinearLayout>
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:text="@string/refresh"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
+    <LinearLayout
+        android:id="@+id/videoSettingAudio"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginHorizontal="6dp"
+        android:background="@drawable/bg_menu_row"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp"
+        android:visibility="gone">
 
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_chevron_right"
-                    app:tint="#444444" />
-            </LinearLayout>
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_volume"
+            app:tint="#D9FFFFFF" />
 
-            <!-- Player Stats -->
-            <LinearLayout
-                android:id="@+id/videoSettingStats"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_ripple_rounded"
-                android:paddingHorizontal="10dp">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/audio_mode_custom_eq"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="4dp"
+            android:src="@drawable/ic_chevron_right"
+            app:tint="#59FFFFFF" />
+    </LinearLayout>
 
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_settings_card">
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_info"
-                        app:tint="#AAAAAA" />
-                </FrameLayout>
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="14dp"
+            android:layout_marginVertical="4dp"
+            android:background="#14FFFFFF" />
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:text="@string/player_statistics"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
+    <LinearLayout
+        android:id="@+id/videoSettingRefresh"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginHorizontal="6dp"
+        android:background="@drawable/bg_menu_row"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp">
 
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_chevron_right"
-                    app:tint="#444444" />
-            </LinearLayout>
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_refresh"
+            app:tint="#D9FFFFFF" />
 
-            <!-- Playback Speed (VOD/Clip only, gone by default) -->
-            <LinearLayout
-                android:id="@+id/videoSettingSpeed"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_ripple_rounded"
-                android:paddingHorizontal="10dp"
-                android:visibility="gone">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/refresh"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+    </LinearLayout>
 
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_settings_card">
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_play_arrow"
-                        app:tint="#AAAAAA" />
-                </FrameLayout>
+    <LinearLayout
+        android:id="@+id/videoSettingStats"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginHorizontal="6dp"
+        android:background="@drawable/bg_menu_row"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp">
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/playback_speed_title"
-                        android:textColor="#FFFFFF"
-                        android:textSize="15sp" />
-                    <TextView
-                        android:id="@+id/videoSettingSpeedValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/speed_normal_1x"
-                        android:textColor="#888888"
-                        android:textSize="12sp" />
-                </LinearLayout>
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_info"
+            app:tint="#D9FFFFFF" />
 
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_chevron_right"
-                    app:tint="#444444" />
-            </LinearLayout>
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/player_statistics"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+    </LinearLayout>
 
-            <!-- Audio EQ (API 28+ only, gone by default) -->
-            <LinearLayout
-                android:id="@+id/videoSettingAudio"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_ripple_rounded"
-                android:paddingHorizontal="10dp"
-                android:visibility="gone">
+    </LinearLayout>
 
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_settings_card">
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_volume"
-                        app:tint="#AAAAAA" />
-                </FrameLayout>
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:text="@string/audio_mode_custom_eq"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
-
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_chevron_right"
-                    app:tint="#444444" />
-            </LinearLayout>
-
-        </LinearLayout>
-
-        <!-- QUALITY SUB-VIEW -->
         <LinearLayout
             android:id="@+id/qualitySettingsView"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:orientation="vertical"
             android:visibility="gone">
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/qualityRecyclerView"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="8dp"
-                android:clipToPadding="false" />
+                android:layout_height="wrap_content"
+                android:nestedScrollingEnabled="false"
+                android:overScrollMode="never"
+                android:paddingHorizontal="6dp" />
         </LinearLayout>
 
-        <!-- SPEED SUB-VIEW -->
         <LinearLayout
             android:id="@+id/speedSettingsView"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:orientation="vertical"
             android:visibility="gone">
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/speedRecyclerView"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="8dp"
-                android:clipToPadding="false" />
+                android:layout_height="wrap_content"
+                android:nestedScrollingEnabled="false"
+                android:overScrollMode="never"
+                android:paddingHorizontal="6dp" />
         </LinearLayout>
-
-    </FrameLayout>
-
-    <!-- Bottom handle bar -->
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="20dp">
-        <View
-            android:layout_width="40dp"
-            android:layout_height="4dp"
-            android:layout_gravity="center"
-            android:background="@drawable/bg_rounded_circle"
-            android:backgroundTint="#282828" />
-    </FrameLayout>
 
 </LinearLayout>

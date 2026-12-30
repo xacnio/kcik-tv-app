@@ -1,11 +1,3 @@
-/**
- * File: MediaSessionHelper.kt
- *
- * Description: Implementation of Media Session Helper functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.player
 
 import android.content.Context
@@ -17,9 +9,6 @@ import android.support.v4.media.session.PlaybackStateCompat
 import dev.xacnio.kciktv.R
 import dev.xacnio.kciktv.shared.data.model.ChannelItem
 
-/**
- * Helper class to manage MediaSession for background audio and PIP controls.
- */
 class MediaSessionHelper(
     private val context: Context,
     private val listener: MediaSessionListener

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kick's KICKs coin (the desktop app's kicks.svg, in flat colours so it draws on API 23). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="20"
+    android:viewportHeight="20">
+    <path
+        android:fillColor="#53FC18"
+        android:pathData="m9.63 1.07-5.17 1.9q-.37.15-.57.49L1.14 8.28q-.19.35-.12.75l.95 5.48q.07.4.37.66l4.2 3.58q.31.24.71.25h5.5q.4-.01.7-.25l4.2-3.58q.31-.25.38-.66l.95-5.48q.07-.39-.12-.75L16.1 3.46a1 1 0 0 0-.57-.49l-5.18-1.9q-.37-.15-.74 0" />
+    <path
+        android:fillColor="#00BA61"
+        android:pathData="m15.5 15.63-2.45 2.09q-.33.27-.76.27H7.58q-.44 0-.77-.27l-2.050-1.75.67-.77 7.73-1.96 2.34 2.38" />
+    <path
+        android:fillColor="#00E59A"
+        android:pathData="m17.94 9.23-.5 2.94-4.23 1.07L10 9.970l6.75-3.42 1.05 1.86q.22.38.14.8z" />
+    <path
+        android:fillColor="#00C6C1"
+        android:pathData="M9.99 9.98 2.8 13.62l-.76-4.4q-.07-.42.13-.8L3.21 6.6l2.75-.69z" />
+    <path
+        android:fillColor="#8CFF5C"
+        android:pathData="m14.67 3.7-8.7 2.2-1.5-1.52.07-.11q.21-.36.62-.53l4.42-1.63q.4-.13.8 0z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M5.32 4.64h3.5V7H10V5.83h1.16V4.65h3.51V8.2H13.5v1.2h-1.18v1.18h1.18v1.18h1.16v3.56h-3.5v-1.19H9.98v-1.18H8.82v2.38h-3.5z" />
+</vector>

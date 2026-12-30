@@ -1,19 +1,9 @@
-/**
- * File: ViewerCountItem.kt
- *
- * Description: Implementation of Viewer Count Item functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 import dev.xacnio.kciktv.shared.data.model.ViewerCountItem
 
-/**
- * Response item from current-viewers API
- */
+/** Item of the current-viewers API response. */
 data class ViewerCountItem(
     @SerializedName("id")
     val id: Long,

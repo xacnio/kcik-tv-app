@@ -1,11 +1,3 @@
-/**
- * File: BallVisualizerView.kt
- *
- * Description: Implementation of Ball Visualizer View functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.view
 
 import android.content.Context
@@ -51,7 +43,7 @@ class BallVisualizerView @JvmOverloads constructor(
         var isGreen: Boolean,
         var velocityX: Float = 0f,
         var velocityY: Float = 0f,
-        var restFrames: Int = 0 // Frames at rest
+        var restFrames: Int = 0
     ) {
         val isResting: Boolean get() = restFrames > 10
     }
@@ -132,8 +124,8 @@ class BallVisualizerView @JvmOverloads constructor(
     }
     
     private fun createExplosion(centerX: Float, centerY: Float) {
-        val explosionRadius = ballRadius * 6f // Explosion radius
-        val explosionForce = 18f // Explosion force
+        val explosionRadius = ballRadius * 6f
+        val explosionForce = 18f
         
         balls.forEach { ball ->
             val dx = ball.x - centerX
@@ -141,19 +133,16 @@ class BallVisualizerView @JvmOverloads constructor(
             val dist = sqrt(dx * dx + dy * dy)
             
             if (dist < explosionRadius && dist > 0.1f) {
-                // Force decreasing by distance
                 val forceFactor = (1f - (dist / explosionRadius)) * explosionForce
                 val nx = dx / dist
                 val ny = dy / dist
                 
-                // Push ball out
                 ball.velocityX += nx * forceFactor
                 ball.velocityY += ny * forceFactor - 2f // Push slightly up
-                ball.restFrames = 0 // Reset rest state
+                ball.restFrames = 0
             }
         }
         
-        // Add particles for visual effect (optional)
         repeat(12) { _ ->
             val angle = Random.nextFloat() * Math.PI.toFloat() * 2
             val speed = Random.nextFloat() * 6f + 3f
@@ -162,7 +151,7 @@ class BallVisualizerView @JvmOverloads constructor(
                 y = centerY,
                 velocityX = kotlin.math.cos(angle) * speed,
                 velocityY = kotlin.math.sin(angle) * speed - 2f,
-                color = 0xFFFFFFFF.toInt(), // White particles
+                color = 0xFFFFFFFF.toInt(),
                 size = ballRadius * (0.15f + Random.nextFloat() * 0.2f)
             ))
         }
@@ -175,9 +164,8 @@ class BallVisualizerView @JvmOverloads constructor(
             val touchX = event.x
             val touchY = event.y
             
-            // Create explosion at touch point
             createExplosion(touchX, touchY)
-            return false // Return false to allow parent click listener
+            return false // Lets the parent's click listener fire
         }
         return false
     }
@@ -209,13 +197,11 @@ class BallVisualizerView @JvmOverloads constructor(
         updatePhysics()
         updateParticles()
         
-        // Draw balls
         balls.forEach { ball ->
             val paint = if (ball.isGreen) greenPaint else redPaint
             canvas.drawCircle(ball.x, ball.y, ballRadius, paint)
         }
         
-        // Draw particles
         val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         particles.forEach { particle ->
             particlePaint.color = particle.color
@@ -223,7 +209,6 @@ class BallVisualizerView @JvmOverloads constructor(
             canvas.drawCircle(particle.x, particle.y, particle.size, particlePaint)
         }
         
-        // Animasyon devam etmeli mi?
         val hasMovingBalls = balls.any { !it.isResting || it.y < 0 }
         val hasParticles = particles.isNotEmpty()
         
@@ -255,9 +240,7 @@ class BallVisualizerView @JvmOverloads constructor(
         val leftBound = ballRadius
         
         balls.forEach { ball ->
-            // Resting ball check
             if (ball.isResting) {
-                // Check support underneath
                 val hasSupport = ball.y >= bottomBound - 0.5f || balls.any { other ->
                     other != ball &&
                     other.y > ball.y + ballRadius * 0.5f &&
@@ -270,23 +253,19 @@ class BallVisualizerView @JvmOverloads constructor(
                 return@forEach
             }
             
-            // Gravity
             ball.velocityY += gravity
             ball.velocityX *= friction
             ball.velocityY *= 0.995f
             
-            // Update position
             ball.x += ball.velocityX
             ball.y += ball.velocityY
             
-            // Ground collision
             if (ball.y > bottomBound) {
                 ball.y = bottomBound
                 ball.velocityY *= -dampening
                 ball.velocityX *= 0.8f
             }
             
-            // Wall collisions
             if (ball.x > rightBound) {
                 ball.x = rightBound
                 ball.velocityX *= -dampening
@@ -295,7 +274,6 @@ class BallVisualizerView @JvmOverloads constructor(
                 ball.velocityX *= -dampening
             }
             
-            // Rest check
             if (abs(ball.velocityX) < restThreshold && abs(ball.velocityY) < restThreshold && ball.y >= bottomBound - 1) {
                 ball.restFrames++
                 if (ball.isResting) {
@@ -314,7 +292,7 @@ class BallVisualizerView @JvmOverloads constructor(
         val minDist = ballRadius * 2
         val minDistSq = minDist * minDist
         
-        // Sadece 2 iterasyon yeterli
+        // 2 relaxation passes are enough
         repeat(2) { _ ->
             for (i in balls.indices) {
                 val b1 = balls[i]
@@ -333,7 +311,6 @@ class BallVisualizerView @JvmOverloads constructor(
                         
                         // If both balls at rest, just separate, no velocity transfer
                         if (b1.isResting && b2.isResting) {
-                            // Minimal separation
                             val sepX = nx * overlap * 0.5f
                             val sepY = ny * overlap * 0.5f
                             b1.x += sepX
@@ -347,7 +324,6 @@ class BallVisualizerView @JvmOverloads constructor(
                             continue
                         }
                         
-                        // Hareket eden top varsa normal fizik
                         if (!b1.isResting) {
                             b1.x += nx * overlap
                             b1.y += ny * overlap
@@ -357,7 +333,6 @@ class BallVisualizerView @JvmOverloads constructor(
                             b2.y -= ny * overlap
                         }
                         
-                        // Velocity transfer
                         if (!b1.isResting || !b2.isResting) {
                             val dvx = b1.velocityX - b2.velocityX
                             val dvy = b1.velocityY - b2.velocityY

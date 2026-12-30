@@ -1,20 +1,9 @@
-/**
- * File: ChannelUserResponse.kt
- *
- * Description: Implementation of Channel User Response functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 import dev.xacnio.kciktv.shared.data.model.ChannelUserResponse
 
-/**
- * Channel user info response (api/v2/channels/{channel}/users/{user})
- * Used to check if user is subscribed to a channel
- */
+/** api/v2/channels/{channel}/users/{user} */
 data class ChannelUserResponse(
     @SerializedName("id")
     val id: Long?,
@@ -47,38 +36,28 @@ data class ChannelUserResponse(
     val subscribedFor: Int?,
     
     @SerializedName("banned")
-    val banned: BannedInfo?
+    val banned: BannedInfo?,
+
+    /** When the Kick account was made, e.g. "2024-02-07T12:06:01.000000Z". */
+    @SerializedName("created_at")
+    val createdAt: String? = null
 ) {
-    /**
-     * Check if user is subscribed to this channel
-     */
     val isSubscribed: Boolean
         get() = (subscribedFor ?: 0) > 0 || 
                 badges?.any { it.type == "subscriber"} == true ||
                 isChannelOwner == true || 
                 isStaff == true
     
-    /**
-     * Check if user is founder
-     */
     val isFounder: Boolean
         get() = badges?.any { it.type == "founder" } == true
     
-    /**
-     * Check if user is currently banned
-     */
     val isBanned: Boolean
         get() = banned != null
     
-    /**
-     * Check if ban is permanent
-     */
     val isPermanentBan: Boolean
         get() = banned?.permanent == true
     
-    /**
-     * Get ban expiration time as ISO string (for timeout)
-     */
+    /** ISO timestamp; set for timeouts. */
     val banExpiresAt: String?
         get() = banned?.expiresAt
 }
@@ -105,10 +84,10 @@ data class BannedInfo(
     @SerializedName("created_at")
     val createdAt: String?,
     
-    @SerializedName("banned_by") // Some endpoints might still use this
+    @SerializedName("banned_by") // field name varies by endpoint
     val bannedBy: BannedByInfo?,
     
-    @SerializedName("banner") // Some endpoints use this for expanded info
+    @SerializedName("banner")
     val banner: BannedByInfo?
 )
 

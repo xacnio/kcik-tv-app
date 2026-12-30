@@ -1,13 +1,3 @@
-/**
- * File: ChatUiManager.kt
- *
- * Description: Orchestrates the overall Chat UI within the MobilePlayerActivity.
- * It coordinates the RecyclerView, input area, interactions with other chat managers,
- * and handles the sending of messages and execution of chat commands.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.content.ClipData
@@ -66,10 +56,10 @@ class ChatUiManager(
 
     internal var isChatAutoScrollEnabled = true
     private var clearedMessages = listOf<ChatMessage>()
-    private var emoteNameToId = mapOf<String, String>() // This should be populated if needed
+    private var emoteNameToId = mapOf<String, String>()
     private var newMessageCount = 0 // Count of new messages while scrolled up
-    private var bufferCount = 0     // Count of messages currently in buffer
-    private var lastItemCount = 0   // Track last item count to calculate batch sizes
+    private var bufferCount = 0
+    private var lastItemCount = 0
     
     private val incomingMessageBuffer = java.util.Collections.synchronizedList(mutableListOf<ChatMessage>())
     var isChatUiPaused = false
@@ -104,8 +94,6 @@ class ChatUiManager(
                 prefs.chatUseNameColorForHighlight,
                 prefs.highlightFillBackground
             )
-            // Note: chatAdapter is passed to ChatEventHandler in Activity logic, 
-            // so we expose it here.
         }
     }
 
@@ -125,7 +113,7 @@ class ChatUiManager(
             applyChatMessageAnimator()
             setHasFixedSize(false)
             setItemViewCacheSize(4)
-            // Allow animations to draw outside bounds (fixes slide_left visibility)
+            // Let item animations draw outside bounds (slide_left)
             clipChildren = false
             clipToPadding = false
         }
@@ -140,7 +128,6 @@ class ChatUiManager(
                 if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING) {
                     if (recyclerView.canScrollVertically(1)) {
                         if (isChatAutoScrollEnabled) {
-                            // Just started scrolling up - reset counter
                             newMessageCount = 0
                         }
                         isChatAutoScrollEnabled = false
@@ -186,7 +173,6 @@ class ChatUiManager(
             scrollToBottom()
             binding.chatJumpToBottom.visibility = View.GONE
             
-            // Fix theatre mode auto-collapse
             activity.fullscreenToggleManager.onChatJumpToBottomClicked()
         }
         
@@ -198,18 +184,14 @@ class ChatUiManager(
     }
 
     private fun applyChatMessageAnimator() {
-        // We now handle animations directly in the adapter to ensure they only apply to truly new messages
-        // and not every time the list refreshes or scrolls.
+        // Animations are applied in the adapter so only truly new messages animate.
         val animKey = prefs.chatMessageAnimation
         chatAdapter.setAnimationType(animKey)
         
-        // Disable default item animator to prevent conflicts and double animations
+        // The adapter animates; the default animator would double up.
         binding.chatRecyclerView.itemAnimator = null
     }
 
-    /**
-     * Called from settings when the user changes the chat message animation type.
-     */
     fun updateChatMessageAnimation() {
         applyChatMessageAnimator()
     }
@@ -225,11 +207,6 @@ class ChatUiManager(
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 activity.chatInputStateManager.updateInputState()
-                // For now, let's call Activity method if it exists and exposes logic, otherwise replicate.
-                // Activity's updateChatInputState is public/internal? It is currently internal from previous edit step?
-                // Let's assume we can call it or replicate it. It depends on `isUserLockedByChatMode` which is in StateManager now.
-                // The Activity likely has one.
-                // Removed redundant call
 
                 updateCommandSuggestions(s?.toString() ?: "")
                 updateMentionSuggestions(s?.toString() ?: "", binding.chatInput.selectionStart)
@@ -240,6 +217,7 @@ class ChatUiManager(
             override fun afterTextChanged(s: android.text.Editable?) {
                 updateSendButtonState()
                 updateChatModeIndicators()
+                updateComposeMode()
             }
         })
 
@@ -256,13 +234,17 @@ class ChatUiManager(
     }
 
     private fun setupCommandSuggestions() {
-        commandSuggestionsAdapter = CommandSuggestionsAdapter { command ->
-            val text = if (command.requiresArg) "/${command.name} " else "/${command.name}"
-            binding.chatInput.setText(text)
-            binding.chatInput.setSelection(text.length)
-            binding.commandSuggestionsRecycler.visibility = View.GONE
-        }
-        // Initially set command adapter, but it will be swapped dynamically
+        commandSuggestionsAdapter = CommandSuggestionsAdapter(
+            onCommandClick = { command ->
+                // The text watcher then shows the argument card (and user suggestions).
+                val text = if (command.params.isNotEmpty()) "/${command.name} " else "/${command.name}"
+                binding.chatInput.setText(text)
+                binding.chatInput.setSelection(text.length)
+                if (command.params.isEmpty()) binding.commandSuggestionsRecycler.visibility = View.GONE
+            },
+            onUserClick = { username -> completeCommandUser(username) },
+            accent = { prefs.themeColor }
+        )
         binding.commandSuggestionsRecycler.layoutManager = LinearLayoutManager(activity)
         binding.commandSuggestionsRecycler.adapter = commandSuggestionsAdapter
     }
@@ -277,6 +259,41 @@ class ChatUiManager(
         binding.chatErrorText.text = message
         binding.chatErrorContainer.visibility = View.VISIBLE
         chatStateManager.currentChatErrorMessage = message
+    }
+
+    private var composing = false
+
+    /** While composing (focused with keyboard, or a draft), the points capsule and store leave the tool
+     *  strip so quick emotes get the whole row; they return once the keyboard closes on an empty field. */
+    fun updateComposeMode() {
+        val group = binding.chatPointsGroup
+        val keyboard = androidx.core.view.ViewCompat.getRootWindowInsets(binding.root)
+            ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        val hasText = !binding.chatInput.text.isNullOrEmpty()
+        val now = binding.chatInput.hasFocus() && (keyboard || hasText)
+        if (now == composing) return
+        composing = now
+        val shift = 16f * activity.resources.displayMetrics.density
+        group.animate().cancel()
+        if (now) {
+            group.animate()
+                .alpha(0f)
+                .translationX(shift)
+                .setDuration(140)
+                .withEndAction { if (composing) group.visibility = View.GONE }
+                .start()
+        } else {
+            group.visibility = View.VISIBLE
+            if (group.alpha == 1f) group.translationX = 0f else {
+                group.translationX = shift
+                group.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .setDuration(200)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .start()
+            }
+        }
     }
 
     private fun setupClickListeners() {
@@ -307,6 +324,7 @@ class ChatUiManager(
         
         binding.chatInput.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus && binding.emotePanelContainer.isVisible) activity.emotePanelManager.toggleEmotePanel(showKeyboardOnClose = false)
+            updateComposeMode()
         }
 
         binding.chatRecyclerView.setOnTouchListener { view, event ->
@@ -323,7 +341,6 @@ class ChatUiManager(
             false
         }
         
-        // Loyalty Points & Store
         binding.loyaltyPointsText.text = "0"
         
         binding.loyaltyPointsButton.setOnClickListener {
@@ -342,7 +359,7 @@ class ChatUiManager(
                 val channelId = activity.currentChannel?.id?.toLongOrNull() ?: 0L
                 if (channelId == 0L) return@setOnClickListener
                 
-                val sheet = dev.xacnio.kciktv.shared.ui.dialog.GiftShopBottomSheet.newInstance(channelId)
+                val sheet = dev.xacnio.kciktv.shared.ui.dialog.GiftShopBottomSheet.newInstance(channelId, activity.currentChannel?.slug)
                 sheet.show(activity.supportFragmentManager, "GiftShopBottomSheet")
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -358,7 +375,6 @@ class ChatUiManager(
         val room = chatStateManager.currentChatroom
         val sb = StringBuilder()
         
-        // Slow Mode
         if (room?.slowMode == true) {
              val interval = room.slowModeInterval ?: 0
              if (chatStateManager.isModeratorOrOwner) {
@@ -368,12 +384,10 @@ class ChatUiManager(
              }
         }
         
-        // Sub Only
         if (room?.subscribersMode == true) {
              sb.append(activity.getString(R.string.subscribers_only_mode) + "\n")
         }
         
-        // Follow Only
         if (room?.followersMode == true) {
              val minDur = room.followersMinDuration ?: 0
              if (minDur > 0) {
@@ -383,7 +397,6 @@ class ChatUiManager(
              }
         }
         
-        // Emote Only
         if (room?.emotesMode == true) {
              sb.append(activity.getString(R.string.emotes_only_mode) + "\n")
         }
@@ -437,20 +450,15 @@ class ChatUiManager(
         val isFollow = room?.followersMode == true
         val isEmote = room?.emotesMode == true
 
-        // Determine the appropriate icon
-        // Priority: Sub > Emote > Follow for mode type
+        // Priority: Sub > Emote > Follow
         val iconRes: Int = when {
-            // Combined icons (Slow + Mode) - priority order
             isSlow && isSub -> R.drawable.ic_slow_mode_indicator_subsonly
             isSlow && isEmote -> R.drawable.ic_slow_mode_indicator_emotesonly
             isSlow && isFollow -> R.drawable.ic_slow_mode_indicator_followersonly
-            // Slow Mode only
             isSlow -> R.drawable.ic_slow_mode_indicator
-            // Single mode icons - priority order
             isSub -> R.drawable.ic_subsonly
             isEmote -> R.drawable.ic_emotesonly
             isFollow -> R.drawable.ic_followersonly
-            // Nothing active
             else -> 0
         }
         
@@ -478,13 +486,11 @@ class ChatUiManager(
             return
         }
 
-        // Client-side slow mode check
         if (chatStateManager.isSlowModeActive()) return
 
-        // Check if user is mod/owner (exempt from restrictions)
+        // Mods/owners are exempt from chat-mode restrictions
         val isModOrOwner = chatStateManager.isModeratorOrOwner
         
-        // Check follower requirement
         val room = chatStateManager.currentChatroom
         if (!isModOrOwner && room?.followersMode == true) {
             val isFollowing = chatStateManager.isFollowingCurrentChannel
@@ -511,7 +517,6 @@ class ChatUiManager(
             }
         }
         
-        // Check subscriber requirement
         if (!isModOrOwner && room?.subscribersMode == true) {
             if (!chatStateManager.isSubscribedToCurrentChannel) {
                 Toast.makeText(activity, activity.getString(R.string.chat_error_subscribers_only), Toast.LENGTH_SHORT).show()
@@ -519,22 +524,12 @@ class ChatUiManager(
             }
         }
 
-        // Emote processing would go here if needed (Activity had simple mapping code)
-        // Ignoring complicated emote map construction for now as it relies on emoteNameToId which is seemingly empty in Activity snippet
-        // or populated elsewhere. Activity snippet showed "emoteNameToId[word]" usage.
-        // I'll keep the logic simple or assume it's passed.
-        // For line reduction, we can assume bare text sending or implement later.
-        // Let's implement basic emoji tagging if map was available, but since I can't see where it's populated,
-        // I will copy the logic but emoteNameToId will be empty.
-
-        // Emote processing and Recent Emote Tracking
         val usedEmotes = mutableListOf<dev.xacnio.kciktv.shared.data.model.Emote>()
 
-        // Use a simpler regex or manual parsing for reliability
         val words = message.split(" ")
         val processedWords = words.map { word ->
             if (word.startsWith("[emote:") && word.endsWith("]")) {
-                // Case 1: Tagged emote (e.g. from clipboard or suggestion) -> [emote:123:Name]
+                // Tagged emote, e.g. [emote:123:Name]
                 try {
                     val parts = word.removePrefix("[emote:").removeSuffix("]").split(":")
                     if (parts.size >= 2) {
@@ -549,7 +544,7 @@ class ChatUiManager(
                 }
                 word
             } else {
-                // Case 2: Typed emote name (e.g. KEKW) -> Check map
+                // Typed emote name, e.g. KEKW
                 val emoteId = emoteNameToId[word]
                 if (emoteId != null) {
                      val idLong = emoteId.toLongOrNull()
@@ -561,7 +556,6 @@ class ChatUiManager(
             }
         }
         
-        // Add collected emotes to Quick Emote Bar history
         usedEmotes.distinctBy { it.id }.forEach { 
              try {
                  activity.quickEmoteBarManager.addRecentEmote(it)
@@ -577,21 +571,17 @@ class ChatUiManager(
         val token = prefs.authToken ?: return
         val messageRef = System.currentTimeMillis().toString()
         
-        // Celebration Interception
         if (isCelebrationMode && currentCelebration != null && currentCelebrationSlug != null) {
              val celebrationId = currentCelebration!!.id
 
-             // Consume immediately with message
              lifecycleScope.launch {
                  val originalText = message
                  
-                 // Optimistic or waiting? Let's clear input first
                  if (!isOverride) {
                     binding.chatInput.text?.clear()
                  }
                  exitCelebrationMode()
                  
-                 // Perform generic action with message
                  val result = repository.performCelebrationAction(chatroomId, celebrationId, "consume", message, token)
                  
                  result.onFailure { _ ->
@@ -602,11 +592,7 @@ class ChatUiManager(
                              binding.chatInput.setSelection(originalText.length)
                          } catch (e: Exception) {}
                      }
-                     // Show error
                      activity.addSystemMessage(activity.getString(R.string.error_generic), R.drawable.ic_error)
-                     
-                     // Improve: Re-enter celebration mode so they can try again immediately?
-                     // For now, allow them to initiate again via the restored button.
                  }
              }
              return
@@ -615,13 +601,18 @@ class ChatUiManager(
         if (!isOverride) {
             binding.chatInput.text?.clear()
             binding.chatInput.clearFocus()
-            // Hide keyboard
             val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             imm.hideSoftInputFromWindow(binding.chatInput.windowToken, 0)
         }
 
-        // === Synchronous: Show local message IMMEDIATELY on main thread ===
-        val sender = chatStateManager.currentUserSender ?: ChatSender(0, prefs.username ?: "Me", "#53fc18", emptyList())
+        // Your chat identity here, else your last message; if neither is known yet (first message after
+        // opening the chat) it is fetched and the message picks it up when it arrives.
+        val known = chatStateManager.currentUserSender
+            ?: chatAdapter.currentList.lastOrNull {
+                it.sender.username.equals(prefs.username, ignoreCase = true) &&
+                    it.status != MessageStatus.SENDING && it.status != MessageStatus.FAILED
+            }?.sender?.also { chatStateManager.currentUserSender = it }
+        val sender = known ?: ChatSender(0, prefs.username ?: "Me", "#53fc18", emptyList())
         
         val replyId = chatStateManager.currentReplyMessageId
         val replyMessage = if (replyId != null) chatAdapter.currentList.find { it.id == replyId } else null
@@ -654,6 +645,13 @@ class ChatUiManager(
         }
         
         chatStateManager.onMessageSent(messageRef)
+        if (known == null) {
+            activity.currentChannelId?.let { channelId ->
+                activity.chatIdentityManager.fetchChatIdentity(channelId) { look ->
+                    if (look != null) chatAdapter.restyleSending(messageRef, look)
+                }
+            }
+        }
 
         if (!isOverride) {
             binding.chatSendButton.visibility = View.GONE
@@ -662,12 +660,11 @@ class ChatUiManager(
 
         if (replyId != null) cancelReply()
 
-        // === Async: Send API request in background without blocking ===
         lifecycleScope.launch {
             val result = repository.sendChatMessage(token, chatroomId, message, messageRef, replyMessage)
             
             if (result.isSuccess) {
-                // Log analytics event (anonymous - just counts, no content)
+                // Anonymous: counts only, no content
                 activity.analytics.logChatMessageSent()
                 
                 // Update timestamp from server response if available for accurate slow mode
@@ -698,7 +695,6 @@ class ChatUiManager(
         }
     }
 
-    // --- Private Helpers ---
     fun forceScrollToBottomIfEnabled() {
         if (isChatAutoScrollEnabled) {
             // Use post to allow layout to settle if called during layout change
@@ -716,7 +712,6 @@ class ChatUiManager(
                     val channelName = clip.channel?.username ?: clip.creator?.username ?: "Unknown"
                     val channelAvatar = clip.channel?.profilePicture ?: clip.creator?.profilePicture
                     
-                    // Run on main thread to update UI
                     mainHandler.post {
                         chatAdapter.updateClipInfo(
                             clipId = clipId, 
@@ -746,11 +741,8 @@ class ChatUiManager(
         activity.vodManager.playClipById(clipId)
     }
 
-    /**
-     * Rejoins the outgoing message, dropping the space only between two adjacent emote tags so a
-     * run of them renders as one unbroken strip. Runs after words are turned into
-     * [emote:id:name] tags, since that's what makes an emote recognisable here.
-     */
+    /** Rejoins words, dropping the space only between adjacent emote tags so a run renders unbroken.
+     *  Runs after words become [emote:id:name] tags. */
     private fun joinPreservingEmoteRuns(words: List<String>): String {
         fun isEmoteTag(word: String) = word.startsWith("[emote:") && word.endsWith("]")
 
@@ -782,7 +774,7 @@ class ChatUiManager(
         
         binding.replyContainer.visibility = View.VISIBLE
         binding.replyUsername.text = activity.getString(R.string.replying_to, message.sender.username)
-        // binding.replyMessage.text = message.content
+        activity.chatReplyManager.showPreview(message)
         binding.replyCloseButton.setOnClickListener { cancelReply() }
         
         binding.chatInput.requestFocus()
@@ -794,6 +786,7 @@ class ChatUiManager(
         chatStateManager.currentReplyMessageId = null
         chatStateManager.currentReplyMessage = null
         binding.replyContainer.visibility = View.GONE
+        binding.replyMessage.visibility = View.GONE
     }
     
     private fun copyMessageToClipboard(message: ChatMessage) {
@@ -817,7 +810,6 @@ class ChatUiManager(
             binding.chatSendLoading.visibility = View.GONE
             binding.chatInput.isEnabled = true
             
-            // Restore visibility based on input text
             if (binding.chatInput.text.isNullOrEmpty()) {
                 binding.chatSendContainer.visibility = View.GONE
                 binding.chatSendButton.visibility = View.GONE
@@ -858,7 +850,6 @@ class ChatUiManager(
     }
     
     private fun dismissRestoreButton() {
-        // Discard cleared messages and remove restore button from chat
         clearedMessages = emptyList()
         val currentList = chatAdapter.currentList.toMutableList()
         val restoreButtonIndex = currentList.indexOfFirst { it.type == MessageType.RESTORE_BUTTON }
@@ -873,7 +864,6 @@ class ChatUiManager(
         layoutManager?.findLastVisibleItemPosition() ?: -1
         val totalItems = chatAdapter.itemCount
         
-        // Ensure empty state is hidden when any message (including system msg) is added
         if (totalItems > 0) {
             binding.emptyChatText.visibility = View.GONE
             if (binding.chatRecyclerView.visibility != View.VISIBLE) {
@@ -881,7 +871,6 @@ class ChatUiManager(
             }
         }
         
-        // Calculate how many messages were added (diff)
         var added = 1
         if (lastItemCount > 0 && totalItems > lastItemCount) {
              added = totalItems - lastItemCount
@@ -897,7 +886,6 @@ class ChatUiManager(
         if (shouldScroll) {
             scrollToBottom()
         } else {
-            // User is scrolled up - increment new message counter
             newMessageCount += added
             updateJumpToBottomButton()
         }
@@ -923,18 +911,36 @@ class ChatUiManager(
 
     private fun updateCommandSuggestions(input: String) {
         if (input.startsWith("/")) {
-            val matchingCommands = dev.xacnio.kciktv.shared.data.model.ChatCommands.findMatchingCommands(input, chatStateManager.isModeratorOrOwner)
-            if (matchingCommands.isNotEmpty() && input.length <= 20) {
-                commandSuggestionsAdapter.updateCommands(matchingCommands)
-                binding.commandSuggestionsRecycler.adapter = commandSuggestionsAdapter
-                binding.commandSuggestionsRecycler.visibility = View.VISIBLE
-            } else {
-                binding.commandSuggestionsRecycler.visibility = View.GONE
+            val commands = dev.xacnio.kciktv.shared.data.model.ChatCommands
+            val isMod = chatStateManager.isModeratorOrOwner
+            if (input.none { it.isWhitespace() }) {
+                val matchingCommands = commands.findMatchingCommands(input, isMod)
+                if (matchingCommands.isNotEmpty()) {
+                    commandSuggestionsAdapter.updateCommands(matchingCommands)
+                    binding.commandSuggestionsRecycler.adapter = commandSuggestionsAdapter
+                    binding.commandSuggestionsRecycler.visibility = View.VISIBLE
+                } else {
+                    binding.commandSuggestionsRecycler.visibility = View.GONE
+                }
+                return
             }
+            // A command with its arguments: what the current one wants, and names for a user.
+            val typing = commands.typing(input, isMod)
+            if (typing == null) {
+                binding.commandSuggestionsRecycler.visibility = View.GONE
+                return
+            }
+            val param = typing.current?.let { typing.command.params[it] }
+            val users = if (param?.kind == dev.xacnio.kciktv.shared.data.model.CommandParam.Kind.USER) {
+                val query = typing.partial.removePrefix("@").lowercase()
+                activeChattersStore.mentionCandidates(query, MENTION_SUGGESTION_LIMIT)
+                    .filter { !it.equals(query, ignoreCase = true) }
+            } else emptyList()
+            commandSuggestionsAdapter.updateTyping(typing, users)
+            binding.commandSuggestionsRecycler.adapter = commandSuggestionsAdapter
+            binding.commandSuggestionsRecycler.visibility = View.VISIBLE
         } else {
-             // If not a command, we might be showing mentions, so don't hide blindly unless mentions logic handles it
-             // Current logic calls updateMentionSuggestions right after this, so we rely on that for hiding if needed
-             // But to avoid flicker:
+             // Hide only our own list; mention suggestions are handled by updateMentionSuggestions.
              if (binding.commandSuggestionsRecycler.adapter == commandSuggestionsAdapter) {
                  binding.commandSuggestionsRecycler.visibility = View.GONE
              }
@@ -942,13 +948,15 @@ class ChatUiManager(
     }
     
     private fun updateMentionSuggestions(input: String, cursor: Int) {
+        // A command's names come with its own card (updateCommandSuggestions).
+        if (input.startsWith("/")) return
         val wordRange = getWordRangeAtCursor(input, cursor)
         val word = if (wordRange != null) input.substring(wordRange.first, wordRange.second) else ""
         
         if (word.startsWith("@")) {
             val query = word.substring(1).lowercase()
 
-            // Build candidates list: Recent chatters (newest first) + Channel Owner at the bottom
+            // Recent chatters (newest first), channel owner last
             val recents = activeChattersStore.mentionCandidates(query, MENTION_SUGGESTION_LIMIT)
             val owner = activity.currentChannel?.username ?: activity.currentChannel?.slug
 
@@ -967,14 +975,23 @@ class ChatUiManager(
                 binding.commandSuggestionsRecycler.visibility = View.GONE
             }
         } else {
-            // Only hide if we are currently showing mentions (to avoid hiding command suggestions if logic overlaps)
-            // But since commands start with / and mentions with @, they shouldn't overlap.
+            // Only hide if showing mentions, not command suggestions
              if (binding.commandSuggestionsRecycler.adapter == userSuggestionAdapter) {
                  binding.commandSuggestionsRecycler.visibility = View.GONE
              }
         }
     }
     
+    /** Replaces the typed part of the command's user argument with [username]. */
+    private fun completeCommandUser(username: String) {
+        val text = binding.chatInput.text?.toString() ?: return
+        val typing = dev.xacnio.kciktv.shared.data.model.ChatCommands
+            .typing(text, chatStateManager.isModeratorOrOwner) ?: return
+        val newText = text.dropLast(typing.partial.length) + username + " "
+        binding.chatInput.setText(newText)
+        binding.chatInput.setSelection(newText.length)
+    }
+
     private fun completeMention(username: String) {
         val fullText = binding.chatInput.text?.toString() ?: ""
         val cursor = binding.chatInput.selectionStart
@@ -1007,13 +1024,11 @@ class ChatUiManager(
     private fun getWordRangeAtCursor(text: String, cursor: Int): Pair<Int, Int>? {
         if (cursor < 0 || cursor > text.length) return null
         
-        // Find start
         var start = cursor
         while (start > 0 && !text[start - 1].isWhitespace()) {
             start--
         }
         
-        // Find end
         var end = cursor
         while (end < text.length && !text[end].isWhitespace()) {
             end++
@@ -1091,7 +1106,7 @@ class ChatUiManager(
                             RetrofitClient.channelService.unbanUser(channelSlug, targetUsername, "Bearer $token")
                         }
                         "timeout" -> {
-                            // Default 10 mins if not specified, otherwise parse
+                            // Minutes; 10 if not given
                             val duration = extraArg?.toIntOrNull() ?: 10
                             val json = JSONObject().put("banned_username", targetUsername).put("duration", duration).put("permanent", false)
                             RetrofitClient.channelService.timeoutUser(channelSlug, "Bearer $token", json.toString().toRequestBody("application/json".toMediaType()))
@@ -1204,28 +1219,24 @@ class ChatUiManager(
         isHistoryLoading = false
         hasMoreHistory = true
         lastRequestedCursor = null
-        // Reset Chat List
         chatAdapter.clearMessages()
         clearedMessages = emptyList()
         incomingMessageBuffer.clear()
         activeChattersStore.clear()
 
-        // Reset Input
+        activity.chatDock.show(animate = false)
         binding.chatInput.text?.clear()
         binding.chatSendContainer.visibility = View.GONE
         binding.chatSendButton.visibility = View.GONE
         binding.chatSettingsButton.visibility = View.VISIBLE
         
-        // Reset Celebration
         exitCelebrationMode()
         currentCelebration = null
         currentCelebrationSlug = null
         hideCelebration(defer = false)
         
-        // Reset Errors
         binding.chatErrorContainer.visibility = View.GONE
         
-        // Reset Overlays
         binding.replyContainer.visibility = View.GONE
         chatStateManager.currentReplyMessageId = null
     }
@@ -1234,14 +1245,13 @@ class ChatUiManager(
         chatAdapter.isVodMode = enabled
         
         if (enabled) {
-             val padding = (50 * activity.resources.displayMetrics.density).toInt()
-             binding.chatRecyclerView.setPadding(0, 0, 0, padding)
+             // Room for the VOD controls after the last message (the dock's height comes on top).
+             activity.chatDock.extraBottom = (50 * activity.resources.displayMetrics.density).toInt()
              binding.chatRecyclerView.clipToPadding = false
              
-             // Ensure interactions are hidden
              binding.chatInputContainer.visibility = View.GONE
         } else {
-             binding.chatRecyclerView.setPadding(0, 0, 0, 0)
+             activity.chatDock.extraBottom = (8 * activity.resources.displayMetrics.density).toInt()
         }
     }
 
@@ -1268,13 +1278,12 @@ class ChatUiManager(
         if (!isChatUiPaused) return
         isChatUiPaused = false
         
-        // If low battery mode was active, we don't flush the buffer because we didn't buffer anything
+        // Nothing was buffered while paused for low battery
         if (activity.isChatPausedForLowBattery) {
             startFlushing()
             return
         }
         
-        // Flush buffered messages with potential "Load Missed Messages" button
         flushBufferedMessagesOnResume()
         startFlushing()
     }
@@ -1303,12 +1312,11 @@ class ChatUiManager(
                 createdAt = (oldestMsg?.createdAt ?: System.currentTimeMillis()) - 1
             )
             toAdd.add(buttonMsg)
-            missedMessagesCount = 0 // Reset counter
+            missedMessagesCount = 0
         }
         
         toAdd.addAll(messages)
 
-        // Process emotes/combos for flushed messages
         toAdd.forEach { msg ->
             if (msg.type == dev.xacnio.kciktv.shared.data.model.MessageType.CHAT) {
                 activity.emoteComboManager.processMessage(msg.content)
@@ -1441,7 +1449,7 @@ class ChatUiManager(
         val isPaused = activity.miniPlayerManager.isMiniPlayerMode || isPip || isChatUiPaused
 
         if (isPaused) {
-            // If low battery mode is active and chat is paused, we don't buffer at all (completely drop)
+            // Paused for low battery: drop entirely, no buffering
             if (activity.isChatPausedForLowBattery) {
                 return
             }
@@ -1455,9 +1463,8 @@ class ChatUiManager(
             }
             updateBufferCount(incomingMessageBuffer.size)
 
-            // The UI is paused (mini/PIP/background) but we still surface mentions in real
-            // time: add to the Mentions tab and fire the badge + vibrate + sound. The later
-            // flush re-checks with dedup, so this never double-notifies.
+            // UI paused (mini/PiP/background) but mentions still surface live; the later flush
+            // dedups, so nothing notifies twice.
             if (detectAndRegisterMentions(listOf(message))) {
                 activity.updateMentionsBadge()
             }
@@ -1482,10 +1489,8 @@ class ChatUiManager(
             val isPip = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N)
                 activity.isInPictureInPictureMode else false
 
-            // No chat surface is visible (mini player, PIP, or background-audio pause).
-            // handleIncomingMessage already drops incoming messages in these states, so
-            // there is nothing to flush and re-posting the runnable is pure timer work.
-            // startFlushing() is called again on resume (onStart) to bring it back.
+            // No chat surface is visible and incoming messages are dropped, so stop the timer;
+            // startFlushing() is called again on resume (onStart).
             if (activity.miniPlayerManager.isMiniPlayerMode || isPip || isChatUiPaused) {
                 return
             }
@@ -1494,9 +1499,7 @@ class ChatUiManager(
             updateBufferCount(incomingMessageBuffer.size)
 
             val baseInterval = prefs.chatRefreshRate
-            // Under severe thermal pressure (THERMAL_STATUS_SEVERE+) bump the flush
-            // floor so we batch more messages per UI rebind. Quality of the rendered
-            // chat is unchanged — only the cadence.
+            // Under severe thermal pressure (THERMAL_STATUS_SEVERE+) flush less often to batch more per rebind.
             val thermalFloor = if (dev.xacnio.kciktv.shared.util.ThermalMonitor.level >= 2) 700L else 0L
             val interval = if (prefs.lowBatteryModeEnabled && prefs.batterySaverSlowTimers) 1500L
                 else maxOf(baseInterval, thermalFloor)
@@ -1504,22 +1507,15 @@ class ChatUiManager(
         }
     }
 
-    /**
-     * Scans [messages] for ones that mention or reply-to the current user and registers any
-     * not already in the Mentions tab (deduped by id). Returns true if at least one NEW
-     * mention was added. Reused by the live flush path, the background buffer path, and the
-     * post-reconnect history load — so mentions are caught even while the chat UI is paused
-     * or was disconnected, and never double-counted.
-     */
+    /** Registers messages that mention or reply to the user and aren't in the Mentions tab yet (by id).
+     *  Returns true if any were new. Shared by the live flush, background buffer and reconnect history. */
     fun detectAndRegisterMentions(messages: List<ChatMessage>): Boolean {
         val currentUser = prefs.username ?: return false
         var hasNew = false
 
-        // Build a nick-detection regex once per call (cheap – only when the feature is enabled).
         val nickRegex: Regex? = if (prefs.nickDetectionEnabled && currentUser.isNotBlank()) {
             try {
-                // Split on underscores and escape each part; join with "(_| )?" so the separator
-                // is optional or can be a space.
+                // Underscores in the name may be typed as nothing or a space
                 val parts = currentUser.split("_").map { Regex.escape(it) }
                 val inner = if (parts.size > 1) parts.joinToString("(_| )?") else parts[0]
                 Regex("(?i)(?<![\\w])$inner(?![\\w])")
@@ -1559,14 +1555,12 @@ class ChatUiManager(
         var anyUpdated = false
 
         messages.forEach { msg ->
-            // Process recurring emote logic
             activity.emoteComboManager.processMessage(msg.content)
             activity.floatingEmoteManager.processMessage(msg.content)
 
             var handled = false
-            // Check if this message is from current user and might be a duplicate/echo
+            // Own message echoed back by the server
             if (currentUser != null && msg.sender.username.equals(currentUser, ignoreCase = true)) {
-                // Update slow mode timestamp only for own messages
                 if (msg.createdAt > 0) {
                     chatStateManager.updateLastMessageSent(msg.createdAt)
                 }
@@ -1597,7 +1591,6 @@ class ChatUiManager(
                 binding.emptyChatText.visibility = View.GONE
             })
         } else if (anyUpdated) {
-            // If we updated messages but didn't add new ones, still update scroll state if needed
             handleMessageAdded()
         }
     }
@@ -1620,7 +1613,8 @@ class ChatUiManager(
                     val messages = history.messages
 
                     if (messages.isNotEmpty()) {
-                        activity.runOnUiThread {
+                        // Filled in once the player's opening animation is over (it would stutter it).
+                        activity.runOnUiThread { dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.whenIdle {
                             if (chatStateManager.currentUserSender == null) {
                                 messages.findLast { it.sender.username == prefs.username }?.let {
                                     chatStateManager.currentUserSender = it.sender
@@ -1630,7 +1624,6 @@ class ChatUiManager(
                             // Submit messages while RV is still INVISIBLE to avoid flickering
                             chatAdapter.addMessages(messages, deduplicate = true, animate = false, onCommit = {
                                 activity.runOnUiThread {
-                                    // Give it a tiny bit of time to settle layout
                                     binding.chatRecyclerView.post {
                                         scrollToBottom()
                                         binding.chatRecyclerView.postDelayed({
@@ -1647,7 +1640,7 @@ class ChatUiManager(
 
                             binding.chatJumpToBottom.visibility = View.GONE
                             binding.emptyChatText.visibility = View.GONE
-                        }
+                        } }
                     } else {
                         activity.runOnUiThread {
                             binding.chatShimmer.root.visibility = View.GONE
@@ -1688,13 +1681,8 @@ class ChatUiManager(
         }
     }
 
-    /**
-     * Called after the chat websocket is re-subscribed following a Battery Saver pause
-     * (mini-player / PIP). Unlike [loadChatHistory] this does NOT clear the existing
-     * messages — the user keeps what they were reading. It appends the latest history
-     * below a "Load Missed Messages" button so the gap created while disconnected can be
-     * pulled in on demand, then live messages continue underneath.
-     */
+    /** After a Battery Saver re-subscribe: unlike [loadChatHistory], keeps current messages and appends
+     *  the latest history below a "Load Missed Messages" button for the gap. */
     fun loadHistoryAfterReconnect(channelId: Long) {
         isHistoryLoading = false
         hasMoreHistory = true
@@ -1758,8 +1746,7 @@ class ChatUiManager(
                                 binding.chatShimmer.root.visibility = View.GONE
                             })
 
-                            // Chat was disconnected while paused, so any mentions in this gap
-                            // were never seen. Surface them now: Mentions tab + badge + sound.
+                            // Mentions in the disconnected gap were never seen; surface them now.
                             if (detectAndRegisterMentions(messages)) {
                                 activity.updateMentionsBadge()
                             }
@@ -1786,7 +1773,6 @@ class ChatUiManager(
             }
         }
     }
-    // Celebration Logic
     private var pendingCelebrations: MutableList<ChannelCelebration> = mutableListOf()
     private var currentCelebration: ChannelCelebration? = null
     private var currentCelebrationSlug: String? = null
@@ -1820,13 +1806,10 @@ class ChatUiManager(
              container.celebrationBannerSubtitle.text = ""
         }
         
-        // Continuous Loop Animation (Swing + Scale)
-        // Reset state
         container.celebrationBannerIcon.rotation = 0f
         container.celebrationBannerIcon.scaleX = 0.9f
         container.celebrationBannerIcon.scaleY = 0.9f
         
-        // Cancel any existing animation on this view
         container.celebrationBannerIcon.clearAnimation()
 
         val rotationAnim = android.animation.ObjectAnimator.ofFloat(container.celebrationBannerIcon, "rotation", -15f, 15f).apply {
@@ -1850,7 +1833,6 @@ class ChatUiManager(
              interpolator = android.view.animation.AccelerateDecelerateInterpolator()
         }
         
-        // Cancel any previously running celebration animation before starting a new one
         celebrationAnimatorSet?.cancel()
         val animatorSet = android.animation.AnimatorSet()
         animatorSet.playTogether(rotationAnim, scaleXAnim, scaleYAnim)
@@ -1858,12 +1840,11 @@ class ChatUiManager(
         animatorSet.start()
 
         container.celebrationBannerShare.setOnClickListener {
-             // Instead of direct consume, enter context mode
              enterCelebrationMode(celebration)
         }
         
         container.celebrationBannerClose.setOnClickListener {
-            // Treat X as Defer (Share Later)
+            // X defers (share later)
             hideCelebration(defer = true)
         }
     }
@@ -1900,35 +1881,28 @@ class ChatUiManager(
         }
     }
 
-    // Celebration Context Logic
     var isCelebrationMode = false
 
     private fun enterCelebrationMode(celebration: ChannelCelebration) {
-        // Hide banner
         hideCelebration(defer = false)
         
         isCelebrationMode = true
         currentCelebration = celebration
         
-        // Show Context UI
         val ctxContainer = binding.celebrationContextContainer
         ctxContainer.root.visibility = View.VISIBLE
         
-        // Force Send Button Visible immediately
         updateSendButtonState()
         
-        // Update context text
         val channelName = currentCelebrationSlug ?: ""
         val months = celebration.metadata?.months ?: 1
         val formatted = activity.getString(R.string.celebration_context_info_sub, channelName, months)
         ctxContainer.celebrationContextInfo.text = formatted
         
-        // Setup Close Button
         ctxContainer.celebrationContextClose.setOnClickListener {
             exitCelebrationMode()
         }
         
-        // Focus input
         binding.chatInput.requestFocus()
         try {
             val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -1940,7 +1914,6 @@ class ChatUiManager(
         isCelebrationMode = false
         binding.celebrationContextContainer.root.visibility = View.GONE
         
-        // Restore correct button visibility
         updateSendButtonState()
         
         if (currentCelebration != null) {

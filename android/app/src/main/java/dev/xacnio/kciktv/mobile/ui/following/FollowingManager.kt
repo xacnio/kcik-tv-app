@@ -1,11 +1,3 @@
-/**
- * File: FollowingManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Following.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.following
 
 import android.content.res.ColorStateList
@@ -57,13 +49,17 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
 
     private val TAG = "FollowingManager"
 
+    companion object {
+        private const val KEY_CATEGORY_COUNT = "followed_category_count"
+        /** The followed categories from the last load, shown at once on the next visit. */
+        private var cachedCategories: List<dev.xacnio.kciktv.shared.data.model.TopCategory>? = null
+    }
+
     fun showFollowingScreen() {
-        // Only pause player if NOT in mini-player mode
         if (!activity.miniPlayerManager.isMiniPlayerMode) {
             activity.ivsPlayer?.pause()
         }
         
-        // Show following screen, hide others
         binding.mobileHeader.visibility = View.VISIBLE
         binding.followingScreenContainer.root.visibility = View.VISIBLE
         binding.homeScreenContainer.root.visibility = View.GONE
@@ -73,20 +69,17 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
         if (!activity.miniPlayerManager.isMiniPlayerMode) {
             binding.playerScreenContainer.visibility = View.GONE
         }
-        activity.updateNavigationBarColor(false) // Transparent for following screen
+        activity.updateNavigationBarColor(false)
         activity.isHomeScreenVisible = false
         activity.setCurrentScreen(MobilePlayerActivity.AppScreen.FOLLOWING)
         
-        // Setup listeners (only once)
         setupFollowingScreen()
         
-        // Check Login Status for UI Setup
         val container = binding.followingScreenContainer
         container.followingSwipeRefresh.visibility = View.VISIBLE
         container.followingSwipeRefresh.isEnabled = true
         
         if (!prefs.isLoggedIn) {
-            // Show Login Required UI
             container.followingEmptyState.visibility = View.VISIBLE
             container.followingEmptyStateText.text = activity.getString(R.string.login_required_following)
             container.followingLoginButton.visibility = View.VISIBLE
@@ -96,24 +89,22 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                 activity.startActivity(intent)
             }
             
-            // Hide Content (but NOT Continue Watching container specifically, let loadContinueWatching handle it)
+            // Continue Watching's visibility is left to loadContinueWatching
             container.followingLiveSection.visibility = View.GONE
             container.followingOfflineSection.visibility = View.GONE
             container.followingCategoriesSection.visibility = View.GONE
             container.followingShimmerLayout.root.visibility = View.GONE
+            container.followingSummary.visibility = View.INVISIBLE
             
         } else {
-            // Logged In - Reset UI state
             container.followingEmptyStateText.text = activity.getString(R.string.following_empty_state)
             container.followingLoginButton.visibility = View.GONE
         }
         
-        // Only load data if not already loaded (pull-to-refresh still works)
         if (!activity.followingDataLoaded) {
             loadFollowingData()
         }
         
-        // Always load continue watching (it handles visibility internally)
         if (!activity.miniPlayerManager.isMiniPlayerMode) {
             loadContinueWatching()
         }
@@ -122,18 +113,14 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
     private fun setupFollowingScreen() {
         val container = binding.followingScreenContainer
         
-        // Swipe refresh
         container.followingSwipeRefresh.setOnRefreshListener {
             followingNextCursor = null
             loadFollowingData()
         }
         
-        // Load more button
         container.followingLoadMoreButton.setOnClickListener {
             loadFollowingData(isLoadMore = true)
         }
-        
-        // Bottom Nav Sync handled by MobilePlayerActivity
         
         if (activity.binding.mainBottomNavigation.selectedItemId != R.id.nav_following) {
             activity.isNavigationProgrammatic = true
@@ -143,6 +130,9 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
     }
 
     fun refreshForAccountSwitch() {
+        // Another account follows other categories
+        cachedCategories = null
+        uiPrefs.edit().remove(KEY_CATEGORY_COUNT).apply()
         followingNextCursor = null
         followingLiveChannelsList.clear()
         followingOfflineChannelsList.clear()
@@ -162,8 +152,7 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
         } else {
             followingNextCursor = null
 
-            // If the home page already fetched following streams during this session, show
-            // them instantly (no shimmer) and then refresh in the background.
+            // Show what the home page already fetched this session at once, then refresh in the background.
             val cached = PreloadCache.followingStreamsForTab
             if (cached != null && !isLoadMore) {
                 val liveChannels = cached.filter { it.isLive }
@@ -172,16 +161,11 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                 followingOfflineChannelsList.clear()
                 followingLiveChannelsList.addAll(liveChannels)
                 followingOfflineChannelsList.addAll(offlineChannels)
-                // Show the shimmer layout but hide only the channels section so the
-                // categories shimmer remains visible while loadFollowedCategories() runs.
-                // The channels shimmer (shimmerChannelsSection) is hidden so the cached
-                // channel content below it is not blocked.
-                container.followingShimmerLayout.root.visibility = View.VISIBLE
-                container.followingShimmerLayout.shimmerCategoriesSection.visibility = View.VISIBLE
+                // Cached channels show at once: no channels skeleton
+                container.followingShimmerLayout.root.visibility = View.GONE
                 container.followingShimmerLayout.shimmerChannelsSection.visibility = View.GONE
                 container.followingSwipeRefresh.visibility = View.VISIBLE
                 container.followingEmptyState.visibility = View.GONE
-                container.followingCategoriesSection.visibility = View.GONE
                 if (followingLiveChannelsList.isNotEmpty()) {
                     container.followingLiveSection.visibility = View.VISIBLE
                     setupFollowingLiveAdapter(container.followingLiveRecycler)
@@ -197,21 +181,22 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                     container.followingOfflineSection.visibility = View.GONE
                 }
                 activity.followingDataLoaded = true
-                // Fall through to the network fetch below to silently refresh in background.
+                // Falls through to refresh in the background below.
             } else {
                 container.followingShimmerLayout.root.visibility = View.VISIBLE
-                container.followingShimmerLayout.shimmerCategoriesSection.visibility = View.VISIBLE
+                container.followingShimmerLayout.shimmerChannelsSection.visibility = View.VISIBLE
                 container.followingSwipeRefresh.visibility = View.VISIBLE
                 container.followingLiveSection.visibility = View.GONE
                 container.followingOfflineSection.visibility = View.GONE
-                container.followingCategoriesSection.visibility = View.GONE
                 container.followingEmptyState.visibility = View.GONE
             }
 
-            // Load followed categories (only on fresh load/refresh and if logged in)
+            // The categories section holds its place (cached cards or a skeleton) until they arrive.
             if (prefs.isLoggedIn) {
+                showCategoriesPlaceholder()
                 loadFollowedCategories()
             }
+            updateCounts()
             loadContinueWatching()
         }
         
@@ -255,11 +240,9 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                         } else {
                             container.followingEmptyState.visibility = View.GONE
                             
-                            // Update Lists
                             followingLiveChannelsList.addAll(liveChannels)
                             followingOfflineChannelsList.addAll(offlineChannels)
                             
-                            // Live channels section
                             if (followingLiveChannelsList.isNotEmpty()) {
                                 if (container.followingLiveSection.visibility != View.VISIBLE) {
                                     container.followingLiveSection.alpha = 0f
@@ -272,7 +255,6 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                                 container.followingLiveSection.visibility = View.GONE
                             }
                             
-                            // Offline channels section
                             if (followingOfflineChannelsList.isNotEmpty()) {
                                 if (container.followingOfflineSection.visibility != View.VISIBLE) {
                                     container.followingOfflineSection.alpha = 0f
@@ -281,7 +263,7 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                                 }
                                 setupFollowingOfflineAdapter(container.followingOfflineRecycler)
                                 
-                                // Force DiffUtil to detect changes
+                                // A new list instance, so DiffUtil sees the change
                                 val newOfflineList = followingOfflineChannelsList.toList()
                                 followingOfflineAdapter?.submitList(newOfflineList) {
                                      followingOfflineAdapter?.notifyDataSetChanged()
@@ -290,7 +272,6 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                                 container.followingOfflineSection.visibility = View.GONE
                             }
                             
-                            // Load more button
                         val hasMore = followingNextCursor != null
                         container.followingLoadMoreButton.visibility = if (hasMore) View.VISIBLE else View.GONE
                         container.followingLoadMoreButton.isEnabled = true
@@ -298,6 +279,7 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                         if (isLoadMore) container.followingLoadMoreSpinner.visibility = View.GONE
                         }
                         activity.followingDataLoaded = true
+                        updateCounts()
                     }
                 } else {
                     withContext(Dispatchers.Main) {
@@ -329,14 +311,13 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
     private fun setupFollowingLiveAdapter(recyclerView: RecyclerView?, @Suppress("UNUSED_PARAMETER") config: android.content.res.Configuration? = null) {
         if (recyclerView == null) return
         
-        // Responsive Layout based on available width
         val displayMetrics = activity.resources.displayMetrics
         val screenWidthDp = displayMetrics.widthPixels / displayMetrics.density
         
         val spanCount = when {
-            screenWidthDp >= 840 -> 3 // Landscape Tablet / Desktop
-            screenWidthDp >= 580 -> 2 // Portrait Tablet / Large Phone Landscape
-            else -> 1 // Phone Portrait / Small Window
+            screenWidthDp >= 840 -> 3
+            screenWidthDp >= 580 -> 2
+            else -> 1
         }
 
         if (recyclerView.layoutManager == null || (recyclerView.layoutManager is androidx.recyclerview.widget.GridLayoutManager && (recyclerView.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount != spanCount) || (spanCount > 1 && recyclerView.layoutManager !is androidx.recyclerview.widget.GridLayoutManager)) {
@@ -371,14 +352,13 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                 
                 override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
                     val view = activity.layoutInflater.inflate(R.layout.item_following_channel_card, parent, false)
-                    // adjust margins for grid vs list
                     val horizontalMargin = if (spanCount > 1) 8.dpToPx(activity.resources) else 0
                     
                     view.layoutParams = RecyclerView.LayoutParams(
                         RecyclerView.LayoutParams.MATCH_PARENT,
                         RecyclerView.LayoutParams.WRAP_CONTENT
                     ).apply {
-                        bottomMargin = 16.dpToPx(activity.resources)
+                        bottomMargin = 10.dpToPx(activity.resources)
                         leftMargin = horizontalMargin
                         rightMargin = horizontalMargin
                     }
@@ -398,7 +378,6 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                     val defaultThumb = Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
                     val thumbToLoad = thumbnailUrl ?: defaultThumb
                     
-                    // Only reload if URL changed
                     if (holder.thumbnail.tag != thumbToLoad) {
                         holder.thumbnail.tag = thumbToLoad
                         val factory = com.bumptech.glide.request.transition.DrawableCrossFadeFactory.Builder().setCrossFadeEnabled(true).build()
@@ -415,7 +394,6 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                             .into(holder.thumbnail)
                     }
                     
-                    // Only reload if URL changed
                     if (holder.profilePic.tag != profileUrl) {
                         holder.profilePic.tag = profileUrl
                         Glide.with(activity)
@@ -442,20 +420,20 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                         
                         channel.language?.let { lang ->
                             val displayText = activity.getLanguageName(lang)
-                            val tagView = activity.layoutInflater.inflate(R.layout.item_tag, container, false) as TextView
-                            tagView.text = displayText.uppercase()
+                            val tagView = activity.layoutInflater.inflate(R.layout.item_tag_chip, container, false) as TextView
+                            tagView.text = displayText
                             container.addView(tagView)
                         }
                         
                         if (channel.isMature) {
-                            val tagView = activity.layoutInflater.inflate(R.layout.item_tag, container, false) as TextView
+                            val tagView = activity.layoutInflater.inflate(R.layout.item_tag_chip, container, false) as TextView
                             tagView.text = activity.getString(R.string.rating_18_plus)
-                            tagView.setTextColor(Color.parseColor("#FF5252"))
+                            tagView.setTextColor(Color.parseColor("#FF6B6B"))
                             container.addView(tagView)
                         }
                         
                         channel.tags?.take(3)?.forEach { tag ->
-                            val tagView = activity.layoutInflater.inflate(R.layout.item_tag, container, false) as TextView
+                            val tagView = activity.layoutInflater.inflate(R.layout.item_tag_chip, container, false) as TextView
                             tagView.text = tag
                             container.addView(tagView)
                         }
@@ -464,8 +442,9 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                     holder.itemView.setOnClickListener {
                         activity.openChannel(channel)
                     }
+                    // Held: Kick's short preview of the stream plays over its picture.
+                    dev.xacnio.kciktv.mobile.ui.home.CardPreview.attach(holder.itemView, holder.thumbnail, listOf(holder.streamerName, holder.username, holder.category)) { channel.id.toLongOrNull() }
                     
-                    // Profile pic click opens channel profile
                     holder.profilePic.setOnClickListener {
                         activity.channelProfileManager.openChannelProfile(channel.slug)
                     }
@@ -481,14 +460,13 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
     private fun setupFollowingOfflineAdapter(recyclerView: RecyclerView?, @Suppress("UNUSED_PARAMETER") config: android.content.res.Configuration? = null) {
         if (recyclerView == null) return
         
-        // Responsive Layout based on available width
         val displayMetrics = activity.resources.displayMetrics
         val screenWidthDp = displayMetrics.widthPixels / displayMetrics.density
         
         val spanCount = when {
-            screenWidthDp >= 840 -> 3 // Landscape Tablet / Desktop
-            screenWidthDp >= 580 -> 2 // Portrait Tablet / Large Phone Landscape
-            else -> 1 // Phone Portrait / Small Window
+            screenWidthDp >= 840 -> 3
+            screenWidthDp >= 580 -> 2
+            else -> 1
         }
 
         if (recyclerView.layoutManager == null || (recyclerView.layoutManager is androidx.recyclerview.widget.GridLayoutManager && (recyclerView.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount != spanCount) || (spanCount > 1 && recyclerView.layoutManager !is androidx.recyclerview.widget.GridLayoutManager)) {
@@ -534,45 +512,111 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                 val categories = result.getOrNull()
                 
                 withContext(Dispatchers.Main) {
-                    // Hide categories shimmer when categories load (regardless of result)
-                    container.followingShimmerLayout.shimmerCategoriesSection.visibility = View.GONE
-                    
+                    if (categories != null) rememberCategories(categories)
                     if (categories != null && categories.isNotEmpty()) {
                         if (container.followingCategoriesSection.visibility != View.VISIBLE) {
                             container.followingCategoriesSection.alpha = 0f
                             container.followingCategoriesSection.visibility = View.VISIBLE
-                            container.followingCategoriesSection.animate().alpha(1f).setDuration(400).start()
+                            container.followingCategoriesSection.animate().alpha(1f).setDuration(300).start()
                         }
                         setupFollowingCategoriesAdapter(container.followingCategoriesRecycler, categories)
-                    } else {
+                        // The cards take the skeleton's place (same size): nothing below moves
+                        val list = container.followingCategoriesRecycler
+                        if (list.visibility != View.VISIBLE) {
+                            list.alpha = 0f
+                            list.visibility = View.VISIBLE
+                            list.animate().alpha(1f).setDuration(260).start()
+                        }
+                        container.followingCategoriesSkeleton.visibility = View.GONE
+                    } else if (categories != null) {
+                        container.followingCategoriesSkeleton.visibility = View.GONE
                         container.followingCategoriesSection.visibility = View.GONE
+                    } else {
+                        // Failed: keep cached cards if shown, else drop the placeholder
+                        container.followingCategoriesSkeleton.visibility = View.GONE
+                        if (container.followingCategoriesRecycler.visibility != View.VISIBLE) {
+                            container.followingCategoriesSection.visibility = View.GONE
+                        }
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load followed categories", e)
                 withContext(Dispatchers.Main) {
-                    // Hide categories shimmer even on error
-                    container.followingShimmerLayout.shimmerCategoriesSection.visibility = View.GONE
-                    container.followingCategoriesSection.visibility = View.GONE
+                    container.followingCategoriesSkeleton.visibility = View.GONE
+                    if (container.followingCategoriesRecycler.visibility != View.VISIBLE) {
+                        container.followingCategoriesSection.visibility = View.GONE
+                    }
                 }
             }
         }
     }
 
+    /** Keeps the categories section's place (last list or a same-size skeleton) so nothing pops in; nothing if none were followed. */
+    private fun showCategoriesPlaceholder() {
+        val container = binding.followingScreenContainer
+        val cached = cachedCategories
+        val knownNone = cached?.isEmpty() ?: (uiPrefs.getInt(KEY_CATEGORY_COUNT, -1) == 0)
+        when {
+            !cached.isNullOrEmpty() -> {
+                container.followingCategoriesSection.alpha = 1f
+                container.followingCategoriesSection.visibility = View.VISIBLE
+                container.followingCategoriesSkeleton.visibility = View.GONE
+                container.followingCategoriesRecycler.visibility = View.VISIBLE
+                setupFollowingCategoriesAdapter(container.followingCategoriesRecycler, cached)
+            }
+            knownNone -> container.followingCategoriesSection.visibility = View.GONE
+            else -> {
+                container.followingCategoriesSection.alpha = 1f
+                container.followingCategoriesSection.visibility = View.VISIBLE
+                container.followingCategoriesRecycler.visibility = View.GONE
+                container.followingCategoriesSkeleton.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun rememberCategories(categories: List<dev.xacnio.kciktv.shared.data.model.TopCategory>) {
+        cachedCategories = categories
+        uiPrefs.edit().putInt(KEY_CATEGORY_COUNT, categories.size).apply()
+    }
+
+    /** The live count under the title and beside the section titles. */
+    private fun updateCounts() {
+        val container = binding.followingScreenContainer
+        if (!prefs.isLoggedIn) {
+            container.followingSummary.visibility = View.INVISIBLE
+            return
+        }
+        val live = followingLiveChannelsList.size
+        container.followingLiveCount.text = live.toString()
+        container.followingOfflineCount.text = followingOfflineChannelsList.size.toString()
+        if (live == 0 && followingOfflineChannelsList.isEmpty()) {
+            container.followingSummary.visibility = View.INVISIBLE
+            return
+        }
+        container.followingSummary.text = if (live > 0) {
+            activity.getString(R.string.following_live_summary, live)
+        } else {
+            activity.getString(R.string.following_none_live)
+        }
+        val dot = if (live > 0) androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.bg_live_dot)?.apply {
+            val d = (7 * activity.resources.displayMetrics.density).toInt()
+            setBounds(0, 0, d, d)
+        } else null
+        container.followingSummary.setCompoundDrawables(dot, null, null, null)
+        container.followingSummary.visibility = View.VISIBLE
+    }
+
+    private val uiPrefs by lazy { activity.getSharedPreferences("following_ui", android.content.Context.MODE_PRIVATE) }
+
     private fun setupFollowingCategoriesAdapter(recyclerView: RecyclerView?, categories: List<dev.xacnio.kciktv.shared.data.model.TopCategory>) {
         if (recyclerView == null) return
         
-        // Add SnapHelper just like Home screen
         if (recyclerView.onFlingListener == null) {
             androidx.recyclerview.widget.LinearSnapHelper().attachToRecyclerView(recyclerView)
         }
         
         if (followingCategoriesAdapter == null) {
             followingCategoriesAdapter = dev.xacnio.kciktv.shared.ui.adapter.FollowingCategoriesAdapter(categories) { category ->
-                // Open Category Details
-                // Assuming BrowseManager handles opening category details. 
-                // We need to access it via activity.browseManager (if available) or similar.
-                // MobilePlayerActivity should have browseManager public.
                 try {
                     activity.browseManager.openCategoryDetails(category)
                 } catch (e: Exception) {
@@ -663,8 +707,6 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                         holder.progressBar.progress = progress
                         holder.progressBar.max = 1000
                         
-                        // Remaining time or total duration?
-                        // Format: 10:00 (Total) or Remaining? Usually total duration on badge.
                         holder.durationBadge.text = formatDuration(state.duration)
                         holder.durationBadge.visibility = View.VISIBLE
                     } else {
@@ -673,10 +715,7 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                     }
                     
                     holder.itemView.setOnClickListener {
-                        // Play Video
-                        // We need to create a ChannelVideo object and ChannelItem
-                        // State has most info.
-                        
+                        dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.fromImage(holder.thumbnail)
                         val channel = ChannelItem(
                             id = state.channelId ?: "",
                             slug = state.channelSlug ?: "",
@@ -726,7 +765,6 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                             livestream = null
                         )
                         
-                        // playVideo expects ChannelVideo and ChannelData
                         activity.playVideo(video, channel, state.watchedDuration)
                     }
 
@@ -776,15 +814,11 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
         val index = continueWatchingList.indexOfFirst { it.videoId == videoId }
         if (index != -1) {
             val item = continueWatchingList[index]
-            // Update item in list
-            // VodWatchState is a data class, so we copy it
             continueWatchingList[index] = item.copy(watchedDuration = watchedDuration, duration = totalDuration)
             
-            // Notify only that item changed
-            // Using payload to avoid flickering if possible, or just standard notify
             continueWatchingAdapter?.notifyItemChanged(index)
         } else {
-            // New video not in list yet? Reload fully to be safe and insert it correctly
+            // Not in the list yet: reload to insert it in order
             loadContinueWatching()
         }
     }
@@ -793,6 +827,32 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
         if (binding.followingScreenContainer.root.visibility == View.VISIBLE) {
             setupFollowingLiveAdapter(binding.followingScreenContainer.followingLiveRecycler, config)
             setupFollowingOfflineAdapter(binding.followingScreenContainer.followingOfflineRecycler, config)
+        }
+    }
+
+    /** Follow changed elsewhere: an unfollow leaves the list at once, a new follow shows on the next visit. */
+    fun onFollowChanged(slug: String, following: Boolean) {
+        if (following) {
+            activity.followingDataLoaded = false
+            return
+        }
+        val container = binding.followingScreenContainer
+        val off = followingOfflineChannelsList.indexOfFirst { it.slug.equals(slug, ignoreCase = true) }
+        if (off != -1) {
+            followingOfflineChannelsList.removeAt(off)
+            followingOfflineAdapter?.submitList(followingOfflineChannelsList.toList())
+            if (followingOfflineChannelsList.isEmpty()) container.followingOfflineSection.visibility = View.GONE
+        }
+        val live = followingLiveChannelsList.indexOfFirst { it.slug.equals(slug, ignoreCase = true) }
+        if (live != -1) {
+            followingLiveChannelsList.removeAt(live)
+            followingLiveAdapter?.notifyItemRemoved(live)
+            if (followingLiveChannelsList.isEmpty()) container.followingLiveSection.visibility = View.GONE
+        }
+        if (off == -1 && live == -1) return
+        updateCounts()
+        if (followingLiveChannelsList.isEmpty() && followingOfflineChannelsList.isEmpty()) {
+            container.followingEmptyState.visibility = View.VISIBLE
         }
     }
 
@@ -820,6 +880,7 @@ class FollowingManager(private val activity: MobilePlayerActivity) {
                     if (index != -1) {
                         followingOfflineChannelsList.removeAt(index)
                         followingOfflineAdapter?.submitList(followingOfflineChannelsList.toList())
+                        updateCounts()
                         
                         Toast.makeText(activity, "${activity.getString(R.string.unfollowed)} ${channel.username}", Toast.LENGTH_SHORT).show()
                         

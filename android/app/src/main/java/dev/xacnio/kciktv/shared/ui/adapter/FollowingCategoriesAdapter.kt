@@ -1,11 +1,3 @@
-/**
- * File: FollowingCategoriesAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Following Categories lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.view.LayoutInflater
@@ -48,14 +40,12 @@ class FollowingCategoriesAdapter(
         val category = categories[position]
         val context = holder.itemView.context
         
-        // Localized Name
         holder.name.text = CategoryUtils.getLocalizedCategoryName(
             context, 
             category.name, 
             category.slug
         )
         
-        // Localized Viewers
         holder.viewers.text = context.getString(
             R.string.viewer_count_label, 
             FormatUtils.formatViewerCount(category.viewers)
@@ -64,7 +54,6 @@ class FollowingCategoriesAdapter(
         val url = category.banner?.src
         val defaultThumb = Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
         
-        // Main Image
         Glide.with(context)
             .load(url ?: defaultThumb)
             .placeholder(ShimmerDrawable(isCircle = false))
@@ -73,7 +62,6 @@ class FollowingCategoriesAdapter(
             .transition(DrawableTransitionOptions.withCrossFade())
             .into(holder.image)
 
-        // Blurred Background
         Glide.with(context)
             .load(url ?: defaultThumb)
             .transform(BlurTransformation(25, 3))

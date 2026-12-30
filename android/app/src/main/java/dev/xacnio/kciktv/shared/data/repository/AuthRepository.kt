@@ -1,11 +1,3 @@
-/**
- * File: AuthRepository.kt
- *
- * Description: Implementation of Auth Repository functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.repository
 
 import android.util.Log
@@ -17,18 +9,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.xacnio.kciktv.shared.data.repository.AuthRepository
 
-/**
- * Login result
- */
 sealed class LoginResult {
     data class Success(val token: String, val user: UserResponse?) : LoginResult()
     data class TwoFARequired(val message: String) : LoginResult()
     data class Error(val message: String) : LoginResult()
 }
 
-/**
- * Kick Authentication Repository
- */
 class AuthRepository {
     
     private val authService = RetrofitClient.authService
@@ -38,12 +24,7 @@ class AuthRepository {
         private const val TAG = "AuthRepository"
     }
     
-    /**
-     * Logs in to Kick
-     * @param email Username or email
-     * @param password Password
-     * @param otp OTP code (for 2FA, optional)
-     */
+    /** [email] may also be a username; [otp] is the 2FA code. */
     suspend fun login(email: String, password: String, otp: String? = null): LoginResult = withContext(Dispatchers.IO) {
         try {
             val request = MobileLoginRequest(
@@ -60,8 +41,7 @@ class AuthRepository {
                 if (!token.isNullOrEmpty()) {
                     Log.d(TAG, "Login successful, token received: $token")
                     
-                    // Token comes in userid|token format, use it directly
-                    // Get user info
+                    // Token is "userid|token" and is used as-is.
                     var userResponse = try {
                         val authHeader = "Bearer $token"
                         val userResult = authService.getUser(authHeader)
@@ -71,7 +51,7 @@ class AuthRepository {
                         null
                     }
 
-                    // Fallback: Use channel API for profile pic if needed
+                    // The user endpoint may lack the profile picture; the channel API has it.
                     val username = userResponse?.username ?: email
                     if (userResponse?.profilePic.isNullOrEmpty()) {
                         try {
@@ -103,7 +83,6 @@ class AuthRepository {
                 val errorBody = response.errorBody()?.string() ?: ""
                 Log.e(TAG, "Login failed: ${response.code()}, $errorBody")
                 
-                // 401 Usually 2FA or wrong password
                 if (response.code() == 401) {
                     if (errorBody.contains("2fa", ignoreCase = true) || errorBody.contains("one_time_password", ignoreCase = true)) {
                         return@withContext LoginResult.TwoFARequired("OTP verification required")
@@ -112,7 +91,6 @@ class AuthRepository {
                     }
                 }
                 
-                // 422 - Validation error
                 if (response.code() == 422) {
                     return@withContext LoginResult.Error("Invalid data input")
                 }
@@ -125,9 +103,6 @@ class AuthRepository {
         }
     }
 
-    /**
-     * Fetches user info with a given token
-     */
     suspend fun fetchUserInfo(token: String): UserResponse? = withContext(Dispatchers.IO) {
         try {
             val response = authService.getUser(token)
@@ -137,9 +112,6 @@ class AuthRepository {
             null
         }
     }
-    /**
-     * Fetches user kicks balance
-     */
     suspend fun fetchKicksBalance(token: String): dev.xacnio.kciktv.shared.data.api.KicksBalanceData? = withContext(Dispatchers.IO) {
         try {
             val response = authService.getKicksBalance("Bearer $token")
@@ -149,9 +121,6 @@ class AuthRepository {
             null
         }
     }
-    /**
-     * Sends a gift to a channel
-     */
     suspend fun sendGift(
         token: String,
         channelId: Long,

@@ -53,7 +53,7 @@
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="#2A2A2A"
+            android:background="@color/glass_hairline"
             android:layout_marginHorizontal="16dp"/>
 
         <!-- Menu Items -->
@@ -142,16 +142,13 @@
             android:layout_marginBottom="20dp"/>
 
         <com.google.android.material.button.MaterialButton
+            style="@style/Widget.KCIKTV.Button.Primary"
             android:id="@+id/btnAccountLogin"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:text="@string/login_action"
-            android:textColor="#000000"
-            android:backgroundTint="#53FC18"
-            app:cornerRadius="12dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:textStyle="bold"
             android:textSize="16sp"/>
     </LinearLayout>
 </LinearLayout>

@@ -1,13 +1,3 @@
-/**
- * File: InternalBrowserSheet.kt
- *
- * Description: Implements a full-screen BottomSheetDialogFragment serving as an internal browser.
- * It configures the WebView, manages layout dimensions to ensure a full-screen experience,
- * and handles user interactions without leaving the application context.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile
 
 import android.annotation.SuppressLint
@@ -26,7 +16,7 @@ import android.widget.FrameLayout
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
-import dev.xacnio.kciktv.databinding.BottomSheetBlerpBinding // Using existing layout
+import dev.xacnio.kciktv.databinding.BottomSheetBlerpBinding
 import dev.xacnio.kciktv.shared.data.prefs.AppPreferences
 import dev.xacnio.kciktv.mobile.ui.player.WebViewManager
 import dev.xacnio.kciktv.R
@@ -43,13 +33,13 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
             bottomSheet?.let {
                 val behavior = BottomSheetBehavior.from(it)
                 val displayMetrics = dialog.context.resources.displayMetrics
-                val height = displayMetrics.heightPixels // Full Screen
+                val height = displayMetrics.heightPixels
                 
                 it.layoutParams.height = height
                 behavior.peekHeight = height
                 behavior.state = BottomSheetBehavior.STATE_EXPANDED
                 behavior.skipCollapsed = true
-                behavior.isDraggable = false // Prevent dragging to verify full screen feel
+                behavior.isDraggable = false
             }
         }
         return dialog
@@ -58,7 +48,6 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = BottomSheetBlerpBinding.inflate(inflater, container, false)
         
-        // Initial Title
         val url = arguments?.getString("url") ?: "https://kick.com"
         binding.sheetTitle.text = android.net.Uri.parse(url).host ?: "In App Browser"
         
@@ -70,13 +59,12 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
             val currentUrl = binding.blerpWebView.url ?: url
             val pm = requireContext().packageManager
             
-            // 1. Refresh
             popup.menu.add("Yenile").setOnMenuItemClickListener {
                 binding.blerpWebView.reload()
                 true
             }
 
-            // Resolve Default Browser First (to exclude from App search)
+            // Resolve the default browser first so it can be excluded from the app search
             val browserCheckIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://google.com"))
             val browserResolve = pm.resolveActivity(browserCheckIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
             
@@ -91,7 +79,6 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                 }
             }
 
-            // 2. Open in Native App (Use DialogUtils Logic)
             val externalAppData = dev.xacnio.kciktv.mobile.util.DialogUtils.getExternalAppIntent(requireContext(), currentUrl)
             if (externalAppData != null) {
                 val (appIntent, _, appLabel) = externalAppData
@@ -121,7 +108,6 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                 true
             }
 
-            // 4. Copy Link
             popup.menu.add(getString(R.string.copy_link)).setOnMenuItemClickListener {
                 val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 val clip = android.content.ClipData.newPlainText("URL", currentUrl)
@@ -129,7 +115,6 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                 true
             }
             
-            // 5. Share
             popup.menu.add(getString(R.string.share_with)).setOnMenuItemClickListener {
                  try {
                      val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND)
@@ -152,7 +137,6 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
              val prefs = dev.xacnio.kciktv.shared.data.prefs.AppPreferences(context)
              
              if (prefs.blerpEnabled) {
-                 // Close browser and open Blerp Overlay
                  val activity = (context as? android.app.Activity) 
                      ?: (context as? android.content.ContextWrapper)?.baseContext as? android.app.Activity
                  
@@ -163,7 +147,6 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                      return true
                  }
              } else {
-                 // Ask to enable
                  try {
                      androidx.appcompat.app.AlertDialog.Builder(context)
                          .setTitle("Blerp Overlay")
@@ -183,7 +166,7 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                              binding.blerpWebView.loadUrl(url)
                          }
                          .show()
-                     return true // We handled the decision flow (intercepted)
+                     return true
                  } catch (e: Exception) { }
              }
         }
@@ -196,25 +179,20 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
         val url = arguments?.getString("url") ?: "https://kick.com"
         val ignoreBlerpLogic = arguments?.getBoolean("ignoreBlerpLogic") ?: false
         
-        // Initial Blerp Check - Skip if explicitly ignored
         if (!ignoreBlerpLogic && handleBlerpUrl(requireContext(), url)) {
-            return // Stop setup if Blerp handled it
+            return
         }
 
         binding.blerpProgress.visibility = View.VISIBLE
-        // ... (rest of setupWebView)
 
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
 
-        // Inject Cookies from Encrypted Prefs
         try {
             val prefs = AppPreferences(requireContext())
             
-            // 1. Saved Cookie Groups. Two formats supported (see WebViewManager.restoreSavedCookies
-            //    for the full rationale): legacy `|:|`-separated Set-Cookie headers, vs. the new
-            //    `name=value; name=value` snapshot from CookieManager.getCookie().
+            // Two formats: legacy `|:|`-separated Set-Cookie headers, or a `name=value; ...` getCookie() snapshot
             val savedCookies = prefs.savedCookies
             if (savedCookies != null) {
                 if (savedCookies.contains("|:|")) {
@@ -238,12 +216,10 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                 }
             }
             
-            // 2. Force Inject Auth Token (Critical for immediate login state)
             val authToken = prefs.authToken
             if (!authToken.isNullOrEmpty()) {
                 val sessionCookie = "kick_session=$authToken; Domain=.kick.com; Path=/; Secure; HttpOnly"
                 cookieManager.setCookie("https://kick.com", sessionCookie)
-                // Also redundant keys just in case
                 cookieManager.setCookie("https://kick.com", "session_token=$authToken; Domain=.kick.com; Path=/; Secure")
             }
             
@@ -264,7 +240,6 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                 if (_binding != null) {
                     binding.blerpProgress.visibility = View.GONE
                     
-                    // Update Title/Subtitle
                     val title = view?.title
                     val pageUrl = view?.url ?: url
                     
@@ -272,7 +247,6 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                          binding.sheetTitle.text = title
                          binding.sheetSubtitle.text = android.net.Uri.parse(pageUrl).host
                          
-                         // SSL Lock Icon
                          if (pageUrl.startsWith("https://")) {
                              binding.sslIcon.visibility = View.VISIBLE
                              binding.sslIcon.setColorFilter(android.graphics.Color.parseColor("#4CAF50"))
@@ -290,14 +264,13 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                 val requestUrl = request?.url?.toString() ?: return false
 
                 if (requestUrl.startsWith("http://") || requestUrl.startsWith("https://")) {
-                     // Blerp Handling
                      if (handleBlerpUrl(view?.context ?: requireContext(), requestUrl)) {
                          return true
                      }
-                     return false // Stay in WebView for standard pages
+                     return false
                 }
 
-                // Handle Custom Schemes (e.g. snssdk1233://, intent://)
+                // Custom schemes (e.g. snssdk1233://, intent://)
                 try {
                     val intent = if (requestUrl.startsWith("intent://")) {
                         android.content.Intent.parseUri(requestUrl, android.content.Intent.URI_INTENT_SCHEME)
@@ -318,7 +291,7 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                         }
                     }
 
-                    // Check if this is a user click or automatic redirect
+                    // User click vs. automatic redirect
                     val hitTestResult = view?.hitTestResult
                     val isUserClick = hitTestResult != null && hitTestResult.type != WebView.HitTestResult.UNKNOWN_TYPE
                     
@@ -329,7 +302,6 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                             fallbackToMarket()
                         }
                     } else {
-                        // Automatic redirect -> Ask for confirmation
                         androidx.appcompat.app.AlertDialog.Builder(requireContext())
                             .setTitle(getString(R.string.external_redirect_title))
                             .setMessage(getString(R.string.external_redirect_message))
@@ -357,9 +329,7 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
-        // Note: We do NOT clear cookies here because CookieManager is global.
-        // Clearing it here would break other app features (like WebViewManager background tasks).
-        // The app handles security via WebViewManager's specific cleanup tasks.
+        // CookieManager is global; clearing it here would break WebViewManager's background tasks
     }
 
     companion object {

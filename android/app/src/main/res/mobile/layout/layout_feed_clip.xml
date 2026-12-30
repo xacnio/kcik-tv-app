@@ -4,17 +4,23 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000"
+    android:background="#0C0D10"
     android:clipChildren="true"
     android:clipToPadding="true">
 
-    <!-- Blurred Background Thumbnail (Full screen for visual effect) -->
+    <!-- Blurred thumbnail behind everything -->
     <ImageView
         android:id="@+id/backgroundImage"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
-        android:alpha="0.6" />
+        android:alpha="0.55" />
+
+    <!-- Darkens the blur so the card and the text stand out -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#8C0C0D10" />
 
     <!-- Content Wrapper - will be constrained on tablet/portrait -->
     <FrameLayout
@@ -25,14 +31,11 @@
         android:clipChildren="true"
         android:clipToPadding="true">
 
-        <!-- Content Container -->
         <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipChildren="true"
             android:clipToPadding="true">
-
-
 
         <!-- Background for proper video display -->
         <View
@@ -46,11 +49,12 @@
             app:layout_constraintStart_toStartOf="@id/clipPreviewContainer"
             app:layout_constraintEnd_toEndOf="@id/clipPreviewContainer" />
 
-        <!-- Clip Preview Container -->
+        <!-- The clip. Its margins and rounding are set by ClipFeedAdapter.applyScaleTransform. -->
         <FrameLayout
             android:id="@+id/clipPreviewContainer"
             android:layout_width="0dp"
             android:layout_height="0dp"
+            android:background="#000000"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
@@ -77,13 +81,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:scaleType="centerCrop"
-                android:background="#1A1A1A" />
+                android:background="#15161A" />
 
             <!-- Loading Spinner -->
             <ProgressBar
                 android:id="@+id/clipLoadingSpinner"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:layout_gravity="center"
                 android:indeterminateTint="#53FC18"
                 android:visibility="gone" />
@@ -96,24 +100,31 @@
                 android:background="#00000000"
                 android:visibility="gone">
 
-                <ImageView
+                <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
                     android:id="@+id/playIcon"
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
                     android:layout_gravity="center"
+                    app:glassCornerRadius="-1dp"
+                    app:glassFallbackTint="#73121317"
+                    app:glassRim="true"
+                    app:glassSheen="true"
+                    android:padding="16dp"
                     android:src="@drawable/ic_play"
-                    app:tint="#FFFFFF"
-                    android:alpha="0.9" />
+                    app:tint="#FFFFFF" />
             </FrameLayout>
 
             <!-- Mute/Unmute Indicator Overlay -->
-            <ImageView
+            <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
                 android:id="@+id/visualMuteIndicator"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
                 android:layout_gravity="center"
-                android:background="@drawable/bg_circle_dark"
-                android:padding="16dp"
+                app:glassCornerRadius="-1dp"
+                app:glassFallbackTint="#73121317"
+                app:glassRim="true"
+                app:glassSheen="true"
+                android:padding="15dp"
                 android:alpha="0"
                 android:visibility="gone"
                 android:src="@drawable/ic_volume_off"
@@ -121,13 +132,23 @@
 
         </FrameLayout>
 
-        <!-- Top Gradient (Overlays video for readability) -->
+        <!-- Behind the header, the categories and the status bar -->
         <View
             android:id="@+id/feedTopGradient"
             android:layout_width="match_parent"
-            android:layout_height="120dp"
-            android:background="@drawable/bg_top_gradient"
+            android:layout_height="170dp"
+            android:background="@drawable/bg_feed_top_scrim"
             app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- Bottom Gradient Overlay -->
+        <View
+            android:id="@+id/feedBottomGradient"
+            android:layout_width="match_parent"
+            android:layout_height="260dp"
+            android:background="@drawable/bg_feed_bottom_scrim"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
 
         <!-- Right Side Actions -->
         <LinearLayout
@@ -137,44 +158,49 @@
             android:orientation="vertical"
             android:gravity="center_horizontal"
             android:layout_marginEnd="12dp"
-            android:layout_marginBottom="120dp"
+            android:layout_marginBottom="28dp"
             android:clipChildren="false"
             android:clipToPadding="false"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintBottom_toBottomOf="parent">
+            app:layout_constraintBottom_toTopOf="@id/clipSeekBar">
 
             <!-- Avatar -->
             <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/channelAvatar"
-                android:layout_width="51dp"
-                android:layout_height="51dp"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
                 android:scaleType="centerCrop"
-                android:background="@drawable/bg_circle_dark_shadow"
+                android:background="@drawable/bg_feed_avatar_ring"
                 android:clickable="true"
                 android:focusable="true"
-                android:padding="1dp"
+                android:padding="2dp"
                 android:backgroundTint="@null"
                 android:foreground="?android:attr/selectableItemBackgroundBorderless"
                 app:shapeAppearanceOverlay="@style/CircleImageView"
                 tools:src="@drawable/ic_person" />
 
             <!-- Views Count Group -->
-            <LinearLayout
+            <dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout
                 android:id="@+id/viewsClickWrapper"
-                android:layout_width="wrap_content"
+                android:layout_width="46dp"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:gravity="center_horizontal"
                 android:layout_marginTop="16dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:background="@drawable/bg_feed_button_stroke"
-                android:padding="8dp">
-                
+                app:glassCornerRadius="-1dp"
+                app:glassFallbackTint="#73121317"
+                app:glassRim="true"
+                app:glassSheen="true"
+                android:foreground="@drawable/ripple_pill_white"
+                android:paddingTop="9dp"
+                android:paddingBottom="8dp">
+
                 <ImageView
                     android:id="@+id/iconViews"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:src="@drawable/ic_viewers"
                     app:tint="#FFFFFF" />
 
@@ -182,63 +208,63 @@
                     android:id="@+id/viewsCount"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:layout_marginTop="2dp"
-                    android:shadowColor="#000000"
-                    android:shadowDx="1"
-                    android:shadowDy="1"
-                    android:shadowRadius="2"
-                    tools:text="feedViewsCount" />
-            </LinearLayout>
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    tools:text="12.4K" />
+            </dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout>
 
             <!-- Share -->
-            <ImageButton
+            <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
                 android:id="@+id/btnShare"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
                 android:layout_marginTop="12dp"
                 android:src="@drawable/ic_share"
-                android:padding="10dp"
+                android:padding="13dp"
                 android:scaleType="fitCenter"
-                android:background="@drawable/bg_feed_button_stroke"
+                app:glassCornerRadius="-1dp"
+                app:glassFallbackTint="#73121317"
+                app:glassRim="true"
+                app:glassSheen="true"
+                android:foreground="@drawable/ripple_circle_white"
                 app:tint="#FFFFFF" />
 
             <!-- Play in Player -->
-            <ImageButton
+            <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
                 android:id="@+id/btnPlayInPlayer"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
                 android:layout_marginTop="12dp"
                 android:src="@drawable/ic_launch_player"
-                android:padding="6dp"
+                android:padding="10dp"
                 android:scaleType="fitCenter"
-                android:background="@drawable/bg_feed_button_stroke"
+                app:glassCornerRadius="-1dp"
+                app:glassFallbackTint="#73121317"
+                app:glassRim="true"
+                app:glassSheen="true"
+                android:foreground="@drawable/ripple_circle_white"
                 app:tint="#FFFFFF" />
 
             <!-- More Options -->
-            <ImageButton
+            <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
                 android:id="@+id/btnMore"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
                 android:layout_marginTop="12dp"
                 android:src="@drawable/ic_more_vert"
-                android:padding="10dp"
+                android:padding="12dp"
                 android:scaleType="fitCenter"
-                android:background="@drawable/bg_feed_button_stroke"
+                app:glassCornerRadius="-1dp"
+                app:glassFallbackTint="#73121317"
+                app:glassRim="true"
+                app:glassSheen="true"
+                android:foreground="@drawable/ripple_circle_white"
                 app:tint="#FFFFFF" />
 
         </LinearLayout>
-
-        <!-- Bottom Gradient Overlay -->
-        <View
-            android:id="@+id/feedBottomGradient"
-            android:layout_width="match_parent"
-            android:layout_height="160dp"
-            android:background="@drawable/gradient_bottom_overlay"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent" />
 
         <!-- Bottom Info Section -->
         <LinearLayout
@@ -246,12 +272,11 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginBottom="4dp"
-            android:translationY="10dp"
+            android:layout_marginEnd="76dp"
+            android:layout_marginBottom="12dp"
             android:orientation="vertical"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toStartOf="@id/timeDisplay"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintBottom_toTopOf="@id/clipSeekBar">
 
             <!-- Channel Name -->
@@ -260,18 +285,20 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
-                
+
                 <TextView
                     android:id="@+id/channelName"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="#FFFFFF"
-                    android:textSize="16sp"
+                    android:textSize="17sp"
                     android:textStyle="bold"
                     android:maxLines="1"
                     android:ellipsize="end"
+                    android:shadowColor="#66000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="3"
                     tools:text="channelName" />
-
 
             </LinearLayout>
 
@@ -280,74 +307,91 @@
                 android:id="@+id/clipTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="#CCCCCC"
+                android:layout_marginTop="6dp"
+                android:textColor="#E6FFFFFF"
                 android:textSize="14sp"
+                android:lineSpacingExtra="2dp"
                 android:maxLines="2"
                 android:ellipsize="end"
+                android:shadowColor="#66000000"
+                android:shadowDy="1"
+                android:shadowRadius="3"
                 tools:text="clipTitle" />
 
-            <!-- Clip Creator -->
+            <!-- Clip creator and the time, one row -->
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_clip"
-                    app:tint="#888888" />
-
-                <TextView
-                    android:id="@+id/clipCreator"
+                <LinearLayout
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:textColor="#888888"
-                    android:textSize="13sp"
-                    tools:text="clipCreator" />
+                    android:layout_height="26dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_feed_category_chip"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="11dp">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:src="@drawable/ic_clip"
+                        app:tint="#53FC18" />
+
+                    <TextView
+                        android:id="@+id/clipCreator"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
+                        android:textColor="#53FC18"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        tools:text="clipCreator" />
+                </LinearLayout>
+
+                <!-- Time Display -->
+                <TextView
+                    android:id="@+id/timeDisplay"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:layout_marginStart="8dp"
+                    android:gravity="center"
+                    android:background="@drawable/bg_feed_time_pill"
+                    android:paddingHorizontal="10dp"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:fontFeatureSettings="tnum"
+                    tools:text="0:12 / 0:45" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Time Display -->
-        <TextView
-            android:id="@+id/timeDisplay"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="0dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginBottom="4dp"
-            android:translationY="10dp"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:shadowColor="#000000"
-            android:shadowDx="1"
-            android:shadowDy="1"
-            android:shadowRadius="2"
-            app:layout_constraintBottom_toTopOf="@id/clipSeekBar"
-            app:layout_constraintEnd_toEndOf="parent"
-            tools:text="timeDisplay" />
-
-        <!-- Scale Toggle Button (Top Right) -->
-        <ImageView
+        <!-- Scale Toggle Button (Top Right). Its top margin gets the status bar in applyInsetsPadding. -->
+        <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
             android:id="@+id/ivScaleType"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:layout_marginTop="8dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginEnd="12dp"
             android:src="@drawable/ic_fullscreen"
             android:padding="10dp"
             app:tint="#FFFFFF"
             android:clickable="true"
             android:focusable="true"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            app:glassCornerRadius="-1dp"
+            app:glassFallbackTint="#73121317"
+            app:glassRim="true"
+            app:glassSheen="true"
+            android:foreground="@drawable/ripple_circle_white"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintEnd_toEndOf="parent" />
 
+        <!-- A thin progress line on the very bottom, above the navigation bar -->
         <SeekBar
             android:id="@+id/clipSeekBar"
             android:layout_width="0dp"
@@ -356,8 +400,8 @@
             android:paddingStart="0dp"
             android:paddingEnd="0dp"
             android:thumbOffset="0dp"
-            android:minHeight="14dp"
-            android:maxHeight="14dp"
+            android:minHeight="4dp"
+            android:maxHeight="4dp"
             android:translationY="13dp"
             android:progressDrawable="@drawable/feed_seekbar_progress"
             android:max="10000"
@@ -370,20 +414,29 @@
             app:layout_constraintEnd_toEndOf="parent" />
 
         <!-- Filter Header (Top Left) -->
-        <LinearLayout
+        <dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout
             android:id="@+id/headerFilterContainer"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:clickable="true"
             android:focusable="true"
-            android:background="?attr/selectableItemBackground"
-            android:padding="8dp"
+            app:glassCornerRadius="-1dp"
+            app:glassFallbackTint="#73121317"
+            app:glassRim="true"
+            app:glassSheen="true"
+            android:foreground="@drawable/ripple_pill_white"
+            android:paddingStart="16dp"
+            android:paddingEnd="12dp"
+            app:layout_constrainedWidth="true"
+            app:layout_constraintHorizontal_bias="0"
             app:layout_constraintTop_toTopOf="@id/ivScaleType"
             app:layout_constraintBottom_toBottomOf="@id/ivScaleType"
-            app:layout_constraintStart_toStartOf="parent">
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/ivScaleType">
 
             <TextView
                 android:id="@+id/headerFilterText"
@@ -392,11 +445,9 @@
                 android:text="@string/popular_clips_header"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
-                android:textSize="18sp"
-                android:shadowColor="#80000000"
-                android:shadowDx="1"
-                android:shadowDy="1"
-                android:shadowRadius="2" />
+                android:textSize="14.5sp"
+                android:maxLines="1"
+                android:ellipsize="end" />
 
             <TextView
                 android:id="@+id/headerSubFilterText"
@@ -404,29 +455,22 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:text="@string/daily_filter"
-                android:textColor="#AAAAAA"
-                android:textSize="14sp"
-                android:visibility="visible"
-                android:shadowColor="#80000000"
-                android:shadowDx="1"
-                android:shadowDy="1"
-                android:shadowRadius="2" />
+                android:textColor="#A6FFFFFF"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:visibility="visible" />
 
             <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
                 android:src="@drawable/ic_chevron_down"
-                app:tint="#FFFFFF"
-                android:layout_marginStart="4dp"
-                android:layout_gravity="center_vertical"
-                android:shadowColor="#80000000"
-                android:shadowDx="1"
-                android:shadowDy="1"
-                android:shadowRadius="2" />
-        </LinearLayout>
-            
+                app:tint="#A6FFFFFF"
+                android:layout_marginStart="6dp"
+                android:layout_gravity="center_vertical" />
+        </dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout>
+
         </androidx.constraintlayout.widget.ConstraintLayout>
-    
+
     </FrameLayout>
 
 </FrameLayout>

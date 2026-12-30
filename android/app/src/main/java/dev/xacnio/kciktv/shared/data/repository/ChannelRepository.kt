@@ -1,13 +1,6 @@
-/**
- * File: ChannelRepository.kt
- *
- * Description: Implementation of Channel Repository functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.repository
 
+import dev.xacnio.kciktv.shared.data.api.RustCore
 import android.util.Log
 import dev.xacnio.kciktv.shared.data.api.RetrofitClient
 import dev.xacnio.kciktv.shared.data.model.*
@@ -40,9 +33,6 @@ data class ChannelListData(
     val nextCursor: String?
 )
 
-/**
- * Repository that manages channel data
- */
 class ChannelRepository {
     
     private val liveStreamsService = RetrofitClient.liveStreamsService
@@ -53,9 +43,6 @@ class ChannelRepository {
         private const val TAG = "ChannelRepository"
     }
     
-    /**
-     * Fetches live streams with language filter
-     */
     suspend fun getFilteredLiveStreams(languages: List<String>? = null, after: String? = null, sort: String = "viewer_count_desc", categoryId: Long? = null): Result<ChannelListData> = withContext(Dispatchers.IO) {
         try {
             val response = liveStreamsService.getLiveStreams(languages = languages, sort = sort, limit = 100, after = after, categoryId = categoryId)
@@ -74,6 +61,10 @@ class ChannelRepository {
     }
 
     suspend fun getChannelVideos(slug: String): Result<List<dev.xacnio.kciktv.shared.data.model.ListChannelVideo>> = withContext(Dispatchers.IO) {
+        // The core (shared with the desktop app) gives the list with the current ids and frames already merged.
+        runCatching { RustCore.call<List<ListChannelVideo>>("channel_videos", mapOf("slug" to slug)) }
+            .onSuccess { return@withContext Result.success(it) }
+            .onFailure { Log.w(TAG, "Core channel videos failed: ${it.message}") }
         try {
             val response = channelService.getChannelVideos(slug)
             if (response.isSuccessful && response.body() != null) {
@@ -86,12 +77,7 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * The legacy list still carries old UUIDs for older broadcasts, while the playback
-     * endpoint only accepts the current ids. It also gives every item the channel's
-     * current thumbnail. Take the id and a frame of each broadcast from the web list,
-     * matching on start time. Any failure leaves the list unchanged.
-     */
+    /** Swaps in current ids and per-broadcast frames from the web list (matched by start time); the legacy list has stale UUIDs. */
     private suspend fun withCurrentVideoIds(videos: List<ListChannelVideo>): List<ListChannelVideo> {
         val channelId = videos.firstNotNullOfOrNull { it.channelId } ?: return videos
         val current = try {
@@ -125,12 +111,11 @@ class ChannelRepository {
         return DateParseUtils.parseIsoDate(value.trim().replace(' ', 'T')) / 1000L
     }
 
-    /**
-     * Resolves a playable signed HLS manifest for a video id. For a stream that is
-     * still live, [preferDvr] returns its DVR archive instead of the VOD manifest.
-     * The returned URL expires (about an hour), so resolve it again instead of storing it.
-     */
+    /** Signed HLS manifest; expires in about an hour, so don't store it. [preferDvr]: a live stream's DVR archive. */
     suspend fun getVideoPlaybackUrl(videoId: String, preferDvr: Boolean = false): Result<String> = withContext(Dispatchers.IO) {
+        runCatching { RustCore.call<String>("video_playback_url", mapOf("video_id" to videoId.trim(), "prefer_dvr" to preferDvr)) }
+            .onSuccess { if (it.isNotBlank()) return@withContext Result.success(it) }
+            .onFailure { Log.w(TAG, "Core playback url failed: ${it.message}") }
         try {
             val response = liveStreamsService.getStreamPlayback(videoId.trim())
             val urls = response.body()?.playbackUrl
@@ -155,18 +140,14 @@ class ChannelRepository {
             if (response.isSuccessful && response.body() != null) {
                 return@withContext Result.success(response.body()!!)
             }
-            // kick.com/api/v1/video/{id} now returns 404; fall back to the playback endpoint.
+            // kick.com/api/v1/video/{id} returns 404; fall back to the playback endpoint.
             getVideoFromPlayback(id) ?: Result.failure(Exception("API error: ${response.code()}"))
         } catch (e: Exception) {
             getVideoFromPlayback(id) ?: Result.failure(e)
         }
     }
 
-    /**
-     * Builds a minimal [ChannelVideo] from the playback endpoint. It has no channel
-     * info, so callers fall back to the channel they already know. The start time is
-     * taken from the UUIDv7 id when possible; chat replay also reads it from the manifest.
-     */
+    /** Minimal [ChannelVideo] without channel info; the start time comes from the UUIDv7 id when possible. */
     private suspend fun getVideoFromPlayback(id: String): Result<ChannelVideo>? {
         return try {
             val response = liveStreamsService.getStreamPlayback(id.trim())
@@ -205,9 +186,6 @@ class ChannelRepository {
         return hex.substring(0, 12).toLongOrNull(16)
     }
     
-    /**
-     * Fetches stream URL for a specific channel
-     */
     suspend fun getStreamUrl(slug: String): Result<String> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.getChannel(slug)
@@ -227,9 +205,6 @@ class ChannelRepository {
         }
     }
     
-    /**
-     * Fetches live stream details for a specific channel
-     */
     suspend fun getLiveStreamDetails(slug: String): Result<LivestreamResponse> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.getChannelLivestream(slug)
@@ -248,9 +223,6 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches details for a specific subcategory (viewers, followers, tags)
-     */
     suspend fun getSubcategoryDetails(slug: String): Result<dev.xacnio.kciktv.shared.data.model.TopCategory> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.getSubcategoryDetails(slug)
@@ -264,16 +236,19 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches all details for a specific channel (v2/channels/{slug})
-     */
     suspend fun getChannelDetails(slug: String): Result<dev.xacnio.kciktv.shared.data.model.ChannelDetailResponse> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.getChannel(slug)
             if (response.isSuccessful && response.body() != null) {
                 Result.success(response.body()!!)
             } else {
-                Result.failure(Exception("API error: ${response.code()}"))
+                val code = response.code()
+                val body = if (code == 403) runCatching { response.errorBody()?.string() }.getOrNull().orEmpty() else ""
+                if (RegionBlockedException.matches(code, body)) {
+                    Result.failure(RegionBlockedException())
+                } else {
+                    Result.failure(Exception("API error: $code"))
+                }
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -296,9 +271,6 @@ class ChannelRepository {
         val pinnedMessage: dev.xacnio.kciktv.shared.data.model.ChatMessage?,
         val cursor: String? = null
     )
-    /**
-     * Fetches chat information for a specific channel
-     */
     suspend fun getChatInfo(slug: String, token: String? = null): Result<ChatInfo> = withContext(Dispatchers.IO) {
         try {
             val authHeader = if (token != null) "Bearer $token" else null
@@ -311,7 +283,6 @@ class ChannelRepository {
                 val followersCount = body.followersCount ?: 0
                 val isFollowing = body.following ?: false
                 
-                // Convert subscriber badges to month -> URL map
                 val badgesMap = body.subscriberBadges?.mapNotNull { badge ->
                     val months = badge.months
                     val url = badge.badgeImage?.src
@@ -425,9 +396,6 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches chat identity for a specific user in a specific channel
-     */
     suspend fun getChatIdentity(channelId: Long, userId: Long, token: String?): Result<dev.xacnio.kciktv.shared.data.model.ChatIdentityResponse> = withContext(Dispatchers.IO) {
         try {
             val authHeader = if (token != null) "Bearer $token" else null
@@ -442,9 +410,6 @@ class ChannelRepository {
         }
     }
     
-    /**
-     * Updates chat identity for a specific user in a specific channel
-     */
     suspend fun updateChatIdentity(channelId: Long, userId: Long, token: String, badges: List<String>, badgesV2: List<String>, color: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val badgesV2Array = org.json.JSONArray().apply {
@@ -469,13 +434,6 @@ class ChannelRepository {
         }
     }
     
-    /**
-     * Fetches chat history for a specific chatroom with pagination
-     * Loads messages until targetMessageCount is reached or no more pages exist
-     */
-    /**
-     * Fetches chat history for a specific chatroom (single page)
-     */
     suspend fun getChatHistory(chatroomId: Long, cursor: String? = null): Result<ChatHistoryResult> = withContext(Dispatchers.IO) {
         try {
             Log.d(TAG, "getChatHistory using liveStreamsService. Cursor: $cursor")
@@ -496,7 +454,6 @@ class ChannelRepository {
             
             val nextCursor = historyData?.cursor ?: body.cursor
             
-            // Sort by createdAt to ensure chronological order for this page
             val sortedMessages = messages.sortedBy { it.createdAt }
             
             Result.success(ChatHistoryResult(sortedMessages, pinnedMessage, nextCursor))
@@ -608,16 +565,13 @@ class ChannelRepository {
         )
     }
 
-    /**
-     * Fetches pinned gifts for a specific channel
-     */
     suspend fun getPinnedGifts(channelId: Long): Result<List<PinnedGift>> = withContext(Dispatchers.IO) {
         try {
             val response = liveStreamsService.getPinnedGifts(channelId)
             if (response.isSuccessful && response.body() != null) {
                 Result.success(response.body()?.data?.pinnedGifts ?: emptyList())
             } else {
-                Result.success(emptyList()) // Fail gracefully
+                Result.success(emptyList())
             }
         } catch (e: Exception) {
             Log.e(TAG, "getPinnedGifts Exception: ${e.message}")
@@ -639,18 +593,19 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches following live streams (v1 and v2 merged)
-     * Thumbnails from v1, offline channels from v2.
-     */
+    /** Live channels from v1 (with thumbnails) merged with v2's list, which includes offline ones. */
     suspend fun getFollowingLiveStreams(token: String, after: String? = null): Result<ChannelListData> = withContext(Dispatchers.IO) {
+        // The core (shared with the desktop app) merges v1's live channels with v2's page the same way.
+        runCatching {
+            RustCore.call<ChannelListData>("following", mapOf("after" to after), token.filter { it.code in 33..126 })
+        }.onSuccess { return@withContext Result.success(it) }
+            .onFailure { Log.w(TAG, "Core following failed: ${it.message}") }
         try {
             val cleanToken = token.filter { it.code in 33..126 }
             val bearer = "Bearer $cleanToken"
             
-            // Call both APIs in parallel
             val (v1Res, v2Res) = coroutineScope {
-                // v1 usually doesn't need pagination for following (it's a live-only list)
+                // v1 is a live-only list without pagination.
                 val v1Def = async { if (after == null) try { channelService.getFollowingLiveStreamsV1(bearer) } catch (e: Exception) { null } else null }
                 val v2Def = async { try { channelService.getFollowingLiveStreams(bearer, after?.toIntOrNull()) } catch (e: Exception) { null } }
                 v1Def.await() to v2Def.await()
@@ -658,11 +613,9 @@ class ChannelRepository {
             
             val finalChannels = mutableListOf<ChannelItem>()
             
-            // 1. Get live channels from v1 (With Thumbnails)
             val v1Channels = v1Res?.body()?.map { ChannelItem.fromLiveStreamItem(it) } ?: emptyList()
             finalChannels.addAll(v1Channels)
             
-            // 2. Add offline channels from v2 and complete missing live ones from v1
             val v2ChannelsData = v2Res?.body()?.channels ?: emptyList()
             val v2Processed = coroutineScope {
                 v2ChannelsData.map { v2Item ->
@@ -671,7 +624,7 @@ class ChannelRepository {
                         if (!alreadyExists) {
                             var ch = ChannelItem.fromFollowedChannelItem(v2Item)
                             
-                            // If live but title is missing, fetch full details for better data (title, viewers, thumb)
+                            // v2 can lack a live channel's title; fetch full details.
                             if (v2Item.isLive && v2Item.sessionTitle.isNullOrBlank()) {
                                 try {
                                     val detailResponse = channelService.getChannel(v2Item.channelSlug, bearer)
@@ -685,7 +638,6 @@ class ChannelRepository {
                                 }
                             }
                             
-                            // If offline, use banner as thumbnail (if not already set)
                             if (!ch.isLive && v2Item.bannerPicture != null && ch.thumbnailUrl == null) {
                                 ch = ch.copy(thumbnailUrl = v2Item.bannerPicture)
                             }
@@ -696,15 +648,14 @@ class ChannelRepository {
             }
             finalChannels.addAll(v2Processed)
             
-            // 3. Sorting: First Live (Top), then By Viewer Count (Z-A)
-            // Note: If pagination exists, sorting happens within each page
+            // Live first, then by viewers; later pages keep v2's order.
             val sortedChannels = if (after == null) {
                 finalChannels.sortedWith(
                     compareByDescending<ChannelItem> { it.isLive }
                     .thenByDescending { it.viewerCount }
                 )
             } else {
-                finalChannels // Don't change order from v2 (for pagination)
+                finalChannels
             }
             
             val nextCursor = v2Res?.body()?.nextCursor?.toString()
@@ -718,9 +669,7 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Old v2 following list (Can be used for fallback and seeing offline channels)
-     */
+    /** Old v2 following list; includes offline channels. */
     private suspend fun getFollowingLiveStreamsV2(token: String): Result<ChannelListData> = withContext(Dispatchers.IO) {
         try {
             val cleanToken = token.filter { it.code in 33..126 }
@@ -743,12 +692,12 @@ class ChannelRepository {
         }
     }
     
-    /**
-     * Search for channels and categories using Kick's multi_search API
-     */
     suspend fun searchChannels(query: String): Result<List<dev.xacnio.kciktv.shared.data.model.SearchResultItem>> = withContext(Dispatchers.IO) {
+        // The core's search (shared with the desktop app): typesense hits with kick.com's channel pictures.
+        runCatching { RustCore.call<List<com.google.gson.JsonObject>>("search", mapOf("query" to query)) }
+            .onSuccess { hits -> return@withContext Result.success(hits.mapNotNull { searchHit(it) }) }
+            .onFailure { Log.w(TAG, "Core search failed: ${it.message}") }
         try {
-            // Build the request body for multi_search
             val requestJson = """
                 {
                     "searches": [
@@ -844,12 +793,33 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Sends a chat message to a chatroom
-     */
-    /**
-     * Sends a chat message to a chatroom
-     */
+    /** One of the core's search hits (`type`: channel, category or tag). */
+    private fun searchHit(o: com.google.gson.JsonObject): dev.xacnio.kciktv.shared.data.model.SearchResultItem? {
+        fun str(key: String): String? = o.get(key)?.takeIf { !it.isJsonNull }?.asString
+        fun bool(key: String): Boolean = o.get(key)?.takeIf { !it.isJsonNull }?.asBoolean ?: false
+        val id = str("id") ?: return null
+        return when (str("type")) {
+            "channel" -> dev.xacnio.kciktv.shared.data.model.SearchResultItem.ChannelResult(
+                id = id,
+                slug = str("slug") ?: return null,
+                username = str("username") ?: return null,
+                isLive = bool("isLive"),
+                verified = bool("verified"),
+                followersCount = o.get("followersCount")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
+                profilePic = str("profilePic")
+            )
+            "category" -> dev.xacnio.kciktv.shared.data.model.SearchResultItem.CategoryResult(
+                id = id,
+                slug = str("slug") ?: return null,
+                name = str("name") ?: return null,
+                imageUrl = str("imageUrl"),
+                parent = str("parent")
+            )
+            "tag" -> dev.xacnio.kciktv.shared.data.model.SearchResultItem.TagResult(id = id, label = str("label") ?: return null)
+            else -> null
+        }
+    }
+
     suspend fun sendChatMessage(
         token: String, 
         chatroomId: Long, 
@@ -862,7 +832,6 @@ class ChannelRepository {
             val ref = messageRef ?: System.currentTimeMillis().toString()
             
             val request = if (replyToMessage != null) {
-                // Construct reply metadata
                 val metadata = dev.xacnio.kciktv.shared.data.api.SendMessageMetadata(
                     originalMessage = dev.xacnio.kciktv.shared.data.api.OriginalMessageData(
                         id = replyToMessage.id,
@@ -927,9 +896,7 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches emotes for a channel (includes channel emotes, global, and emoji)
-     */
+    /** Channel emotes plus the global and emoji sets. */
     suspend fun getEmotes(slug: String, token: String?): Result<List<dev.xacnio.kciktv.shared.data.model.EmoteCategory>> = withContext(Dispatchers.IO) {
         try {
             val authHeader = if (token != null) "Bearer $token" else null
@@ -960,14 +927,10 @@ class ChannelRepository {
             }
             code to body
         } catch (e: Exception) {
-            // Network error
             -1 to null
         }
     }
     
-    /**
-     * Updates stream category for a channel
-     */
     suspend fun updateStreamCategory(slug: String, token: String, categoryId: Long): Result<Boolean> = withContext(Dispatchers.IO) {
         updateChannelInfo(slug, token, categoryId = categoryId)
     }
@@ -985,16 +948,10 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Updates stream mature status.
-     */
     suspend fun updateStreamMature(slug: String, token: String, isMature: Boolean): Result<Boolean> = withContext(Dispatchers.IO) {
         updateChannelInfo(slug, token, isMature = isMature)
     }
 
-    /**
-     * Fetches current viewer count for a livestream
-     */
     suspend fun getCurrentViewers(livestreamId: Long): Result<Int> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.getCurrentViewers(livestreamId)
@@ -1011,10 +968,7 @@ class ChannelRepository {
 
 
 
-    /**
-     * Removes (unpins) the pinned message from a channel
-     * Requires moderator or channel owner permission
-     */
+    /** Requires moderator or channel owner. */
     suspend fun unpinMessage(slug: String, token: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.unpinMessage(slug, "Bearer $token")
@@ -1031,12 +985,7 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Pins a message to a channel
-     * Requires moderator or channel owner permission
-     * @param messageJson The full message JSON object
-     * @param duration Duration in seconds (default 1200 = 20 minutes)
-     */
+    /** Requires moderator or channel owner; [duration] in seconds. */
     suspend fun pinMessage(slug: String, token: String, messageJson: String, duration: Int = 1200): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val requestBody = """{"message": $messageJson, "duration": $duration}"""
@@ -1056,10 +1005,7 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Deletes a chat message
-     * Requires moderator or channel owner permission
-     */
+    /** Requires moderator or channel owner. */
     suspend fun deleteMessage(chatroomId: Long, messageId: String, token: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.deleteMessage(chatroomId, messageId, "Bearer $token")
@@ -1076,9 +1022,6 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches the latest prediction for the channel
-     */
     suspend fun getLatestPrediction(slug: String): Result<dev.xacnio.kciktv.shared.data.model.PredictionData> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.getLatestPrediction(slug)
@@ -1147,8 +1090,6 @@ class ChannelRepository {
         }
     }
 
-    /** Mark a redemption as completed. */
-    /** Pause or unpause a reward. */
     suspend fun setRewardPaused(slug: String, rewardId: String, paused: Boolean, token: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val body = dev.xacnio.kciktv.shared.data.model.RewardPatchRequest(paused)
@@ -1184,9 +1125,6 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches loyalty rewards for a channel
-     */
     suspend fun getChannelRewards(slug: String): Result<List<dev.xacnio.kciktv.shared.data.model.LoyaltyRewardItem>> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.getChannelRewards(slug)
@@ -1249,7 +1187,6 @@ class ChannelRepository {
 
     suspend fun getChannelPoints(slug: String, token: String): Result<Int> = withContext(Dispatchers.IO) {
         try {
-             // Clean token just in case
             val cleanToken = token.filter { it.code in 33..126 }
             val response = channelService.getChannelPoints(slug, "Bearer $cleanToken")
             if (response.isSuccessful && response.body() != null) {
@@ -1269,7 +1206,7 @@ class ChannelRepository {
              val response = channelService.getViewerToken()
              if (response.isSuccessful && response.body() != null) {
                  val json = response.body()!!.string()
-                 // Assuming format {"token": "..."}
+                 // Expected body: {"token": "..."}
                  try {
                      val obj = org.json.JSONObject(json)
                      if (obj.has("token")) {
@@ -1288,10 +1225,7 @@ class ChannelRepository {
          }
     }
 
-    /**
-     * Timeout a user (temporary ban)
-     * @param durationSeconds Duration in seconds
-     */
+    /** Temporary ban. */
     suspend fun timeoutUser(slug: String, username: String, durationSeconds: Int, token: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val requestBody = """{"banned_username": "$username", "duration": $durationSeconds, "permanent": false}"""
@@ -1320,9 +1254,7 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches and parses channel links from kick.com/{slug}/about
-     */
+    /** Parsed from kick.com/{slug}/about. */
     suspend fun getChannelLinks(slug: String): Result<List<dev.xacnio.kciktv.shared.data.model.ChannelLink>> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.getChannelLinks(slug)
@@ -1342,16 +1274,7 @@ class ChannelRepository {
 
 
 
-    /**
-     * Fetches chat history for VOD/Clip replay from a specific time
-     * @param channelId Channel ID for chat
-     * @param startTime ISO8601 formatted start time
-     */
-    /**
-     * Fetches chat history for VOD/Clip replay from a specific time
-     * @param channelId Channel ID for chat
-     * @param startTime ISO8601 formatted start time
-     */
+    /** [startTime] is ISO 8601. */
     suspend fun getChatHistoryForVod(channelId: Long, startTime: String): Result<ChatHistoryResult> = withContext(Dispatchers.IO) {
         try {
             val response = liveStreamsService.getChatHistory(channelId, startTime = startTime)
@@ -1374,9 +1297,7 @@ class ChannelRepository {
     }
 
 
-    /**
-     * Helper to extract a balanced JSON array or object from a string starting at index
-     */
+    /** Balanced JSON array or object starting at [startIdx]. */
     private fun extractJson(text: String, startIdx: Int): String {
         var balance = 0
         var i = startIdx
@@ -1442,13 +1363,12 @@ class ChannelRepository {
         return builder.toString()
     }
 
-    /**
-     * Permanent ban a user
-     */
-    suspend fun banUser(slug: String, username: String, token: String): Result<Boolean> = withContext(Dispatchers.IO) {
+    /** Permanent ban. */
+    suspend fun banUser(slug: String, username: String, token: String, reason: String? = null): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
-            val requestBody = """{"banned_username": "$username", "permanent": true}"""
-                .toRequestBody("application/json".toMediaType())
+            val body = org.json.JSONObject().put("banned_username", username).put("permanent", true)
+            reason?.trim()?.takeIf { it.isNotEmpty() }?.let { body.put("reason", it) }
+            val requestBody = body.toString().toRequestBody("application/json".toMediaType())
             
             val response = channelService.banUser(slug, "Bearer $token", requestBody)
             if (response.isSuccessful) {
@@ -1473,9 +1393,6 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches the list of banned users for a specific channel
-     */
     suspend fun getBans(slug: String, token: String): Result<List<dev.xacnio.kciktv.shared.data.model.BanItem>> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.getBans(slug, "Bearer $token")
@@ -1493,9 +1410,6 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Unban a user
-     */
     suspend fun unbanUser(slug: String, username: String, token: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.unbanUser(slug, username, "Bearer $token")
@@ -1513,11 +1427,7 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Updates chatroom settings (slow mode, followers only, subscribers only, emotes only)
-     * PUT https://kick.com/api/v2/channels/{slug}/chatroom
-     * Requires moderator or channel owner permission
-     */
+    /** Requires moderator or channel owner. */
     suspend fun updateChatroomSettings(
         slug: String, 
         token: String,
@@ -1531,18 +1441,14 @@ class ChannelRepository {
         try {
             val jsonParts = mutableListOf<String>()
             
-            // Slow mode: {"slow_mode": true, "message_interval": 15}
             slowMode?.let { jsonParts.add("\"slow_mode\": $it") }
             messageInterval?.let { jsonParts.add("\"message_interval\": $it") }
             
-            // Followers mode: {"followers_mode": true, "following_min_duration": 10}
             followersMode?.let { jsonParts.add("\"followers_mode\": $it") }
             followersModeMinDuration?.let { jsonParts.add("\"following_min_duration\": $it") }
             
-            // Subscribers mode: {"subscribers_mode": true}
             subscribersMode?.let { jsonParts.add("\"subscribers_mode\": $it") }
             
-            // Emotes mode: {"emotes_mode": true}
             emotesMode?.let { jsonParts.add("\"emotes_mode\": $it") }
             
             val requestBody = "{${jsonParts.joinToString(", ")}}"
@@ -1724,9 +1630,6 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches available gifts metadata
-     */
     suspend fun getGifts(): Result<List<dev.xacnio.kciktv.shared.data.model.GiftMetadata>> = withContext(Dispatchers.IO) {
         try {
             val response = liveStreamsService.getGifts()
@@ -1741,9 +1644,6 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Creates a poll in the channel
-     */
     suspend fun createPoll(
         channelSlug: String, 
         token: String, 
@@ -1774,9 +1674,6 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Deletes/ends the current poll in the channel
-     */
     suspend fun deletePoll(channelSlug: String, token: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.deletePoll(channelSlug, "Bearer $token")
@@ -1875,9 +1772,6 @@ class ChannelRepository {
 
 
 
-    /**
-     * Creates a clip draft logic
-     */
     suspend fun createClipDraft(slug: String, token: String): Result<dev.xacnio.kciktv.shared.data.model.ClipResponse> = withContext(Dispatchers.IO) {
         try {
             val response = channelService.createClipDraft(slug, "Bearer $token")
@@ -1891,15 +1785,7 @@ class ChannelRepository {
         }
     }
     
-    /**
-     * Finalizes and publishes a clip
-     * @param slug The livestream slug (from livestream.slug)
-     * @param clipId The clip ID (from clipResponse.id)
-     * @param title The clip title (if empty, use stream title)
-     * @param startTime The start time in seconds
-     * @param duration The duration in seconds
-     * @param token The auth token
-     */
+    /** [slug] is the livestream's slug; [startTime] and [duration] in seconds. */
     suspend fun finalizeClip(slug: String, clipId: String, title: String, startTime: Int, duration: Int, token: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val request = dev.xacnio.kciktv.shared.data.model.FinalizeClipRequest(
@@ -1941,26 +1827,22 @@ class ChannelRepository {
     }
 
     
-    /**
-     * Gets the active prediction for a channel
-     */
     suspend fun getActivePrediction(slug: String, token: String? = null): Result<dev.xacnio.kciktv.shared.data.model.PredictionData?> = withContext(Dispatchers.IO) {
         try {
             val authHeader = if (token != null) "Bearer $token" else null
             val response = channelService.getLatestPrediction(slug, authHeader)
             if (response.isSuccessful && response.body() != null) {
-                // The API returns the event data wrapper, extract the prediction AND user_vote
                 val data = response.body()?.data
                 var prediction = data?.prediction
                 
-                // Merge userVote (which is outside prediction object in this endpoint)
+                // This endpoint returns user_vote outside the prediction object.
                 if (prediction != null && data?.userVote != null) {
                     prediction = prediction.copy(userVote = data.userVote)
                 }
                 
                 Result.success(prediction)
             } else {
-                Result.success(null) // Return null if not found/error, don't fail entire flow
+                Result.success(null)
             }
         } catch (e: Exception) {
             Result.success(null)
@@ -1981,23 +1863,12 @@ class ChannelRepository {
     }
 
 
-    /**
-     * Gets the current poll for a channel
-     * Note: Kick API doesn't expose a direct "get current poll" endpoint easily like predictions.
-     * This is largely handled via WebSocket. This method acts as a placeholder or check if available.
-     */
+    /** Kick has no endpoint for the active poll (it comes over the WebSocket); always null. */
     suspend fun getPoll(@Suppress("UNUSED_PARAMETER") slug: String): Result<dev.xacnio.kciktv.shared.data.model.PollData?> = withContext(Dispatchers.IO) {
-        // Currently no public endpoint to fetch active poll state directly without WS.
-        // Returning null so checking doesn't crash.
         Result.success(null)
     }
 
-    /**
-     * Fetches browse clips (global clips feed)
-     * @param sort Sort order: "date" or "view"
-     * @param time Time filter: "day", "week", "month", or "all"
-     * @param next Pagination cursor
-     */
+    /** Global clips feed. [sort]: "date" or "view"; [time]: "day", "week", "month" or "all". */
     suspend fun getBrowseClips(
         sort: String = "date",
         time: String = "all",
@@ -2072,11 +1943,27 @@ class ChannelRepository {
         }
     }
 
-    /**
-     * Fetches Blerp info for a specific channel using GraphQL API
-     * Returns null if the channel has no Blerp soundboard.
-     */
+    /** Null when the channel has no Blerp soundboard. */
     suspend fun getBlerpInfo(kickUsername: String, blerpCookies: String?): Result<dev.xacnio.kciktv.shared.data.api.BlerpChannelInfo?> = withContext(Dispatchers.IO) {
+        // The core's (shared with the desktop app); the request below only when it fails
+        runCatching {
+            RustCore.call<dev.xacnio.kciktv.shared.data.api.CoreBlerpChannel?>(
+                "blerp_channel", mapOf("slug" to kickUsername, "cookies" to blerpCookies)
+            )
+        }.onSuccess { found ->
+            val url = found?.url
+            return@withContext Result.success(
+                if (url.isNullOrEmpty()) null
+                else dev.xacnio.kciktv.shared.data.api.BlerpChannelInfo(
+                    url = url,
+                    channelOwnerId = found.ownerId,
+                    channelPointsDisabled = found.pointsDisabled == true,
+                    points = found.points?.toInt(),
+                    showManualButton = found.showManualButton == true,
+                    standardMs = found.standardMs
+                )
+            )
+        }.onFailure { Log.w(TAG, "Blerp channel (core) failed: ${it.message}") }
         try {
             val blerpService = RetrofitClient.blerpService
             val request = dev.xacnio.kciktv.shared.data.api.BlerpGraphQLRequest(
@@ -2118,7 +2005,7 @@ class ChannelRepository {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Blerp API Exception: ${e.message}")
-            Result.success(null) // Fail gracefully, don't crash for Blerp
+            Result.success(null)
         }
     }
 
@@ -2129,6 +2016,23 @@ class ChannelRepository {
             Log.d(TAG, "Blerp earn skipped: no Blerp session stored")
             return@withContext dev.xacnio.kciktv.shared.data.api.BlerpEarnResult.Failed
         }
+        // The core's (shared with the desktop app); the request below only when it fails
+        runCatching {
+            RustCore.call<dev.xacnio.kciktv.shared.data.api.CoreBlerpEarn>(
+                "blerp_earn", mapOf("owner_id" to channelOwnerId, "cookies" to blerpCookies)
+            )
+        }.onSuccess { r ->
+            return@withContext when (r.kind) {
+                "earned" -> dev.xacnio.kciktv.shared.data.api.BlerpEarnResult.Earned(
+                    pointsIncremented = r.added?.toInt(),
+                    totalPoints = r.total?.toInt(),
+                    intervalMs = r.intervalMs,
+                    showManualButton = r.showManualButton == true
+                )
+                "tooEarly" -> dev.xacnio.kciktv.shared.data.api.BlerpEarnResult.TooEarly(r.retryAfterMs ?: 0L)
+                else -> dev.xacnio.kciktv.shared.data.api.BlerpEarnResult.Failed
+            }
+        }.onFailure { Log.w(TAG, "Blerp earn (core) failed: ${it.message}") }
         try {
             val request = dev.xacnio.kciktv.shared.data.api.BlerpEarnRequest(
                 variables = dev.xacnio.kciktv.shared.data.api.BlerpEarnVariables(channelOwnerId = channelOwnerId)
@@ -2213,6 +2117,23 @@ class ChannelRepository {
             val days = response.body()?.data?.lengthDays
             if (response.isSuccessful && days != null) {
                 Result.success(days)
+            } else {
+                Result.failure(Exception("API error: ${response.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Everything the signed-in user has won (web.kick.com `api/v2/rewards`), newest first. */
+    suspend fun getRewardInventory(token: String): Result<List<dev.xacnio.kciktv.shared.data.model.InventoryReward>> = withContext(Dispatchers.IO) {
+        try {
+            val response = dev.xacnio.kciktv.shared.data.api.RustApi.call<dev.xacnio.kciktv.shared.data.model.RewardInventoryResponse>(
+                uniffi.kciktv_core.Endpoint.GetRewardInventory(token = "Bearer $token")
+            )
+            if (response.isSuccessful) {
+                val list = response.body()?.data?.rewards.orEmpty()
+                Result.success(list.sortedByDescending { it.obtainedAt.orEmpty() })
             } else {
                 Result.failure(Exception("API error: ${response.code()}"))
             }
@@ -2355,6 +2276,17 @@ class ChannelRepository {
     }
 }
 
-
-
-
+/**
+ * Kick withholds the channel from this connection's region: a 451, or the 403 whose body says
+ * "blocked in your country" (a bot or rate block is a 403 too, with another body).
+ */
+class RegionBlockedException : Exception("Region blocked") {
+    companion object {
+        fun matches(code: Int, body: String): Boolean {
+            if (code == 451) return true
+            if (code != 403) return false
+            val b = body.lowercase()
+            return "blocked in your country" in b || "not available in your country" in b || "content_unavailable" in b
+        }
+    }
+}

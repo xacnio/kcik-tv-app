@@ -1,7 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Following while its channels load: the live section's header and cards. The followed
+     categories have their own skeleton inside their section (layout_following_screen), so they
+     never pop in above the channels and push them down. -->
 <dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="wrap_content">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -9,214 +13,108 @@
         android:orientation="vertical"
         android:paddingBottom="16dp">
 
-        <!-- Categories Shimmer Section -->
-        <LinearLayout
+        <!-- Kept for FollowingManager; the categories skeleton lives in their own section now. -->
+        <View
             android:id="@+id/shimmerCategoriesSection"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-            
-            <!-- Categories Header -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="16dp"
-                android:layout_marginTop="8dp">
-                <View 
-                    android:layout_width="100dp" 
-                    android:layout_height="20dp" 
-                    android:background="#1A1A1A" />
-            </LinearLayout>
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
-            <!-- Categories Horizontal List -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:layout_marginTop="12dp"
-                android:paddingBottom="8dp">
-
-                <androidx.cardview.widget.CardView
-                    android:layout_width="120dp"
-                    android:layout_height="200dp"
-                    android:layout_marginEnd="12dp"
-                    app:cardBackgroundColor="#1A1A1A"
-                    app:cardCornerRadius="8dp"
-                    app:cardElevation="0dp" />
-
-                <androidx.cardview.widget.CardView
-                    android:layout_width="120dp"
-                    android:layout_height="200dp"
-                    android:layout_marginEnd="12dp"
-                    app:cardBackgroundColor="#1A1A1A"
-                    app:cardCornerRadius="8dp"
-                    app:cardElevation="0dp" />
-
-                <androidx.cardview.widget.CardView
-                    android:layout_width="120dp"
-                    android:layout_height="200dp"
-                    android:layout_marginEnd="12dp"
-                    app:cardBackgroundColor="#1A1A1A"
-                    app:cardCornerRadius="8dp"
-                    app:cardElevation="0dp" />
-
-                <androidx.cardview.widget.CardView
-                    android:layout_width="120dp"
-                    android:layout_height="200dp"
-                    android:layout_marginEnd="12dp"
-                    app:cardBackgroundColor="#1A1A1A"
-                    app:cardCornerRadius="8dp"
-                    app:cardElevation="0dp" />
-
-                <androidx.cardview.widget.CardView
-                    android:layout_width="120dp"
-                    android:layout_height="200dp"
-                    android:layout_marginEnd="12dp"
-                    app:cardBackgroundColor="#1A1A1A"
-                    app:cardCornerRadius="8dp"
-                    app:cardElevation="0dp" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Channels shimmer (hidden when showing cached data so channels appear immediately) -->
         <LinearLayout
             android:id="@+id/shimmerChannelsSection"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:orientation="vertical">
 
-        <!-- Header 2: "Live Channels" -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="12dp"
-            android:layout_marginTop="8dp">
-            <View
-                android:layout_width="140dp"
-                android:layout_height="22dp"
-                android:background="#1A1A1A" />
+            <!-- "Live now": dot + title, like followingLiveSection's header -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="8dp">
+
+                <View
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/circle_shimmer_bg" />
+
+                <View
+                    android:layout_width="150dp"
+                    android:layout_height="20dp"
+                    android:background="@drawable/bg_shimmer_line" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="12dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_following_card" />
+                    </FrameLayout>
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_following_card" />
+                    </FrameLayout>
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_following_card" />
+                    </FrameLayout>
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_following_card" />
+                    </FrameLayout>
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_following_card" />
+                    </FrameLayout>
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_following_card" />
+                    </FrameLayout>
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_following_card" />
+                    </FrameLayout>
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_following_card" />
+                    </FrameLayout>
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
-
-        <!-- Robust Shimmer Grid using Nested LinearLayouts for Large Tablet (4 columns) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="12dp">
-            
-            <!-- Row 1 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:baselineAligned="false">
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-            </LinearLayout>
-
-            <!-- Row 2 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:baselineAligned="false">
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-            </LinearLayout>
-
-            <!-- Row 3 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:baselineAligned="false">
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-                <FrameLayout 
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_margin="4dp">
-                    <include layout="@layout/item_shimmer_following_card" />
-                </FrameLayout>
-            </LinearLayout>
-
-        </LinearLayout>
-
-        </LinearLayout><!-- end shimmerChannelsSection -->
-
     </LinearLayout>
 </dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout>

@@ -33,6 +33,107 @@
         <item name="android:windowBackground">@color/black</item>
         <item name="android:colorBackground">@color/black</item>
         <item name="postSplashScreenTheme">@style/Theme.KCIKTV.Mobile</item>
+        <!-- Every MaterialButton without a style of its own: a flat pill in sentence case. -->
+        <item name="materialButtonStyle">@style/Widget.KCIKTV.Button.Pill</item>
+        <!-- Bottom sheets: a rounded glass container, no square surface or shadow behind it. -->
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.KCIKTV.BottomSheetDialog</item>
+    </style>
+
+    <!-- Filter chips (clips time range, sort): solid light pill when chosen, faint glass otherwise. -->
+    <style name="Widget.KCIKTV.Chip.Filter" parent="Widget.MaterialComponents.Chip.Choice">
+        <item name="chipBackgroundColor">@color/chip_filter_bg</item>
+        <item name="android:textColor">@color/chip_filter_text</item>
+        <item name="android:textAppearance">@style/TextAppearance.KCIKTV.Chip</item>
+        <item name="chipStrokeWidth">0dp</item>
+        <item name="chipMinHeight">36dp</item>
+        <item name="chipCornerRadius">18dp</item>
+        <item name="chipStartPadding">6dp</item>
+        <item name="chipEndPadding">6dp</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="chipIconVisible">false</item>
+        <item name="closeIconVisible">false</item>
+        <item name="rippleColor">#1AFFFFFF</item>
+        <item name="ensureMinTouchTargetSize">false</item>
+    </style>
+
+    <style name="TextAppearance.KCIKTV.Chip" parent="TextAppearance.MaterialComponents.Chip">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">13.5sp</item>
+        <item name="android:textColor">@color/chip_filter_text</item>
+    </style>
+
+    <!-- Sheets: section label, segment button, choice row. -->
+    <style name="KCIKTV.SheetLabel" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">10dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">#8C9099</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="KCIKTV.SegmentButton" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:button">@null</item>
+        <item name="android:background">@drawable/bg_segment_item</item>
+        <item name="android:gravity">center</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/segment_text</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="KCIKTV.OptionRow" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">50dp</item>
+        <item name="android:button">@null</item>
+        <item name="android:background">@drawable/bg_option_row</item>
+        <item name="android:drawableEnd">@drawable/ic_check_checked</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="ThemeOverlay.KCIKTV.BottomSheetDialog" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.KCIKTV.BottomSheet</item>
+    </style>
+
+    <!-- Glass sheets (GlassSheet.dialog): drawn down behind the navigation bar; GlassSheet pads
+         the sheet's own content for the bar and the keyboard instead. -->
+    <style name="ThemeOverlay.KCIKTV.BottomSheetDialog.Glass">
+        <item name="enableEdgeToEdge">true</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="bottomSheetStyle">@style/Widget.KCIKTV.BottomSheet.Glass</item>
+    </style>
+
+    <style name="Widget.KCIKTV.BottomSheet.Glass">
+        <item name="paddingBottomSystemWindowInsets">false</item>
+        <item name="paddingLeftSystemWindowInsets">false</item>
+        <item name="paddingRightSystemWindowInsets">false</item>
+    </style>
+
+    <style name="Widget.KCIKTV.BottomSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
+        <item name="backgroundTint">@color/glass_sheet_fill</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.KCIKTV.Sheet</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+        <item name="android:elevation">0dp</item>
+        <item name="elevation">0dp</item>
+    </style>
+
+    <style name="ShapeAppearance.KCIKTV.AppIcon" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">15dp</item>
+    </style>
+
+    <style name="ShapeAppearance.KCIKTV.Sheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
     </style>
 
     <style name="Theme.KCIKTV.Mobile.Full" parent="Theme.KCIKTV.Mobile">
@@ -172,5 +273,138 @@
     <style name="BottomNavTextInactive" parent="TextAppearance.MaterialComponents.Caption">
         <item name="android:textSize">10sp</item>
         <item name="android:textColor">#808080</item>
+    </style>
+    <!-- Channel profile tabs: sentence case, medium, on a pill indicator. -->
+    <style name="TextAppearance.KCIKTV.ProfileTab" parent="TextAppearance.MaterialComponents.Button">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <style name="ShapeAppearance.KCIKTV.Pill" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+
+    <!-- The app's button: flat pill, sentence case, medium. Without a tint of its own it is
+         translucent glass (white text on a light veil with a hairline). -->
+    <style name="Widget.KCIKTV.Button.Pill" parent="Widget.MaterialComponents.Button.UnelevatedButton">
+        <item name="shapeAppearance">@style/ShapeAppearance.KCIKTV.Pill</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="backgroundTint">@color/button_glass_bg</item>
+        <item name="android:textColor">@color/button_glass_text</item>
+        <item name="iconTint">@color/button_glass_text</item>
+        <item name="strokeColor">#1FFFFFFF</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="rippleColor">#33FFFFFF</item>
+    </style>
+
+    <!-- The main action (Watch now, Follow, Send…): the accent with dark text. -->
+    <style name="Widget.KCIKTV.Button.Primary" parent="Widget.KCIKTV.Button.Pill">
+        <item name="backgroundTint">@color/brand_green</item>
+        <item name="android:textColor">#0B0C0E</item>
+        <item name="iconTint">#0B0C0E</item>
+        <item name="strokeWidth">0dp</item>
+        <item name="rippleColor">#33000000</item>
+    </style>
+
+    <!-- Rewards hub tab chip. -->
+    <!-- A quick action on the message sheet: icon over label, the row's tiles share the width. -->
+    <style name="MessageActionTile">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">68dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginHorizontal">4dp</item>
+        <item name="android:background">@drawable/bg_action_tile</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingHorizontal">4dp</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <style name="MessageActionTileIcon">
+        <item name="android:layout_width">22dp</item>
+        <item name="android:layout_height">22dp</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="tint">#FFFFFF</item>
+    </style>
+
+    <!-- The tile's width, one line: a long word gets smaller before it is cut. -->
+    <style name="MessageActionTileLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+        <item name="autoSizeTextType">uniform</item>
+        <item name="autoSizeMinTextSize">9sp</item>
+        <item name="autoSizeMaxTextSize">12sp</item>
+        <item name="autoSizeStepGranularity">0.5sp</item>
+        <item name="android:textColor">#D9FFFFFF</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- Ban / delete on the message sheet: half-width red pills. -->
+    <style name="MessageDangerAction">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/bg_danger_pill</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- A timeout length on a user's card / message sheet. -->
+    <style name="ModTimeoutChip">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">34dp</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:minWidth">52dp</item>
+        <item name="android:background">@drawable/bg_mod_chip</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingHorizontal">14dp</item>
+        <item name="android:textColor">#FFB547</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="HubTab">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:background">@drawable/bg_glass_chip</item>
+        <item name="android:drawablePadding">6dp</item>
+        <item name="android:drawableTint">#FFFFFF</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">13.5sp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <!-- Rewards hub section heading. -->
+    <style name="HubSectionTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">20dp</item>
+        <item name="android:layout_marginBottom">10dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:letterSpacing">0.06</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:textColor">#8C9099</item>
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
 </resources>

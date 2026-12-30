@@ -1,11 +1,3 @@
-/**
- * File: ChatMessageAnimator.kt
- *
- * Description: Implementation of Chat Message Animator functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.animation.AnimatorSet
@@ -15,10 +7,6 @@ import android.view.animation.OvershootInterpolator
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.RecyclerView
 
-/**
- * Custom ItemAnimator for chat messages.
- * Supports multiple animation types for new messages entering the RecyclerView.
- */
 class ChatMessageAnimator : DefaultItemAnimator() {
 
     enum class AnimationType(val key: String) {
@@ -54,7 +42,6 @@ class ChatMessageAnimator : DefaultItemAnimator() {
         }
 
         holder.itemView.apply {
-            // Pre-set initial state based on animation type
             when (animationType) {
                 AnimationType.FADE_IN -> {
                     alpha = 0f
@@ -147,7 +134,6 @@ class ChatMessageAnimator : DefaultItemAnimator() {
 
         animSet.addListener(object : android.animation.AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: android.animation.Animator) {
-                // Reset view state
                 view.alpha = 1f
                 view.translationX = 0f
                 view.translationY = 0f
@@ -157,7 +143,6 @@ class ChatMessageAnimator : DefaultItemAnimator() {
             }
 
             override fun onAnimationCancel(animation: android.animation.Animator) {
-                // Reset view state
                 view.alpha = 1f
                 view.translationX = 0f
                 view.translationY = 0f

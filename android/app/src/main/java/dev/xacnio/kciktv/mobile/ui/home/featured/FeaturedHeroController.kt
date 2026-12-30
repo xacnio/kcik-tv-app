@@ -51,7 +51,7 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
                 // User swipe: defer until the current layout pass is done
                 pager?.post { attachPlayerToPage(position) }
             } else {
-                // Programmatic/auto-advance: start the stream immediately as animation begins
+                // Programmatic/auto-advance: start the stream as the animation begins
                 attachPlayerToPage(position)
             }
             scheduleChatSwitch(position)
@@ -65,8 +65,7 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
             } else if (state == ViewPager2.SCROLL_STATE_IDLE) {
                 isUserDragging = false
                 if (!thumbnailOnlyMode) {
-                    // Always re-attach here — guards against wrap-around where the ViewHolder
-                    // for the target page may not have been ready when onPageSelected fired.
+                    // Always re-attach: on wrap-around the target ViewHolder may not exist yet at onPageSelected.
                     attachPlayerToPage(currentPosition)
                     val count = adapter?.itemCount ?: 0
                     if (count > 1) {
@@ -83,7 +82,8 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
     private var pendingChatPosition = -1
     private val chatSwitchRunnable = Runnable {
         val pos = pendingChatPosition
-        if (pos < 0) return@Runnable
+        // Covered (another stream on): the paused chat under the cover stays as it is.
+        if (pos < 0 || thumbnailOnlyMode) return@Runnable
         val channel = adapter?.getChannel(pos) ?: return@Runnable
         chatPreview?.switchTo(channel.chatroomId, channel.id.toLongOrNull())
     }
@@ -99,14 +99,27 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
             activity = activity,
             channels = channels,
             onChannelClick = { channel ->
+                // The hero's video keeps playing into the player (or its picture flies there).
+                if (!thumbnailOnlyMode && previewPlayer.isShowingVideo) {
+                    previewPlayer.beginLend()
+                    dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.fromVideo(
+                        dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.VideoSource(
+                            previewPlayer.textureView,
+                            { previewPlayer.videoSize() },
+                            { s -> previewPlayer.lend(s) },
+                        ),
+                        cornerDp = 16f,
+                    )
+                } else {
+                    dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.fromImage(currentPage()?.thumbnail, cornerDp = 16f)
+                }
                 activity.openChannel(channel)
             },
             onProfileClick = { channel ->
                 activity.channelProfileManager.openChannelProfile(channel.slug)
             },
             onFirstBind = { _ ->
-                // Post so we run after the current layout pass finishes.
-                // Attaching a View inside onBindViewHolder (which runs during layout) is unsafe.
+                // Post: attaching a View inside onBindViewHolder (during layout) is unsafe.
                 pager?.post {
                     retriggerCurrentPage()
                 }
@@ -124,7 +137,6 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
             registerOnPageChangeCallback(pageChangeCallback)
         }
 
-        // Show arrow buttons on tablet
         if (isTablet) {
             prevBtn?.visibility = View.VISIBLE
             nextBtn?.visibility = View.VISIBLE
@@ -140,10 +152,8 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
             resetAutoAdvanceTimer()
         }
 
-        // Init dot indicators
         buildIndicators(channels.size)
 
-        // Init chat
         chatContainer?.let { container ->
             chatPreview = HeroChatPreview(
                 context = activity,
@@ -164,24 +174,22 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
 
     fun updateChannels(channels: List<ChannelItem>) {
         adapter?.updateChannels(channels)
+        currentPosition = 0
         buildIndicators(channels.size)
         previewPlayer.reset()
-        currentPosition = 0
         pager?.setCurrentItem(0, false)
     }
 
     fun currentChannel(): ChannelItem? = adapter?.getChannel(currentPosition)
 
     fun retriggerCurrentPage(forceChat: Boolean = false) {
-        // Post so we run after RecyclerView processes the notifyDataSetChanged layout pass.
-        // findViewHolderForLayoutPosition is used because findViewHolderForAdapterPosition
-        // returns null after notifyDataSetChanged until the next layout traversal.
+        // Post past the notifyDataSetChanged layout pass; until it runs
+        // findViewHolderForAdapterPosition returns null (layout position works).
         pager?.post {
             val rv = (pager?.getChildAt(0) as? RecyclerView) ?: return@post
             val vh = rv.findViewHolderForLayoutPosition(currentPosition) as? FeaturedHeroAdapter.PageViewHolder
                 ?: return@post
-            // Keep the IVS player off the page while in thumbnail mode so its surface can't
-            // cover the thumbnail.
+            // Keep the IVS player off the page in thumbnail mode so its surface can't cover the thumbnail.
             if (thumbnailOnlyMode) {
                 previewPlayer.detach()
                 return@post
@@ -201,7 +209,8 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
         // Detach (not just pause) so the TextureView surface doesn't cover thumbnails.
         previewPlayer.detach()
         chatPreview?.pause()
-        chatContainer?.visibility = View.GONE
+        // The chat stays where it is, paused under a frosted cover with a note.
+        chatPreview?.setCovered(true)
         setMuteBtnVisibility(View.GONE)
     }
 
@@ -209,11 +218,18 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
         if (!thumbnailOnlyMode) return
         thumbnailOnlyMode = false
         chatContainer?.visibility = View.VISIBLE
+        chatPreview?.setCovered(false)
         setMuteBtnVisibility(View.VISIBLE)
         if (!isBound) return
-        // Re-attach the shared player to the current page (it was detached on enter) and resume.
+        // The shared player was detached on enter.
         attachPlayerToPage(currentPosition)
         chatPreview?.reconnect()
+    }
+
+    private fun currentPage(): FeaturedHeroAdapter.PageViewHolder? {
+        val rv = (pager?.getChildAt(0) as? RecyclerView) ?: return null
+        return (rv.findViewHolderForAdapterPosition(currentPosition)
+            ?: rv.findViewHolderForLayoutPosition(currentPosition)) as? FeaturedHeroAdapter.PageViewHolder
     }
 
     private fun setMuteBtnVisibility(visibility: Int) {
@@ -224,7 +240,6 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
         vh.muteBtn.visibility = visibility
     }
 
-    // Called when home screen is hidden (e.g., user opens a channel)
     fun onPause() {
         mainHandler.removeCallbacks(autoAdvanceRunnable)
         mainHandler.removeCallbacks(chatSwitchRunnable)
@@ -232,7 +247,6 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
         chatPreview?.pause()
     }
 
-    // Called when home screen becomes visible again
     fun onResume() {
         if (!isBound) return
         val channel = adapter?.getChannel(currentPosition)
@@ -243,7 +257,7 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
         scheduleAutoAdvance()
     }
 
-    // Called when hero scrolls back into view — reconnects WebSocket but doesn't reload history
+    // Hero scrolled back into view: reconnects chat without reloading history
     fun onScrollResume() {
         if (!isBound) return
         val channel = adapter?.getChannel(currentPosition)
@@ -274,7 +288,6 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
             return
         }
         val channel = adapter?.getChannel(position) ?: return
-        // If TextureView is already in the right container, just ensure playback is active
         if (previewPlayer.textureView.parent == vh.playerContainer) {
             if (previewPlayer.isWifi()) previewPlayer.activateOrLoad(channel.playbackUrl)
             return
@@ -312,12 +325,13 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
             return
         }
         container.visibility = View.VISIBLE
-        val dp4 = (4 * activity.resources.displayMetrics.density).toInt()
+        val dp6 = (6 * activity.resources.displayMetrics.density).toInt()
         val dp8 = (8 * activity.resources.displayMetrics.density).toInt()
         val dp3 = (3 * activity.resources.displayMetrics.density).toInt()
         repeat(count) { i ->
             val dot = View(activity).apply {
-                layoutParams = LinearLayout.LayoutParams(dp4, dp4).apply {
+                // The current page's dot stretches into a short pill.
+                layoutParams = LinearLayout.LayoutParams(if (i == currentPosition) dp6 * 3 else dp6, dp6).apply {
                     marginEnd = dp3
                     marginStart = dp3
                     topMargin = dp8
@@ -340,6 +354,13 @@ class FeaturedHeroController(private val activity: MobilePlayerActivity) {
             val isSelected = i == selectedPosition
             dot.background = activity.getDrawable(dev.xacnio.kciktv.R.drawable.bg_hero_dot)
             dot.alpha = if (isSelected) 1f else 0.4f
+            val dp6 = (6 * activity.resources.displayMetrics.density).toInt()
+            val lp = dot.layoutParams
+            val want = if (isSelected) dp6 * 3 else dp6
+            if (lp.width != want) {
+                lp.width = want
+                dot.layoutParams = lp
+            }
         }
     }
 

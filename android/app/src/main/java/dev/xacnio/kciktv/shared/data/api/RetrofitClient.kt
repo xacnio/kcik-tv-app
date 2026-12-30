@@ -1,12 +1,6 @@
-/**
- * File: RetrofitClient.kt
- *
- * Description: Implementation of Retrofit Client functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.api
+
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -21,35 +15,24 @@ import dev.xacnio.kciktv.shared.data.api.LiveStreamsApiService
 import dev.xacnio.kciktv.shared.data.api.RetrofitClient
 import dev.xacnio.kciktv.shared.data.api.SearchApiService
 
-/**
- * Retrofit client singleton - Separate instances for two different base URLs
- */
 object RetrofitClient {
     
-    // For Livestreams API
     private const val WEB_BASE_URL = "https://web.kick.com/"
     
-    // For other APIs
     private const val BASE_URL = "https://kick.com/"
     
-    // For GitHub
     private const val GITHUB_BASE_URL = "https://api.github.com/"
     
-    // For Search API
     private const val SEARCH_BASE_URL = "https://search.kick.com/"
     
-    // For Blerp API
     private const val BLERP_BASE_URL = "https://api.blerp.com/"
     
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
         level = HttpLoggingInterceptor.Level.BODY
     }
 
-    /**
-     * Invoked (off the main thread) when an authenticated kick.com request returns 401
-     * Unauthenticated, with the request's Authorization header and URL. Debounced so a burst of
-     * parallel 401s is reported once; the session check ([isSessionCheck]) is always reported.
-     */
+    /** Called off the main thread on a kick.com 401. Debounced so parallel 401s report once;
+     *  [isSessionCheck] requests always report. */
     @Volatile
     var onUnauthorized: ((authHeader: String?, url: okhttp3.HttpUrl) -> Unit)? = null
 
@@ -60,8 +43,7 @@ object RetrofitClient {
     @Volatile
     private var lastUnauthorizedNotifyMs = 0L
 
-    // Uses the platform's default TLS trust manager (previously trust-all, an MITM risk now that
-    // requests can be routed through a user-configured proxy).
+    // Platform default trust manager: trust-all would be an MITM risk through a user-configured proxy.
     private fun newOkHttpClientBuilder(): OkHttpClient.Builder = OkHttpClient.Builder()
 
     val okHttpClient = newOkHttpClientBuilder()
@@ -113,6 +95,12 @@ object RetrofitClient {
     private val proxySelector = object : java.net.ProxySelector() {
         override fun select(uri: java.net.URI): List<java.net.Proxy> {
             if (!ProxyConfig.isConfigured) return listOf(java.net.Proxy.NO_PROXY)
+            if (ProxyConfig.isWireGuard) {
+                // No tunnel: a closed port, so the request fails instead of bypassing it.
+                val port = WireGuardProxy.awaitPort().takeIf { it > 0 } ?: 1
+                val local = java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), port)
+                return listOf(java.net.Proxy(java.net.Proxy.Type.SOCKS, local))
+            }
             val type = if (ProxyConfig.type == ProxyConfig.TYPE_SOCKS5) {
                 java.net.Proxy.Type.SOCKS
             } else {
@@ -132,15 +120,57 @@ object RetrofitClient {
         java.net.Authenticator.setDefault(object : java.net.Authenticator() {
             override fun getPasswordAuthentication(): java.net.PasswordAuthentication? {
                 val user = ProxyConfig.username
+                if (ProxyConfig.isWireGuard) return null
                 if (requestorType != RequestorType.PROXY || user.isNullOrBlank()) return null
                 if (!requestingHost.equals(ProxyConfig.host, ignoreCase = true) || requestingPort != ProxyConfig.port) return null
                 return java.net.PasswordAuthentication(user, (ProxyConfig.password ?: "").toCharArray())
             }
         })
+        // The Rust core sends the API calls: its 401s reach onUnauthorized the same way.
+        runCatching {
+            uniffi.kciktv_mobile.initLogging(dev.xacnio.kciktv.BuildConfig.DEBUG)
+            uniffi.kciktv_mobile.setSessionListener(object : uniffi.kciktv_mobile.SessionListener {
+                override fun onUnauthorized(authHeader: String?, url: String) {
+                    if (dev.xacnio.kciktv.shared.data.mock.MockConfig.enabled) return
+                    val httpUrl = url.toHttpUrlOrNull() ?: return
+                    onUnauthorized?.invoke(authHeader, httpUrl)
+                }
+            })
+        }.onFailure { android.util.Log.e("RetrofitClient", "Rust core unavailable", it) }
     }
 
-    // Same pipeline as okHttpClient, but always dialed through ProxyConfig. Only reached via
-    // proxiedOkHttpClient's routing interceptor below — never used directly by Retrofit.
+    /** Hands ProxyConfig to the Rust core, which routes the API calls. */
+    private fun syncRustProxy() {
+        val wg = ProxyConfig.isWireGuard
+        // While WireGuard starts the core goes direct briefly; after a failure, to a closed port.
+        val wgPort = WireGuardProxy.port
+        runCatching {
+            uniffi.kciktv_mobile.setProxy(
+                if (wg) uniffi.kciktv_core.ProxySettings(
+                    enabled = ProxyConfig.isConfigured && (wgPort > 0 || WireGuardProxy.error != null),
+                    kind = uniffi.kciktv_core.ProxyKind.SOCKS5,
+                    scope = if (ProxyConfig.scope == ProxyConfig.SCOPE_ALL) uniffi.kciktv_core.ProxyScope.ALL
+                        else uniffi.kciktv_core.ProxyScope.CRITICAL,
+                    host = "127.0.0.1",
+                    port = (if (wgPort > 0) wgPort else 1).toUShort(),
+                    username = null,
+                    password = null,
+                ) else uniffi.kciktv_core.ProxySettings(
+                    enabled = ProxyConfig.enabled,
+                    kind = if (ProxyConfig.type == ProxyConfig.TYPE_HTTP) uniffi.kciktv_core.ProxyKind.HTTP
+                        else uniffi.kciktv_core.ProxyKind.SOCKS5,
+                    scope = if (ProxyConfig.scope == ProxyConfig.SCOPE_ALL) uniffi.kciktv_core.ProxyScope.ALL
+                        else uniffi.kciktv_core.ProxyScope.CRITICAL,
+                    host = ProxyConfig.host,
+                    port = ProxyConfig.port.coerceIn(0, 65535).toUShort(),
+                    username = ProxyConfig.username,
+                    password = ProxyConfig.password,
+                )
+            )
+        }.onFailure { android.util.Log.e("RetrofitClient", "Rust proxy settings rejected", it) }
+    }
+
+        // Only reached through proxiedOkHttpClient's routing interceptor, never by Retrofit directly.
     private val proxyBackendClient: OkHttpClient = okHttpClient.newBuilder()
         .proxySelector(proxySelector)
         .proxyAuthenticator { _, response ->
@@ -153,9 +183,7 @@ object RetrofitClient {
         }
         .build()
 
-    // Per-request client switch: OkHttp selects a proxy per host (Address ignores path), so a
-    // single client can't proxy some paths and not others. This picks proxyBackendClient vs.
-    // okHttpClient per request instead, which is what makes SCOPE_CRITICAL possible.
+    // OkHttp picks a proxy per host (Address ignores path), so SCOPE_CRITICAL switches clients per request.
     val proxiedOkHttpClient: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor { chain ->
             val request = chain.request()
@@ -172,18 +200,21 @@ object RetrofitClient {
         return CRITICAL_PROXY_PATH_PREFIXES.any { path.startsWith(it) }
     }
 
-    // Re-reads ProxyConfig and evicts pooled connections so the change applies immediately
-    // (stale pooled sockets would otherwise keep reusing the old route). Eviction runs off the
-    // main thread since closing a socket is a blocking network write (NetworkOnMainThreadException).
+    // Evicts pooled sockets so the old route isn't reused; off main since closing one is a blocking write.
     fun refreshProxy(prefs: dev.xacnio.kciktv.shared.data.prefs.AppPreferences) {
         ProxyConfig.syncFrom(prefs)
+        syncRustProxy()
         proxyBackendClient.dispatcher.executorService.execute {
+            proxyBackendClient.connectionPool.evictAll()
+        }
+        // WireGuard starts (or stops) off the main thread; the routes follow once it has.
+        WireGuardProxy.apply {
+            syncRustProxy()
             proxyBackendClient.connectionPool.evictAll()
         }
     }
 
-    // Short-lived client for connectivity testing, independent of ProxyConfig.enabled so a
-    // proxy can be verified before turning it on.
+    // Ignores ProxyConfig.enabled so a proxy can be verified before turning it on.
     fun buildProxyTestClient(proxy: java.net.Proxy): OkHttpClient {
         return newOkHttpClientBuilder()
             .proxy(proxy)
@@ -192,56 +223,63 @@ object RetrofitClient {
             .build()
     }
 
-    // Retrofit instance for web.kick.com (livestreams)
     private val webRetrofit: Retrofit = Retrofit.Builder()
         .baseUrl(WEB_BASE_URL)
         .client(proxiedOkHttpClient)
         .addConverterFactory(GsonConverterFactory.create())
         .build()
 
-    // Retrofit instance for kick.com (channel, user etc.)
     private val mainRetrofit: Retrofit = Retrofit.Builder()
         .baseUrl(BASE_URL)
         .client(proxiedOkHttpClient)
         .addConverterFactory(GsonConverterFactory.create())
         .build()
 
-    // Retrofit instance for GitHub API
     private val githubRetrofit: Retrofit = Retrofit.Builder()
         .baseUrl(GITHUB_BASE_URL)
         .client(okHttpClient)
         .addConverterFactory(GsonConverterFactory.create())
         .build()
 
-    // Retrofit instance for Search API (proxied — search.kick.com is one of the three allowed hosts)
     private val searchRetrofit: Retrofit = Retrofit.Builder()
         .baseUrl(SEARCH_BASE_URL)
         .client(proxiedOkHttpClient)
         .addConverterFactory(GsonConverterFactory.create())
         .build()
     
-    // Retrofit instance for Blerp API
     private val blerpRetrofit: Retrofit = Retrofit.Builder()
         .baseUrl(BLERP_BASE_URL)
         .client(okHttpClient)
         .addConverterFactory(GsonConverterFactory.create())
         .build()
     
-    // Livestreams API service (web.kick.com)
-    val liveStreamsService: LiveStreamsApiService = webRetrofit.create(LiveStreamsApiService::class.java)
-    
-    // Channel and other API services (kick.com)
-    val channelService: ChannelApiService = mainRetrofit.create(ChannelApiService::class.java)
-    
-    // Auth API service (kick.com)
-    val authService: AuthApiService = mainRetrofit.create(AuthApiService::class.java)
+    // Retrofit services: only for mock mode (MockInterceptor) and checkUrl's arbitrary hosts.
+    private val retrofitLiveStreams: LiveStreamsApiService = webRetrofit.create(LiveStreamsApiService::class.java)
+    private val retrofitChannel: ChannelApiService = mainRetrofit.create(ChannelApiService::class.java)
+    private val retrofitAuth: AuthApiService = mainRetrofit.create(AuthApiService::class.java)
+    private val retrofitGithub: GithubApiService = githubRetrofit.create(GithubApiService::class.java)
+    private val retrofitSearch: SearchApiService = searchRetrofit.create(SearchApiService::class.java)
+    private val retrofitBlerp: BlerpApiService = blerpRetrofit.create(BlerpApiService::class.java)
 
-    // GitHub API Service
-    val githubService: GithubApiService = githubRetrofit.create(GithubApiService::class.java)
-    
-    // Search API Service (search.kick.com)
-    val searchService: SearchApiService = searchRetrofit.create(SearchApiService::class.java)
-    
-    // Blerp API Service (api.blerp.com)
-    val blerpService: BlerpApiService = blerpRetrofit.create(BlerpApiService::class.java)
+    // The Rust core (crates/kciktv-core) sends everything else.
+    private val rustLiveStreams = RustLiveStreamsApiService()
+    private val rustChannel = RustChannelApiService(retrofitChannel)
+    private val rustAuth = RustAuthApiService()
+    private val rustGithub = RustGithubApiService()
+    private val rustSearch = RustSearchApiService()
+    private val rustBlerp = RustBlerpApiService()
+
+    private val mock: Boolean get() = dev.xacnio.kciktv.shared.data.mock.MockConfig.enabled
+
+    val liveStreamsService: LiveStreamsApiService get() = if (mock) retrofitLiveStreams else rustLiveStreams
+
+    val channelService: ChannelApiService get() = if (mock) retrofitChannel else rustChannel
+
+    val authService: AuthApiService get() = if (mock) retrofitAuth else rustAuth
+
+    val githubService: GithubApiService get() = if (mock) retrofitGithub else rustGithub
+
+    val searchService: SearchApiService get() = if (mock) retrofitSearch else rustSearch
+
+    val blerpService: BlerpApiService get() = if (mock) retrofitBlerp else rustBlerp
 }

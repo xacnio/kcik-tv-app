@@ -1,12 +1,3 @@
-/**
- * File: ActiveChattersAdapter.kt
- *
- * Description: RecyclerView adapter for the Active Chatters panel — collapsible group headers
- * and compact chatter rows (badges, name, message count) as one flat, recycling list.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.graphics.Color

@@ -3,9 +3,8 @@ import os
 import re
 import sys
 
-# Configuration
 # Relative to this script, so it works on any machine and in CI.
-RES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "res", "shared")
+RES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android", "app", "src", "main", "res", "shared")
 BASE_FILE = os.path.join(RES_DIR, "values", "strings.xml")
 
 def parse_line_structure(line):
@@ -32,7 +31,6 @@ def parse_line_structure(line):
         return ('comment', stripped), indent
         
     if stripped.startswith('<string '):
-        # Extract name
         match = re.search(r'name="([^"]+)"', stripped)
         if match:
             return ('tag', match.group(1)), indent
@@ -81,7 +79,6 @@ def verify_file(base_lines, target_path, lang_code):
     # Check 1: Line Count
     if len(base_lines) != len(target_lines):
         errors.append(f"Line count mismatch! Base: {len(base_lines)}, Target: {len(target_lines)}")
-        # We continue to find specific mismatches
         
     limit = min(len(base_lines), len(target_lines))
     
@@ -90,7 +87,6 @@ def verify_file(base_lines, target_path, lang_code):
         base_line = base_lines[i]
         target_line = target_lines[i]
         
-        # Parse structures
         b_struct, b_indent = parse_line_structure(base_line)
         t_struct, t_indent = parse_line_structure(target_line)
         
@@ -103,24 +99,18 @@ def verify_file(base_lines, target_path, lang_code):
                 break
             continue
             
-        # Check 3: Indentation
-        # Allow slight lenience if needed, but user asked for strict.
-        # Tab vs Space:
-        # If base has 4 spaces, target should have 4 spaces.
+        # Check 3: Indentation (tabs vs spaces must match exactly)
         if b_indent != t_indent:
-            # Visualize whitespace
             b_vis = b_indent.replace(' ', '·').replace('\t', '→')
             t_vis = t_indent.replace(' ', '·').replace('\t', '→')
             errors.append(f"Line {line_num}: Indentation mismatch. Expected '{b_vis}' but found '{t_vis}'")
             
         # Check 4: Content Specifics
         if b_struct[0] == 'comment':
-            # Comments must match exactly
             if b_struct[1] != t_struct[1]:
                 errors.append(f"Line {line_num}: Comment mismatch.\n\tExpected: {b_struct[1]}\n\tFound:    {t_struct[1]}")
                 
         elif b_struct[0] == 'tag':
-            # Keys must match
             if b_struct[1] != t_struct[1]:
                 errors.append(f"Line {line_num}: Key mismatch. Expected '{b_struct[1]}' but found '{t_struct[1]}'")
                 
@@ -147,7 +137,6 @@ def main():
         
     print(f"Base: values/strings.xml ({len(base_lines)} lines)")
     
-    # Get all translation dirs
     dirs = [d for d in os.listdir(RES_DIR) if d.startswith("values-") and os.path.isdir(os.path.join(RES_DIR, d))]
     
     all_pass = True

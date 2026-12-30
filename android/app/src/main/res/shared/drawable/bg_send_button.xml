@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <solid android:color="#53fc18" />
-</shape>
+<!-- The send button by a chat's field: solid brand green (a tint over a see-through shape looked disabled). -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33000000">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="#53FC18" />
+        </shape>
+    </item>
+</ripple>

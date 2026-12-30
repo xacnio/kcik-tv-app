@@ -1,74 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A category row: a tall rounded cover, name, viewers and tags, follow on a glass circle. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:padding="12dp"
     android:background="?attr/selectableItemBackground"
-    android:gravity="center_vertical">
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="8dp">
 
-    <!-- Category Image -->
-    <androidx.cardview.widget.CardView
-        android:layout_width="60dp"
-        android:layout_height="80dp"
-        app:cardCornerRadius="4dp"
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="78dp"
+        android:layout_height="104dp"
+        android:clickable="false"
+        android:focusable="false"
+        app:cardBackgroundColor="#1C1F24"
+        app:cardCornerRadius="12dp"
         app:cardElevation="0dp"
-        app:cardBackgroundColor="#2A2A2A">
-        
+        app:strokeColor="#14FFFFFF"
+        app:strokeWidth="1dp">
+
         <ImageView
             android:id="@+id/categoryImage"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:scaleType="centerCrop"
-            tools:src="@color/placeholder_grey"/>
-    </androidx.cardview.widget.CardView>
+            tools:src="@color/placeholder_grey" />
+    </com.google.android.material.card.MaterialCardView>
 
-    <!-- Info -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
         android:layout_weight="1"
-        android:layout_marginStart="12dp"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/categoryName"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            tools:text="categoryName"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="2"
             android:textColor="#FFFFFF"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textSize="17sp"
+            tools:text="categoryName" />
 
         <TextView
             android:id="@+id/categoryViewers"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            tools:text="categoryViewers"
-            android:textColor="#AAAAAA"
-            android:textSize="13sp"
-            android:visibility="gone" />
+            android:layout_marginTop="3dp"
+            android:textColor="#8C9099"
+            android:textSize="13.5sp"
+            android:visibility="gone"
+            tools:text="categoryViewers" />
 
-        <!-- Tags Container -->
         <LinearLayout
             android:id="@+id/tagsContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="6dp"/>
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal" />
     </LinearLayout>
 
-    <!-- Follow Button -->
     <ImageButton
         android:id="@+id/btnFollow"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/bg_glass_circle"
+        android:contentDescription="@string/follow"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
         android:src="@drawable/ic_heart_outline"
-        app:tint="#666666"
-        android:contentDescription="@string/follow" />
-
+        app:tint="#8C9099" />
 </LinearLayout>

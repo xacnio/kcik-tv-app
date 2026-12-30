@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bars under the video (stream info, chat tools): a deep surface over a hairline. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/player_bar" />
+        </shape>
+    </item>
+    <item android:height="1px" android:gravity="bottom|fill_horizontal">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/glass_hairline" />
+        </shape>
+    </item>
+</layer-list>

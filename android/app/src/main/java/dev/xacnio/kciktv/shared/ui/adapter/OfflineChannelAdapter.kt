@@ -1,11 +1,3 @@
-/**
- * File: OfflineChannelAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Offline Channel lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.view.LayoutInflater
@@ -93,10 +85,7 @@ class OfflineChannelAdapter(
         fun bind(channel: ChannelItem, themeColor: Int) {
             username.text = channel.username
 
-            // Load Profile Picture.
-            // Avatar slot is fixed 56dp (~168 px @ 3x). Without an .override() hint Glide
-            // decodes the full source bitmap (Kick avatars are typically 600 px+) and only
-            // then downsamples — paying decode CPU + memory for pixels we throw away.
+            // Avatar slot is 56dp; without override() Glide decodes the full 600px+ source.
             Glide.with(itemView.context)
                 .load(channel.getEffectiveProfilePicUrl())
                 .override(200, 200)

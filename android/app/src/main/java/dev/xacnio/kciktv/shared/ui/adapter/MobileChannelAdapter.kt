@@ -1,11 +1,3 @@
-/**
- * File: MobileChannelAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Mobile Channel lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.content.Context
@@ -30,9 +22,6 @@ import dev.xacnio.kciktv.shared.util.ShimmerDrawable
 import dev.xacnio.kciktv.shared.util.ThumbnailCacheHelper
 import java.util.Locale
 
-/**
- * Adapter for channel list in bottom sheet with shimmer loading states.
- */
 class MobileChannelAdapter(
     private val context: Context,
     private val channels: List<ChannelItem>,
@@ -129,7 +118,6 @@ class MobileChannelAdapter(
         vh.title.text = channel.title ?: channel.username
         vh.viewers.text = formatViewerCount(channel.viewerCount.toLong())
 
-        // Use localized category name
         val localizedCategory = CategoryUtils.getLocalizedCategoryName(
             vh.category.context,
             channel.categoryName,
@@ -138,7 +126,6 @@ class MobileChannelAdapter(
         vh.category.text = localizedCategory
         vh.category.setTextColor(themeColor)
 
-        // Load avatar
         val avatarUrl = channel.getEffectiveProfilePicUrl()
         if (vh.avatar.tag != avatarUrl) {
             vh.avatar.tag = avatarUrl
@@ -146,8 +133,7 @@ class MobileChannelAdapter(
                 .load(avatarUrl)
                 .circleCrop()
                 .placeholder(ShimmerDrawable())
-            // Skip the low-res thumbnail prefetch in battery saver — it doubles the
-            // network requests for the same URL just to get a quicker preview.
+            // Battery saver skips the low-res thumbnail prefetch (a second request for the same URL).
             if (!lowBattery) {
                 avatarRequest.thumbnail(
                     Glide.with(vh.avatar.context).load(avatarUrl).override(100)
@@ -156,11 +142,9 @@ class MobileChannelAdapter(
             avatarRequest.into(vh.avatar)
         }
 
-        // Load blurred background avatar.
-        // Image is blurred behind the card, so detail is wasted — heavy downsample fine.
-        // Skip entirely in battery saver: it's purely decorative.
+        // Purely decorative and blurred: heavy downsample is fine; skipped in battery saver.
         if (!lowBattery) {
-            vh.blurredBackground?.let { bgView ->
+            vh.blurredBackground?.takeIf { it.visibility == View.VISIBLE }?.let { bgView ->
                 if (bgView.tag != avatarUrl) {
                     bgView.tag = avatarUrl
                     Glide.with(bgView.context)
@@ -174,11 +158,7 @@ class MobileChannelAdapter(
             vh.blurredBackground?.setImageDrawable(null)
         }
 
-        // Load thumbnail.
-        // 16:9 livestream thumb fits in a card cell. Kick sources are 1280×720+; hint
-        // 720×405 so Glide downsamples at decode time (saves CPU + memory across long
-        // scrollable lists). The .thumbnail(override(50)) chain is preserved for the
-        // pre-pass blurred preview.
+        // Kick thumbs are 1280x720+; the 720x405 hint lets Glide downsample at decode time.
         vh.thumbnail?.let { imageView ->
             val thumbnailUrl = channel.thumbnailUrl
             val thumbToLoad = thumbnailUrl ?: Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
@@ -199,12 +179,10 @@ class MobileChannelAdapter(
                         .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                         .error(defaultThumbnailBuilder)
 
-                    // Always use fitCenter as requested universally
                     requestBuilder.fitCenter()
                     imageView.setBackgroundColor(Color.BLACK)
 
-                    // Use a CrossFadeFactory to ensure the crossfade works perfectly over the ShimmerDrawable
-                    // without causing the shimmer background to peek through transparent images.
+                    // Cross-fade so the shimmer doesn't show through transparent images.
                     val factory = com.bumptech.glide.request.transition.DrawableCrossFadeFactory.Builder().setCrossFadeEnabled(true).build()
                     requestBuilder.transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(factory))
 
@@ -215,10 +193,8 @@ class MobileChannelAdapter(
             }
         }
 
-        // Show mature badge
         vh.matureBadge?.visibility = if (channel.isMature) View.VISIBLE else View.GONE
 
-        // Show language tag
         vh.languageTag?.let { langView ->
             val langCode = channel.language
             if (!langCode.isNullOrEmpty()) {
@@ -229,37 +205,37 @@ class MobileChannelAdapter(
             }
         }
 
-        // Show tags
         vh.tagsContainer?.let { container ->
             container.removeAllViews()
             channel.tags?.take(2)?.forEach { tag: String ->
+                val d = container.resources.displayMetrics.density
                 val tagView = TextView(container.context).apply {
                     text = tag
-                    setTextColor(0xFFAAAAAA.toInt())
-                    textSize = 10f
-                    setPadding(12, 6, 12, 6)
-                    setBackgroundResource(R.drawable.bg_language_tag)
+                    setTextColor(0xCCFFFFFF.toInt())
+                    textSize = 11f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding((8 * d).toInt(), (3 * d).toInt(), (8 * d).toInt(), (3 * d).toInt())
+                    setBackgroundResource(R.drawable.bg_badge_chip)
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     ).apply {
-                        marginStart = 8
+                        marginStart = (6 * d).toInt()
                     }
                 }
                 container.addView(tagView)
             }
         }
 
-        // Hide uptime for now (startedAt not available in ChannelItem)
+        // startedAt isn't available in ChannelItem
         vh.uptime?.visibility = View.GONE
 
-        // Highlight selected channel with border
         val cardView = vh.container as? MaterialCardView
         cardView?.let { cv ->
             if (channel.slug == selectedSlug) {
                 cv.strokeWidth = (2 * cv.context.resources.displayMetrics.density).toInt()
                 cv.strokeColor = themeColor
-                // Derive a subtle background tint from theme color
                 val bgColor = Color.argb(
                     40,
                     Color.red(themeColor),
@@ -269,17 +245,21 @@ class MobileChannelAdapter(
                 cv.setCardBackgroundColor(bgColor)
             } else {
                 cv.strokeWidth = 0
-                cv.setCardBackgroundColor(0xFF1a1a1a.toInt())
+                cv.setCardBackgroundColor(Color.TRANSPARENT)
             }
         }
 
-        // Setup marquee on hold
         vh.title.ellipsize = TextUtils.TruncateAt.MARQUEE
         vh.title.isSingleLine = true
         vh.title.marqueeRepeatLimit = -1
-        vh.title.isSelected = false // Reset state
+        vh.title.isSelected = false
 
-        vh.container.setOnTouchListener { _, event ->
+        val previewThumb = vh.thumbnail
+        vh.container.setOnTouchListener { v, event ->
+            // Held: Kick's short preview of the stream plays over its picture.
+            val taken = previewThumb != null && dev.xacnio.kciktv.mobile.ui.home.CardPreview.onTouch(
+                v, previewThumb, { channel.id.toLongOrNull() }, event,
+            )
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     vh.title.isSelected = true
@@ -288,7 +268,7 @@ class MobileChannelAdapter(
                     vh.title.isSelected = false
                 }
             }
-            false
+            taken
         }
 
         vh.container.setOnClickListener {
@@ -302,8 +282,8 @@ class MobileChannelAdapter(
     }
 
     override fun getItemCount(): Int {
-        return if (isLoading) 12 // Show 12 shimmer items while loading
-        else if (isLoadingMore) channels.size + 4 // Show 4 more shimmers while loading more
+        return if (isLoading) 12
+        else if (isLoadingMore) channels.size + 4
         else channels.size
     }
 
@@ -311,7 +291,6 @@ class MobileChannelAdapter(
         val oldSlug = selectedSlug
         selectedSlug = newSlug
 
-        // Find positions and update
         val oldPos = channels.indexOfFirst { it.slug == oldSlug }
         val newPos = channels.indexOfFirst { it.slug == newSlug }
 

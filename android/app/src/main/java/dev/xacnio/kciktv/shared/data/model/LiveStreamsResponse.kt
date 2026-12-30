@@ -1,20 +1,8 @@
-/**
- * File: LiveStreamsResponse.kt
- *
- * Description: Implementation of Live Streams Response functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 import dev.xacnio.kciktv.shared.data.model.LiveStreamsResponse
 
-/**
- * API response for the live streams list
- * API format: {"data":{"livestreams":[...],"pagination":{...}},"message":"Success"}
- */
 data class LiveStreamsResponse(
     @SerializedName("data")
     val data: LiveStreamsData?,

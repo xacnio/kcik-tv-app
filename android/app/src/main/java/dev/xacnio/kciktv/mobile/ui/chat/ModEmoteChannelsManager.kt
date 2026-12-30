@@ -37,7 +37,7 @@ class ModEmoteChannelsManager(
     fun show(existingCategorySlugs: Set<String>) {
         val ctx = activity
         val view = LayoutInflater.from(ctx).inflate(R.layout.bottom_sheet_mod_emote_channels, null)
-        val dlg = BottomSheetDialog(ctx, R.style.BottomSheetDialogTheme)
+        val dlg = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(ctx, R.style.BottomSheetDialogTheme)
         dlg.setContentView(view)
         dialog = dlg
 
@@ -62,7 +62,6 @@ class ModEmoteChannelsManager(
 
         closeButton.setOnClickListener { dlg.dismiss() }
 
-        // Show added channels on open
         refreshList("", existingCategorySlugs)
 
         searchInput.addTextChangedListener(object : TextWatcher {

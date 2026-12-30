@@ -1,11 +1,3 @@
-/**
- * File: CreatePollBottomSheet.kt
- *
- * Description: Bottom Sheet implementation for displaying Create Poll Bottom content.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.dialog
 
 import android.os.Bundle
@@ -99,12 +91,10 @@ class CreatePollBottomSheet : BottomSheetDialogFragment() {
             bottomSheet?.let { sheet ->
                 val behavior = com.google.android.material.bottomsheet.BottomSheetBehavior.from(sheet)
                 
-                // Keep wrap_content but expand immediately
                 behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
                 behavior.skipCollapsed = true
             }
             
-            // Allow keyboard to push up the content
             @Suppress("DEPRECATION")
             d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
@@ -126,7 +116,6 @@ class CreatePollBottomSheet : BottomSheetDialogFragment() {
         val btnCreatePoll = view.findViewById<Button>(R.id.btnCreatePoll)
         val errorText = view.findViewById<TextView>(R.id.errorText)
 
-        // Setup Duration Spinner
         val durationAdapter = ArrayAdapter(
             requireContext(),
             android.R.layout.simple_spinner_item,
@@ -135,9 +124,8 @@ class CreatePollBottomSheet : BottomSheetDialogFragment() {
             setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         durationSpinner.adapter = durationAdapter
-        durationSpinner.setSelection(1) // Default: 30 saniye
+        durationSpinner.setSelection(1) // 30 seconds
 
-        // Setup Result Duration Spinner
         val resultDurationAdapter = ArrayAdapter(
             requireContext(),
             android.R.layout.simple_spinner_item,
@@ -146,26 +134,21 @@ class CreatePollBottomSheet : BottomSheetDialogFragment() {
             setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         resultDurationSpinner.adapter = resultDurationAdapter
-        resultDurationSpinner.setSelection(0) // Default: 15 saniye
+        resultDurationSpinner.setSelection(0) // 15 seconds
 
-        // Dynamic option visibility
         val optionInputs = listOf(option1Input, option2Input, option3Input, option4Input, option5Input, option6Input)
         
         fun updateOptionVisibility() {
-            // Option 3 appears when option 2 is filled
+            // Each option appears once the previous one is filled
             option3Input.visibility = if (option2Input.text.isNotEmpty()) View.VISIBLE else View.GONE
             
-            // Option 4 appears when option 3 is filled
             option4Input.visibility = if (option3Input.text.isNotEmpty() && option3Input.visibility == View.VISIBLE) View.VISIBLE else View.GONE
             
-            // Option 5 appears when option 4 is filled
             option5Input.visibility = if (option4Input.text.isNotEmpty() && option4Input.visibility == View.VISIBLE) View.VISIBLE else View.GONE
             
-            // Option 6 appears when option 5 is filled
             option6Input.visibility = if (option5Input.text.isNotEmpty() && option5Input.visibility == View.VISIBLE) View.VISIBLE else View.GONE
         }
 
-        // Add text watchers to show next option when current is filled
         val textWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -193,7 +176,6 @@ class CreatePollBottomSheet : BottomSheetDialogFragment() {
             val selectedDuration = durationSpinner.selectedItem as DurationOption
             val selectedResultDuration = resultDurationSpinner.selectedItem as DurationOption
 
-            // Validation
             errorText.visibility = View.GONE
 
             if (title.isEmpty()) {

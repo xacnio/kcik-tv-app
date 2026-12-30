@@ -1,12 +1,3 @@
-/**
- * File: RewardRedemptionAdapter.kt
- *
- * Description: Renders pending reward redemptions with checkboxes for bulk selection,
- * per-row accept/reject actions, and full-text display of user input.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.graphics.Color

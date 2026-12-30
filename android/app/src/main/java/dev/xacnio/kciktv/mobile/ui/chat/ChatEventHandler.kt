@@ -1,13 +1,3 @@
-/**
- * File: ChatEventHandler.kt
- *
- * Description: Processes incoming real-time events from the chat WebSocket.
- * This class interprets various event types such as mode changes, message deletions, user bans,
- * and polls, updating the local chat state and UI to reflect these server-side changes.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.os.Handler
@@ -37,14 +27,6 @@ class ChatEventHandler(
     private val runOnUiThread = { action: () -> Unit -> activity.runOnUiThread(action) }
     private fun getString(resId: Int, vararg formatArgs: Any): String = activity.getString(resId, *formatArgs)
 
-    // Poll & Prediction State - Delegated to StateManager for sharing
-    // Note: Local properties for convenience if needed, but easier to use stateManager directly or activity logic
-
-    // Overlay Stack - logic is in Activity for now (primaryOverlayItem), 
-    // but handleEvent updates it. Activity maintains primaryOverlayItem. 
-    // If we want to move stack logic, we need to move primaryOverlayItem to StateManager.
-    // For now, Activity handles the UI stacking in updateChatOverlayState, so we just call it.
-
     fun handleEvent(event: String, data: String? = null) {
         if (event == "App\\Events\\StreamerIsLive") {
             activity.onStreamerIsLive()
@@ -56,6 +38,12 @@ class ChatEventHandler(
             return
         }
         
+        // Gifts move the leaderboard; the chips above the chat refetch (debounced).
+        if (event.endsWith("GiftedSubscriptionsEvent") || event.endsWith("KicksGifted") ||
+            event.endsWith("GiftsLeaderboardUpdated")) {
+            activity.leaderboardSheetManager.onLeaderboardActivity()
+        }
+
         val current = stateManager.currentChatroom ?: return
         var updated = current
         
@@ -63,7 +51,6 @@ class ChatEventHandler(
             "App\\Events\\KicksGifted", "KicksGifted" -> handleGiftedEvent(data)
             "App\\Events\\ChatroomUpdatedEvent" -> handleChatroomUpdated(data, current)
             
-            // Mode Events
             "SubscribersModeActivated" -> {
                 updated = current.copy(subscribersMode = true)
                 announceModeChange(data, R.string.chat_status_subscribers_mode_on_by, R.string.chat_status_subscribers_mode_on, R.drawable.ic_star)
@@ -173,7 +160,6 @@ class ChatEventHandler(
                  stateManager.pinnedGifts.add(0, pinnedGift)
                  
                  runOnUiThread {
-                     // Also add to chat as a message
                      val chatSender = ChatSender(
                          id = giftEvent.sender?.id ?: 0,
                          username = giftEvent.sender?.username ?: "Unknown",
@@ -304,9 +290,8 @@ class ChatEventHandler(
 
             activity.overlayManager.hideOverlayView(binding.pinnedMessageContainer)
 
-            // If the event arrived while in background the Choreographer may not deliver
-            // VSYNC frames, so the animation's withEndAction might never fire.
-            // Force the final state after the animation window has passed.
+            // In background the Choreographer may not deliver VSYNC, so withEndAction might never
+            // fire; force the final state once the animation window has passed.
             binding.pinnedMessageContainer.postDelayed({
                 if (!stateManager.isPinnedMessageActive) {
                     binding.pinnedMessageContainer.visibility = View.GONE
@@ -315,9 +300,6 @@ class ChatEventHandler(
             }, 400)
         }
     }
-    
-    // ... MessageDeleted, UserBanned ...
-    // Keep implementation from previous step but usage corrections
     
     private fun handleMessageDeleted(data: String?) {
          data?.let {
@@ -421,8 +403,7 @@ class ChatEventHandler(
     
     private fun handlePollDelete() {
         runOnUiThread {
-            // If we are showing completion results (countdown), ignore the delete event
-            // The completion logic will clear the poll when finished.
+            // Completion countdown is showing; that logic clears the poll when finished.
             if (stateManager.isPollCompleting) return@runOnUiThread
             
             stateManager.currentPoll = null

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chosen badge: a green-washed tile with an accent rim. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#1F53FC18" />
+    <stroke android:width="1.5dp" android:color="#53FC18" />
+    <corners android:radius="14dp" />
+</shape>

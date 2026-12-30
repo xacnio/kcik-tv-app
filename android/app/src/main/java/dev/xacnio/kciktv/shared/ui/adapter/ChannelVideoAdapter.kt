@@ -1,11 +1,3 @@
-/**
- * File: ChannelVideoAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Channel Video lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.view.LayoutInflater
@@ -58,8 +50,7 @@ class ChannelVideoAdapter(
         fun bind(video: ListChannelVideo) {
             title.text = video.sessionTitle ?: itemView.context.getString(R.string.untitled_video)
             
-            // Check watch progress
-            // Prefer UUID just like VodManager saves it
+            // Same key VodManager saves progress under
             val videoId = video.uuid ?: video.id.toString()
             val progress = prefs.getVodProgress(videoId)
             
@@ -68,14 +59,11 @@ class ChannelVideoAdapter(
                  val percentage = ((progress.watchedDuration.toFloat() / progress.duration) * 1000).toInt()
                  progressBar.progress = percentage
                  progressBar.max = 1000
-                 durationBadge.visibility = View.GONE // Hide duration if showing progress? Or keep it? Usually hide or move.
-                 // Actually keeping duration is fine, but maybe redundant if bar shows remaining.
-                 // User said "seek bar?" so they want the bar.
+                 durationBadge.visibility = View.GONE
             } else {
                  progressContainer.visibility = View.GONE
             }
             
-            // Category
             val catName = video.categories?.firstOrNull()?.name
             if (catName != null) {
                 category.text = catName
@@ -84,7 +72,6 @@ class ChannelVideoAdapter(
                 category.visibility = View.GONE
             }
 
-            // Thumbnail
             val thumbUrl = video.thumbnail?.src
             val defaultThumbnailBuilder = Glide.with(itemView.context)
                 .load(Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL)
@@ -101,29 +88,29 @@ class ChannelVideoAdapter(
                 defaultThumbnailBuilder.into(thumbnail)
             }
 
-            // Live / Duration
             if (video.isLive == true) {
                 liveBadge.visibility = View.VISIBLE
                 durationBadge.visibility = View.GONE
             } else {
                 liveBadge.visibility = View.GONE
-                // Always show duration
                 durationBadge.visibility = View.VISIBLE
                 val ms = video.duration ?: 0L
                 durationBadge.text = formatDuration(ms)
             }
             
-            // Stats
             val views = video.views ?: video.viewerCount ?: 0
             val suffix = itemView.context.getString(R.string.view_count_suffix)
             val viewsText = if (views >= 1000) String.format("%.1fK %s", views / 1000.0, suffix) else "$views $suffix"
             
-            // Date formatting
             val dateText = formatDate(video.createdAt)
             
             stats.text = "$viewsText • $dateText"
             
-            itemView.setOnClickListener { onItemClick(video) }
+            itemView.setOnClickListener {
+                // The thumbnail flies into the player it opens.
+                dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.fromImage(thumbnail)
+                onItemClick(video)
+            }
         }
         
         private fun formatDuration(ms: Long): String {
@@ -141,7 +128,7 @@ class ChannelVideoAdapter(
         private fun formatDate(dateString: String?): String {
             if (dateString == null) return ""
             try {
-                // Try format from sample: "2026-01-22 14:18:29"
+                // Kick sends "2026-01-22 14:18:29"
                 val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
                 val date = sdf.parse(dateString) ?: return ""
                 val now = System.currentTimeMillis()

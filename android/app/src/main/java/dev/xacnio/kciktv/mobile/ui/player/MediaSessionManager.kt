@@ -1,13 +1,3 @@
-/**
- * File: MediaSessionManager.kt
- *
- * Description: Manages the Android MediaSession integration.
- * It handles the creation and release of the media session, updates playback state (playing/paused)
- * for external controllers (like Bluetooth headsets or lock screen), and coordinates with the notification manager.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import dev.xacnio.kciktv.shared.ui.player.MediaSessionHelper
@@ -15,9 +5,6 @@ import dev.xacnio.kciktv.shared.ui.player.MediaSessionHelper
 import com.amazonaws.ivs.player.Player
 import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 
-/**
- * Manages media session setup, state updates, and playback notifications.
- */
 class MediaSessionManager(
     private val activity: MobilePlayerActivity
 ) {

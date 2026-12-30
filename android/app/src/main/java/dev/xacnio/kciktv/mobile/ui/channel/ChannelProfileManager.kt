@@ -1,13 +1,3 @@
-/**
- * File: ChannelProfileManager.kt
- *
- * Description: Manages the comprehensive view of a user's channel profile. This includes fetching
- * and displaying the channel banner, avatar, subscriber count, and about section, as well as handling
- * tabbed navigation for videos, clips, and past broadcasts.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.channel
 
 import android.content.Intent
@@ -56,14 +46,12 @@ class ChannelProfileManager(
 ) {
     var isChannelProfileVisible = false
     private var loadedProfileSlug: String? = null
-    /** Public accessor for the currently loaded channel profile slug */
     val currentProfileSlug: String? get() = loadedProfileSlug
     private var lastFilterSlug: String? = null
-    private var loadedChannel: ChannelDetailResponse? = null  // Store loaded channel for clips/vods
+    private var loadedChannel: ChannelDetailResponse? = null
 
     private var previousContainerId: Int = R.id.homeScreenContainer
     
-    // Clips Pagination State
     private var clipsNextCursor: String? = null
     private var clipsIsLoading = false
     private var clipsCurrentList = mutableListOf<dev.xacnio.kciktv.shared.data.model.ChannelClip>()
@@ -72,26 +60,18 @@ class ChannelProfileManager(
     private var currentClipsTime: String = "all"
     private var clipsProfileSlug: String? = null
     
-    // Flag to track if profile was opened from Stream Feed
     private var openedFromStreamFeed = false
     
-    // Flag to track if profile was opened from Clip Feed
     private var openedFromClipFeed = false
 
-    /**
-     * Opens channel profile from Stream Feed.
-     * When closed, returns to Stream Feed instead of other screens.
-     */
+    /** Closing it returns to the stream feed. */
     fun openChannelProfileFromFeed(channelSlug: String) {
         openedFromStreamFeed = true
         openedFromClipFeed = false
         openChannelProfile(channelSlug)
     }
     
-    /**
-     * Opens channel profile from Clip Feed.
-     * When closed, returns to Clip Feed instead of other screens.
-     */
+    /** Closing it returns to the clip feed. */
     fun openChannelProfileFromClipFeed(channelSlug: String) {
         openedFromClipFeed = true
         openedFromStreamFeed = false
@@ -101,10 +81,10 @@ class ChannelProfileManager(
     fun openChannelProfile(channelSlug: String, isRestore: Boolean = false) {
         android.util.Log.d("ChannelProfileManager", "openChannelProfile($channelSlug) called, loadedProfileSlug=$loadedProfileSlug, isChannelProfileVisible=$isChannelProfileVisible, isRestore=$isRestore")
         
-        // Capture previous screen state if fresh open AND not restoring
         if (!isChannelProfileVisible && !isRestore) {
             // The search overlay is skipped on purpose: what matters is the screen underneath it
             previousContainerId = when {
+                binding.chatsScreenContainer.root.visibility == View.VISIBLE -> R.id.chatsScreenContainer
                 activity.browseManager.isCategoryDetailsVisible -> R.id.categoryDetailsContainer
                 binding.browseScreenContainer.root.visibility == View.VISIBLE -> R.id.browseScreenContainer
                 binding.followingScreenContainer.root.visibility == View.VISIBLE -> R.id.followingScreenContainer
@@ -112,23 +92,19 @@ class ChannelProfileManager(
             }
         }
         
-        // If profile is already visible for the SAME channel, just ensure container is shown
         if (isChannelProfileVisible && loadedProfileSlug == channelSlug) {
             android.util.Log.d("ChannelProfileManager", "  same channel, just ensuring container is visible")
-            // Still need to ensure container is visible and in front
             binding.channelProfileContainer.root.visibility = View.VISIBLE
             binding.channelProfileContainer.root.bringToFront()
             if (binding.playerScreenContainer.visibility == View.VISIBLE) {
                 binding.playerScreenContainer.bringToFront()
             }
-            // Hide other screens
             binding.mobileHeader.visibility = View.GONE
             binding.homeScreenContainer.root.visibility = View.GONE
             activity.isHomeScreenVisible = false
             return
         }
         
-        // If profile is visible but for a DIFFERENT channel, just reload data
         if (isChannelProfileVisible && loadedProfileSlug != channelSlug) {
             android.util.Log.d("ChannelProfileManager", "  different channel, reloading")
             loadChannelProfile(channelSlug, forceRefresh = true)
@@ -138,10 +114,10 @@ class ChannelProfileManager(
         android.util.Log.d("ChannelProfileManager", "  fresh open")
         
         isChannelProfileVisible = true
-        activity.updateNavigationBarColor(false) // Transparent for channel profile
+        activity.updateNavigationBarColor(false)
         activity.setCurrentScreen(MobilePlayerActivity.AppScreen.CHANNEL_PROFILE)
-        
-        // Switch to MiniPlayer only if a stream is actively playing (skip for offline channels)
+
+        // Mini player only while a stream plays (not for offline channels)
         if (activity.currentChannel != null) {
             if (!activity.miniPlayerManager.isMiniPlayerMode && activity.isStreamPlaying) {
                 activity.enterMiniPlayerMode()
@@ -152,7 +128,7 @@ class ChannelProfileManager(
             binding.playerScreenContainer.visibility = View.GONE
         }
         
-        // Hide other containers (override enterMiniPlayerMode defaults)
+        // Overrides enterMiniPlayerMode's defaults
         binding.mobileHeader.visibility = View.GONE
         binding.homeScreenContainer.root.visibility = View.GONE
         binding.browseScreenContainer.root.visibility = View.GONE
@@ -161,16 +137,14 @@ class ChannelProfileManager(
         binding.categoryDetailsContainer.root.visibility = View.GONE
         activity.isHomeScreenVisible = false
         
-        // Show channel profile container (via root)
         binding.channelProfileContainer.root.visibility = View.VISIBLE
         binding.channelProfileContainer.root.bringToFront()
 
-        // Important: If player is visible (MiniMode), bring it to front ABOVE the profile
+        // The mini player stays above the profile
         if (binding.playerScreenContainer.visibility == View.VISIBLE) {
             binding.playerScreenContainer.bringToFront()
         }
         
-        // Setup back button (using binding)
         binding.channelProfileContainer.btnBack.setOnClickListener {
             closeChannelProfile()
         }
@@ -185,8 +159,10 @@ class ChannelProfileManager(
                 btn.requestLayout()
             }
         }
+        setupProfileTopBar(statusBarHeight)
+        // The glass refresh button comes out below the status bar.
+        binding.channelProfileContainer.root.topInset = statusBarHeight
         
-        // Setup Pull-to-Refresh
         val swipeRefreshLayout = binding.channelProfileContainer.root
         swipeRefreshLayout.setOnRefreshListener {
             loadChannelProfile(channelSlug, forceRefresh = true)
@@ -197,10 +173,8 @@ class ChannelProfileManager(
     
     fun closeChannelProfile() {
         isChannelProfileVisible = false
-        // Hide channel profile
         binding.channelProfileContainer.root.visibility = View.GONE
         
-        // Check if opened from Stream Feed - return to feed if so
         if (openedFromStreamFeed) {
             openedFromStreamFeed = false
             activity.streamFeedManager.resumeFeed()
@@ -208,7 +182,6 @@ class ChannelProfileManager(
             return
         }
         
-        // Check if opened from Clip Feed - return to clip feed if so
         if (openedFromClipFeed) {
             openedFromClipFeed = false
             activity.clipFeedManager.resumeFeed()
@@ -216,8 +189,8 @@ class ChannelProfileManager(
             return
         }
         
-        // Restore previous screen based on saved ID
         when (previousContainerId) {
+            R.id.chatsScreenContainer -> activity.chatsScreenManager.show()
             R.id.followingScreenContainer -> {
                 binding.followingScreenContainer.root.visibility = View.VISIBLE
                 binding.followingScreenContainer.root.bringToFront()
@@ -237,16 +210,50 @@ class ChannelProfileManager(
                 activity.setCurrentScreen(MobilePlayerActivity.AppScreen.CATEGORY_DETAILS)
             }
             else -> {
-                // Default to Home
                 activity.showHomeScreen()
             }
         }
     }
     
+    /** Kick withholds this channel from the user's region: a page saying so, as on desktop. */
+    private var regionBlockedView: View? = null
+
+    private fun showRegionBlocked() {
+        val host = binding.channelProfileContainer.scrollView.parent as? android.widget.FrameLayout ?: return
+        val view = regionBlockedView ?: android.view.LayoutInflater.from(activity)
+            .inflate(R.layout.layout_region_blocked, host, false).also { v ->
+                regionBlockedView = v
+                v.findViewById<View>(R.id.regionBack).setOnClickListener { closeChannelProfile() }
+                v.findViewById<View>(R.id.regionHome).setOnClickListener {
+                    // Home; opened from a feed it goes back to that feed (which is paused under it)
+                    previousContainerId = R.id.homeScreenContainer
+                    closeChannelProfile()
+                }
+                host.addView(v)
+            }
+        // Under the status bar like the profile's own back button
+        (view.findViewById<View>(R.id.regionBack).layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.topMargin = (12 * activity.resources.displayMetrics.density).toInt() + binding.channelProfileContainer.root.topInset
+            view.findViewById<View>(R.id.regionBack).layoutParams = lp
+        }
+        binding.channelProfileContainer.root.isEnabled = false // no pull-to-refresh behind it
+        view.visibility = View.VISIBLE
+        view.bringToFront()
+        view.alpha = 0f
+        view.animate().alpha(1f).setDuration(180).start()
+    }
+
+    private fun hideRegionBlocked() {
+        val view = regionBlockedView ?: return
+        if (view.visibility != View.VISIBLE) return
+        view.animate().cancel()
+        view.visibility = View.GONE
+        binding.channelProfileContainer.root.isEnabled = true
+    }
+
     fun loadChannelProfile(channelSlug: String, forceRefresh: Boolean = false) {
         val swipeRefreshLayout = binding.channelProfileContainer.root
         
-        // Cache Check: If already loaded and not forcing refresh, skip
         if (channelSlug == loadedProfileSlug && !forceRefresh) {
             swipeRefreshLayout.isRefreshing = false
             return
@@ -255,14 +262,13 @@ class ChannelProfileManager(
         val layout = binding.channelProfileContainer
         val isSwipeRefresh = swipeRefreshLayout.isRefreshing
         
-        // Reset scroll position to top when loading a new profile
         if (channelSlug != loadedProfileSlug) {
             layout.scrollView.scrollTo(0, 0)
-            // Also reset to Home tab
             layout.channelTabs.getTabAt(0)?.select()
         }
         
-        // Show loading (Shimmer) ONLY if not pull-to-refresh (Initial Load)
+        if (channelSlug != loadedProfileSlug) hideRegionBlocked()
+
         if (!isSwipeRefresh) {
             layout.loadingOverlay.visibility = View.VISIBLE
             layout.loadingOverlay.startShimmer()
@@ -288,7 +294,6 @@ class ChannelProfileManager(
                     val userMeResult = userMeDeferred?.await()
 
                     withContext(Dispatchers.Main) {
-                        // Stop Loading / Refreshing
                         if (isSwipeRefresh) {
                             swipeRefreshLayout.isRefreshing = false
                         } else {
@@ -297,13 +302,18 @@ class ChannelProfileManager(
                         }
                         
                         channelResult.onSuccess { channel ->
-                            loadedProfileSlug = channelSlug // Mark as loaded
+                            hideRegionBlocked()
+                            loadedProfileSlug = channelSlug
                             val userMe = userMeResult?.getOrNull()
                             val livestreamInfo = livestreamResult.getOrNull()
                             updateChannelProfileUI(channel, userMe, livestreamInfo)
                         }.onFailure { error ->
-                            loadedProfileSlug = null // Failed, allow retry
-                            Toast.makeText(activity, activity.getString(R.string.channel_load_failed, error.message), Toast.LENGTH_SHORT).show()
+                            loadedProfileSlug = null // allows a retry
+                            if (error is dev.xacnio.kciktv.shared.data.repository.RegionBlockedException) {
+                                showRegionBlocked()
+                            } else {
+                                Toast.makeText(activity, activity.getString(R.string.channel_load_failed, error.message), Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
@@ -327,22 +337,20 @@ class ChannelProfileManager(
         userMe: ChannelUserMeResponse? = null,
         livestreamResponse: LivestreamResponse? = null
     ) {
-        loadedChannel = channel  // Store for clips/vods playback
+        loadedChannel = channel
         val layout = binding.channelProfileContainer
         
-        // Banner
         Glide.with(activity).load(channel.getEffectiveBannerUrl()).into(layout.channelBanner)
         
-        // Avatar
+        // Also shown small in the glass bar once the banner scrolls away
         Glide.with(activity).load(channel.getEffectiveProfilePicUrl()).into(layout.channelAvatar)
+        Glide.with(activity).load(channel.getEffectiveProfilePicUrl()).circleCrop().into(layout.profileTopAvatar)
+        layout.profileTopTitle.text = channel.user?.username ?: channel.slug
         
-        // Name
         layout.channelName.text = channel.user?.username ?: channel.slug
         
-        // Verified badge (ChannelDetailResponse has verified: Boolean?)
         layout.verifiedBadge.visibility = if (channel.verified == true) View.VISIBLE else View.GONE
         
-        // Subtitle (followers + last stream)
         val followerCount = channel.followersCount ?: 0
         val followerText = when {
             followerCount >= 1_000_000 -> String.format(activity.getString(R.string.followers_millions), followerCount / 1_000_000.0)
@@ -351,7 +359,6 @@ class ChannelProfileManager(
         }
         layout.channelSubtitle.text = followerText
 
-        // Social Links
         val socialList = layout.socialLinksList
         socialList.removeAllViews()
         var hasSocialLinks = false
@@ -360,11 +367,27 @@ class ChannelProfileManager(
             if (rawHandle.isNullOrBlank()) return
             hasSocialLinks = true
             
-            val itemLayout = LinearLayout(activity).apply {
+            val itemLayout = dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(0, 4.dpToPx(activity.resources), 16.dpToPx(activity.resources), 4.dpToPx(activity.resources))
-                background = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.bg_item_ripple)
+                gravity = android.view.Gravity.CENTER
+                // A round glass button, the icon only (the handle shows on a long press).
+                glass.cornerRadius = -1f
+                glass.fallbackTint = 0x1AFFFFFF
+                glass.rim = true
+                glass.sheen = true
+                foreground = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x33FFFFFF),
+                    null,
+                    android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = 999f * activity.resources.displayMetrics.density
+                        setColor(Color.WHITE)
+                    }
+                )
+                isClickable = true
+                isFocusable = true
+                contentDescription = rawHandle
+                androidx.appcompat.widget.TooltipCompat.setTooltipText(this, rawHandle)
                 setOnClickListener {
                     try {
                         var url = rawHandle
@@ -390,19 +413,11 @@ class ChannelProfileManager(
                 imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
             }
 
-            val text = TextView(activity).apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    marginStart = 8.dpToPx(activity.resources)
-                }
-                this.text = rawHandle
-                textSize = 13f
-                setTextColor(Color.parseColor("#EEEEEE"))
-                setTypeface(null, android.graphics.Typeface.BOLD)
-            }
-
             itemLayout.addView(icon)
-            itemLayout.addView(text)
-            socialList.addView(itemLayout)
+            val gap = 5.dpToPx(activity.resources)
+            val size = 46.dpToPx(activity.resources)
+            socialList.addView(itemLayout, com.google.android.flexbox.FlexboxLayout.LayoutParams(size, size)
+                .apply { setMargins(gap, gap, gap, gap) })
         }
         
         addSocialLink(R.drawable.ic_social_instagram, channel.user?.instagram, "https://instagram.com/")
@@ -414,47 +429,48 @@ class ChannelProfileManager(
 
         layout.socialLinksList.visibility = if (hasSocialLinks) View.VISIBLE else View.GONE
 
-        // Live Stream Card Logic
         val lsResponse = livestreamResponse
         val lsDetail = channel.livestream
         
-        // Use response if available and live, or fallback to detail
-        // Note: lsResponse might be live but lsDetail inside channel might be stale or null
+        // The channel's embedded livestream can be stale or null, so the response wins.
         val isLive = (lsResponse?.isLive == true) || (lsDetail?.isLive == true)
         
+        layout.profileLiveBadge.visibility = if (isLive) View.VISIBLE else View.GONE
+        layout.channelAvatar.strokeColor = android.content.res.ColorStateList.valueOf(
+            if (isLive) Color.parseColor("#FF3B30") else androidx.core.content.ContextCompat.getColor(activity, R.color.page_bg)
+        )
+
         if (isLive) {
             layout.liveStreamCard.visibility = View.VISIBLE
             layout.offlineStreamCard.visibility = View.GONE
             
-            // Data Extraction (Priority: Response -> Detail)
+            // Response first, then the channel detail
             val title = lsResponse?.sessionTitle ?: lsDetail?.sessionTitle ?: ""
             val viewers = lsResponse?.viewers ?: lsDetail?.viewerCount ?: 0
             val thumbObj = lsResponse?.thumbnail ?: lsDetail?.thumbnail
             val created = lsResponse?.createdAt ?: lsDetail?.startTime ?: lsDetail?.createdAt
             val tags = lsDetail?.tags ?: lsResponse?.tags
-            val mature = lsResponse?.isMature ?: lsDetail?.isMature // lsDetail has isMature now (updated model)
+            val mature = lsResponse?.isMature ?: lsDetail?.isMature
             val lang = lsDetail?.langIso
             val cats = lsResponse?.categories ?: lsDetail?.categories
             val playbackUrl =  channel.playbackUrl ?: lsResponse?.playbackUrl
 
-            // Thumbnail Handling
             var thumbUrl = thumbObj?.src ?: thumbObj?.url
             var isBlurredFallback = false
 
             if (thumbUrl.isNullOrEmpty()) {
-                 // Fallback 1: Profile picture (Blurred/Censored effect requested)
+                 // Fallback 1: the profile picture, shown blurred
                  thumbUrl = channel.user?.profilePic
                  isBlurredFallback = true
             }
             
             if (thumbUrl.isNullOrEmpty()) {
-                 // Fallback 2: Banner (Regular)
+                 // Fallback 2: the banner
                  thumbUrl = channel.bannerImage?.url ?: channel.bannerImage?.src ?: channel.offlineBannerImage?.src
                  isBlurredFallback = false
             }
             
             if (!thumbUrl.isNullOrEmpty()) {
-                // Prepare fallback request (Blurred Profile Pic) for error case
                 val errorFallback = if (!isBlurredFallback && !channel.user?.profilePic.isNullOrEmpty()) {
                     Glide.with(activity).load(channel.user?.profilePic).override(60).centerCrop()
                 } else {
@@ -465,7 +481,6 @@ class ChannelProfileManager(
                     .centerCrop()
                     .placeholder(dev.xacnio.kciktv.shared.util.ShimmerDrawable(isCircle = false))
                 
-                // Set error fallback if available, otherwise transparent
                 if (errorFallback != null) {
                     request = request.error(errorFallback)
                 } else {
@@ -473,14 +488,13 @@ class ChannelProfileManager(
                 }
 
                 if (isBlurredFallback) {
-                    // Simulate blur/censored effect by loading low resolution and letting ImageView scale it up
+                    // A low-res load scaled up reads as a blur
                     request = request.override(60) 
                 }
 
                 request.into(layout.cardLiveThumbnail)
             }
             
-            // Uptime Parsing
             var startTimeMs = 0L
             if (!created.isNullOrEmpty()) {
                 try {
@@ -509,11 +523,23 @@ class ChannelProfileManager(
                 layout.cardLiveUptime.visibility = View.GONE
             }
 
-            // Info
+            if (viewers > 0) {
+                layout.cardLiveViewers.text = activity.formatViewerCount(viewers.toLong())
+                layout.cardLiveViewers.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.ic_viewers_small)?.mutate()?.apply {
+                        val sz = 11.dpToPx(activity.resources)
+                        setBounds(0, 0, sz, sz)
+                        setTint(Color.WHITE)
+                    }, null, null, null
+                )
+                layout.cardLiveViewers.visibility = View.VISIBLE
+            } else {
+                layout.cardLiveViewers.visibility = View.GONE
+            }
+
             layout.cardLiveTitle.text = title
             layout.cardLiveCategory.text = cats?.firstOrNull()?.name ?: activity.getString(R.string.category_stream)
             
-            // Language
             if (!lang.isNullOrEmpty()) {
                 layout.cardLiveLanguage.text = lang.uppercase()
                 layout.cardLiveLanguage.visibility = View.VISIBLE
@@ -521,10 +547,9 @@ class ChannelProfileManager(
                layout.cardLiveLanguage.visibility = View.GONE
             }
 
-            // Tags
-            val tagsContainer = layout.cardInfoBadges // ChipGroup
+            val tagsContainer = layout.cardInfoBadges
             
-            // Clean dynamic tags (keep language & mature views at index 0 & 1)
+            // Language and mature views stay at index 0 and 1
             while (tagsContainer.childCount > 2) {
                 tagsContainer.removeViewAt(2)
             }
@@ -548,31 +573,27 @@ class ChannelProfileManager(
                 }
             }
  
-            // Mature
             layout.cardLiveMature.visibility = if (mature == true) View.VISIBLE else View.GONE
             
-            // Click to watch
             layout.liveStreamCard.setOnClickListener {
                  val currentSlug = activity.currentChannel?.slug
                  val targetSlug = channel.slug
                  
                  if (currentSlug != null && currentSlug == targetSlug && binding.playerScreenContainer.visibility == View.VISIBLE) {
-                     // Already playing this channel - Expand / Show Full Screen
                      if (activity.miniPlayerManager.isMiniPlayerMode) {
                          activity.miniPlayerManager.exitMiniPlayerMode()
                      }
                      binding.playerScreenContainer.visibility = View.VISIBLE
                      activity.updateNavigationBarColor(true)
                      
-                     // IMPORTANT: Update previousScreenId to ensure we come back here
+                     // So back returns here
                      activity.previousScreenId = R.id.channelProfileContainer
                      activity.returnToProfileSlug = targetSlug
                      
-                     // Hide profile temporarily (Activity handles restoration via back)
+                     // The activity restores it on back
                      isChannelProfileVisible = false
                      binding.channelProfileContainer.root.visibility = View.GONE
                  } else {
-                     // Play new channel
                      val item = ChannelItem(
                          id = (channel.id ?: 0).toString(),
                          slug = channel.slug ?: "",
@@ -596,7 +617,6 @@ class ChannelProfileManager(
             layout.liveStreamCard.visibility = View.GONE
             layout.offlineStreamCard.visibility = View.VISIBLE
             
-            // Offline Thumbnail
             val offlineBannerUrl = ChannelItem.getBestImageUrl(channel.offlineBannerImage?.src, channel.offlineBannerImage?.srcset)
                 ?: channel.offlineBannerImage?.url 
                 ?: ChannelItem.getBestImageUrl(channel.bannerImage?.src, channel.bannerImage?.srcset)
@@ -610,7 +630,6 @@ class ChannelProfileManager(
                     .into(layout.offlineThumbnail)
             }
 
-            // Go to Chat Button
             layout.btnGoToChat.setOnClickListener {
                 activity.runOnUiThread {
                     val item = ChannelItem.fromChannelDetailResponse(channel).copy(isLive = true)
@@ -618,22 +637,20 @@ class ChannelProfileManager(
                     val targetSlug = channel.slug
                     
                     if (currentSlug != null && currentSlug == targetSlug && binding.playerScreenContainer.visibility == View.VISIBLE) {
-                        // Already playing this channel - Expand from mini player
                         if (activity.miniPlayerManager.isMiniPlayerMode) {
                             activity.miniPlayerManager.exitMiniPlayerMode()
                         }
                         binding.playerScreenContainer.visibility = View.VISIBLE
                         activity.updateNavigationBarColor(true)
                         
-                        // IMPORTANT: Update previousScreenId to ensure we come back here
+                        // So back returns here
                         activity.previousScreenId = R.id.channelProfileContainer
                         activity.returnToProfileSlug = targetSlug
                         
-                        // Hide profile temporarily (Activity handles restoration via back)
+                        // The activity restores it on back
                         isChannelProfileVisible = false
                         binding.channelProfileContainer.root.visibility = View.GONE
                     } else {
-                        // Play new channel - also ensure full screen
                         activity.returnToProfileSlug = channel.slug
                         activity.previousScreenId = R.id.channelProfileContainer
                         
@@ -647,14 +664,13 @@ class ChannelProfileManager(
             }
         }
         
-        // Follow Button State
         val isSelf = channel.slug == prefs.userSlug
         if (isSelf) {
             binding.channelProfileContainer.root.findViewById<View>(R.id.btnFollow)?.visibility = View.GONE
         } else {
             binding.channelProfileContainer.root.findViewById<View>(R.id.btnFollow)?.visibility = View.VISIBLE
             val isFollowing = userMe?.isFollowing ?: (channel.following == true)
-            activity.currentIsFollowing = isFollowing // Update global state
+            activity.currentIsFollowing = isFollowing
             updateChannelProfileFollowButton(isFollowing)
         }
 
@@ -667,10 +683,8 @@ class ChannelProfileManager(
              }
         }
 
-        // Setup tabs
         setupChannelProfileTabs(channel)
         
-        // Load videos and clips for home tab
         channel.slug?.let { 
             loadChannelVideos(it)
             loadChannelClips(it)
@@ -678,11 +692,14 @@ class ChannelProfileManager(
     }
 
     fun updateChannelProfileFollowButton(isFollowing: Boolean) {
-        // Access via root view to ensure we find the newly added elements
         val container = binding.channelProfileContainer.root
         val btnFollowIcon = container.findViewById<ImageView>(R.id.btnFollowIcon)
         val btnFollowLoader = container.findViewById<ProgressBar>(R.id.btnFollowLoader)
-        val btnFollowContainer = container.findViewById<View>(R.id.btnFollow) // Common View for any container
+        val btnFollowContainer = container.findViewById<View>(R.id.btnFollow)
+
+        val btnFollowText = container.findViewById<TextView>(R.id.btnFollowText)
+        // Words and icon read on the accent (dark on a light accent such as Kick green).
+        val fg = if (isFollowing) Color.WHITE else readableOn(prefs.themeColor)
 
         if (btnFollowIcon != null) {
             btnFollowIcon.visibility = View.VISIBLE
@@ -691,6 +708,12 @@ class ChannelProfileManager(
             } else {
                 btnFollowIcon.setImageResource(R.drawable.ic_person_add)
             }
+            btnFollowIcon.imageTintList = android.content.res.ColorStateList.valueOf(fg)
+        }
+        btnFollowText?.apply {
+            visibility = View.VISIBLE
+            text = activity.getString(if (isFollowing) R.string.following_status else R.string.follow)
+            setTextColor(fg)
         }
         
         btnFollowLoader?.setVisibility(View.GONE)
@@ -698,7 +721,7 @@ class ChannelProfileManager(
         if (btnFollowContainer != null) {
             btnFollowContainer.setEnabled(true)
             if (isFollowing) {
-                 btnFollowContainer.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#1A1A1A"))
+                 btnFollowContainer.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#26FFFFFF"))
             } else {
                  btnFollowContainer.backgroundTintList = android.content.res.ColorStateList.valueOf(prefs.themeColor)
             }
@@ -712,10 +735,129 @@ class ChannelProfileManager(
         val btnFollowContainer = container.findViewById<View>(R.id.btnFollow)
 
         btnFollowIcon?.visibility = View.GONE
+        container.findViewById<TextView>(R.id.btnFollowText)?.visibility = View.GONE
+        btnFollowLoader?.indeterminateTintList = android.content.res.ColorStateList.valueOf(
+            if (activity.currentIsFollowing) Color.WHITE else readableOn(prefs.themeColor)
+        )
         btnFollowLoader?.setVisibility(View.VISIBLE)
         btnFollowContainer?.setEnabled(false)
     }
     
+    /** Black or white, whichever reads on [bg]. */
+    private fun readableOn(bg: Int): Int =
+        if (androidx.core.graphics.ColorUtils.calculateLuminance(bg) > 0.45) Color.parseColor("#0B0C0E") else Color.WHITE
+
+    /** Glass bar that fades in with the channel name once the banner scrolls away, keeping back in reach. */
+    private fun setupProfileTopBar(statusBarHeight: Int) {
+        val layout = binding.channelProfileContainer
+        val bar = layout.profileTopBar
+        bar.setPadding(0, statusBarHeight, 0, 0)
+        bar.glass.sources = { listOf<View>(layout.scrollView) }
+        layout.profileTopBack.setOnClickListener { closeChannelProfile() }
+        layout.btnMore.setOnClickListener { showProfileMenu(it) }
+        layout.btnProfileShare.setOnClickListener { shareChannel() }
+        layout.profileTopMore.setOnClickListener { showProfileMenu(it) }
+        if (profileScrollHooked) return
+        profileScrollHooked = true
+        layout.scrollView.setOnScrollChangeListener { _: androidx.core.widget.NestedScrollView, _: Int, y: Int, _: Int, _: Int ->
+            syncProfileTopBar(y)
+        }
+        syncProfileTopBar(layout.scrollView.scrollY)
+    }
+
+    private var profileScrollHooked = false
+
+    private fun syncProfileTopBar(scrollY: Int) {
+        val layout = binding.channelProfileContainer
+        val bar = layout.profileTopBar
+        val banner = layout.profileBannerFrame.height.takeIf { it > 0 } ?: 210.dpToPx(activity.resources)
+        val barH = bar.height.takeIf { it > 0 } ?: 56.dpToPx(activity.resources)
+        val start = banner - barH - 24.dpToPx(activity.resources)
+        val f = ((scrollY - start) / (24f * activity.resources.displayMetrics.density)).coerceIn(0f, 1f)
+        bar.alpha = f
+        bar.visibility = if (f > 0f) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun shareChannel() {
+        val slug = loadedChannel?.slug ?: loadedProfileSlug ?: return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "https://kick.com/$slug")
+        }
+        activity.startActivity(Intent.createChooser(send, activity.getString(R.string.share_via)))
+    }
+
+    /** The banner's ⋮: copy or share the channel's link, on a glass menu over the profile. */
+    private fun showProfileMenu(anchor: View) {
+        val slug = loadedChannel?.slug ?: loadedProfileSlug ?: return
+        val url = "https://kick.com/$slug"
+        val d = activity.resources.displayMetrics.density
+        val list = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
+        }
+        lateinit var popup: dev.xacnio.kciktv.mobile.ui.glass.GlassPopup
+        fun row(icon: Int, label: String, action: () -> Unit) {
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (12 * d).toInt())
+                background = androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.bg_item_ripple)
+                setOnClickListener {
+                    popup.dismiss()
+                    action()
+                }
+            }
+            row.addView(ImageView(activity).apply {
+                setImageResource(icon)
+                imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#D9FFFFFF"))
+            }, LinearLayout.LayoutParams((20 * d).toInt(), (20 * d).toInt()))
+            row.addView(TextView(activity).apply {
+                text = label
+                textSize = 14.5f
+                setTextColor(Color.WHITE)
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = (14 * d).toInt()
+            })
+            list.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        row(R.drawable.ic_copy, activity.getString(R.string.copy_link)) {
+            val cm = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Kick", url))
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                Toast.makeText(activity, url, Toast.LENGTH_SHORT).show()
+            }
+        }
+        row(R.drawable.ic_share, activity.getString(R.string.share_via)) { shareChannel() }
+        val ch = loadedChannel
+        val chatroomId = ch?.chatroom?.id
+        if (ch != null && chatroomId != null && !dev.xacnio.kciktv.shared.chats.ChatsHub.contains(slug)) {
+            row(R.drawable.ic_nav_chats, activity.getString(R.string.chats_add_to)) {
+                activity.chatsScreenManager.addKnown(
+                    dev.xacnio.kciktv.shared.chats.ChatsHub.Room(
+                        slug = slug,
+                        name = ch.user?.username ?: slug,
+                        avatar = ch.user?.profilePic,
+                        channelId = ch.id ?: 0,
+                        chatroomId = chatroomId,
+                        verified = ch.verified == true,
+                    )
+                )
+            }
+        }
+        // An end-to-end encrypted message to the channel's owner (another KCIKTV user).
+        val ownerName = ch?.user?.username
+        if (ownerName != null && activity.prefs.isLoggedIn && (ch.userId ?: ch.user?.id) != activity.prefs.userId) {
+            row(R.drawable.ic_lock, activity.getString(R.string.secure_message_user)) {
+                dev.xacnio.kciktv.mobile.ui.chats.SecureInbox.startWith(activity, ownerName)
+            }
+        }
+        popup = dev.xacnio.kciktv.mobile.ui.glass.GlassPopup(
+            activity, list, (220 * d).toInt(), { listOf<View>(binding.channelProfileContainer.scrollView) },
+        )
+        popup.showAsDropDown(anchor, (6 * d).toInt())
+    }
+
     private fun setupChannelProfileTabs(channel: ChannelDetailResponse) {
         val layout = binding.channelProfileContainer
         val tabLayout = layout.channelTabs
@@ -726,7 +868,6 @@ class ChannelProfileManager(
         tabLayout.addTab(tabLayout.newTab().setText(activity.getString(R.string.tab_videos)))
         tabLayout.addTab(tabLayout.newTab().setText(activity.getString(R.string.tab_clips)))
         
-        // About tab items
         val bioText = channel.user?.bio ?: activity.getString(R.string.no_channel_info)
         dev.xacnio.kciktv.mobile.util.MarkdownUtils.parseAndSetMarkdown(layout.aboutText, bioText)
         loadChannelAbout(channel.slug ?: "")
@@ -759,17 +900,13 @@ class ChannelProfileManager(
         val emptyText = layout.videosEmptyText
         val videosHeader = layout.videosSection.getChildAt(0) // Header layout
         
-        // Setup Videos Tab RecyclerView (Grid)
-        // Update layout manager or create if null
         setupResponsiveGrid(allVideosRecyclerView)
         val spacing = 8.dpToPx(activity.resources)
         allVideosRecyclerView.setPadding(spacing, spacing, spacing, spacing)
         allVideosRecyclerView.clipToPadding = false
         
-        // For Home Tab Videos Section - Use Responsive Grid
         setupResponsiveGrid(homeRecyclerView)
 
-        // Initialize Profile Refresh Layout (Centralized)
         layout.refreshProfile.setColorSchemeColors(Color.parseColor("#53FC18"))
         layout.refreshProfile.setOnRefreshListener {
             val activeTab = layout.channelTabs.selectedTabPosition
@@ -788,15 +925,12 @@ class ChannelProfileManager(
             layout.channelTabs.getTabAt(2)?.select()
         }
 
-        // Only show shimmer if not already pulling-to-refresh
         if (!layout.refreshProfile.isRefreshing) {
             allVideosRecyclerView.visibility = View.GONE
             shimmer.visibility = View.VISIBLE
             shimmer.startShimmer()
             
-            // Offline time shimmer
             try {
-                // Try to access via binding dynamically or findviewbyid if binding not regen
                 val offlineShimmer = layout.root.findViewById<dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout>(R.id.offlineLastStreamShimmer)
                 offlineShimmer?.visibility = View.VISIBLE
                 offlineShimmer?.startShimmer()
@@ -811,7 +945,6 @@ class ChannelProfileManager(
                     shimmer.stopShimmer()
                     shimmer.visibility = View.GONE
                     
-                    // Stop offline time shimmer
                     try {
                         val offlineShimmer = layout.root.findViewById<dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout>(R.id.offlineLastStreamShimmer)
                         offlineShimmer?.stopShimmer()
@@ -828,7 +961,6 @@ class ChannelProfileManager(
                         homeRecyclerView.visibility = View.VISIBLE
                         emptyText.visibility = View.GONE
                         
-                        // Update Last Stream Time from latest video
                         val latestVideo = videos.first()
                         val videoCreatedAt = latestVideo.video?.createdAt ?: latestVideo.createdAt
                         val startTime = dev.xacnio.kciktv.shared.util.TimeUtils.parseIso8601ToMillis(videoCreatedAt)
@@ -846,7 +978,6 @@ class ChannelProfileManager(
                              
                              layout.offlineLastStreamTime.text = activity.getString(R.string.last_stream_time, relativeTime)
                         } else {
-                             // Fallback if date parsing fails but video exists
                              layout.offlineLastStreamTime.text = activity.getString(R.string.currently_offline)
                         }
                         
@@ -859,7 +990,6 @@ class ChannelProfileManager(
                         }
                         homeRecyclerView.adapter = homeAdapter
                         
-                        // 2. Videos Tab
                         allVideosRecyclerView.visibility = View.VISIBLE
                         val allAdapter = dev.xacnio.kciktv.shared.ui.adapter.ChannelVideoAdapter(videos, prefs) { video ->
                              val channel = loadedChannel ?: activity.currentChannel
@@ -899,25 +1029,21 @@ class ChannelProfileManager(
         val emptyText = layout.clipsEmptyText
         val clipsHeader = layout.clipsSection.getChildAt(0) // Header layout
         
-        // Setup Grid for Clips Tab
         setupResponsiveGrid(allClipsRecyclerView)
         val spacing = 8.dpToPx(activity.resources)
         allClipsRecyclerView.setPadding(spacing, spacing, spacing, spacing)
         allClipsRecyclerView.clipToPadding = false
         
-        // For Home Tab Clips Section - Use Responsive Grid
         setupResponsiveGrid(homeRecyclerView)
 
-        // Header click -> Switch to Clips Tab (index 3)
         clipsHeader.setOnClickListener {
             layout.channelTabs.getTabAt(3)?.select()
         }
 
-        // Init Filters once
         setupClipFilters(channelSlug)
 
         lifecycleScope.launch {
-            // 1. Fetch Popular for Home Tab (views, all time)
+            // Home tab: most viewed of all time
             repository.getChannelClips(channelSlug, sort = "view", time = "all").onSuccess { data ->
                 withContext(Dispatchers.Main) {
                     val clips = data.clips
@@ -939,7 +1065,6 @@ class ChannelProfileManager(
                 }
             }
 
-            // 2. Fetch Initial for Clips Tab
             refreshAllClipsTab(channelSlug)
         }
     }
@@ -947,14 +1072,13 @@ class ChannelProfileManager(
     private fun setupClipFilters(channelSlug: String) {
         val layout = binding.channelProfileContainer
         
-        // Only reset filters if channel changed
         if (lastFilterSlug != channelSlug) {
             layout.chipGroupSort.check(R.id.chipSortPop)
             layout.chipGroupTime.check(R.id.chipTimeAll)
             lastFilterSlug = channelSlug
         }
 
-        // Always update listeners to capture correct channelSlug
+        // Re-set each time so the listener captures the current channelSlug
         val listener = { _: com.google.android.material.chip.ChipGroup, checkedIds: List<Int> ->
             if (checkedIds.isNotEmpty()) {
                 refreshAllClipsTab(channelSlug)
@@ -984,18 +1108,15 @@ class ChannelProfileManager(
             else -> "all"
         }
 
-        // Store current filter params for pagination
         currentClipsSort = sort
         currentClipsTime = time
         clipsProfileSlug = channelSlug
 
-        // Reset pagination state
         clipsNextCursor = null
         clipsCurrentList.clear()
         clipsIsLoading = false
         layout.clipsLoadingMore.visibility = View.GONE
 
-        // Show Shimmer if not pulling-to-refresh
         if (!layout.refreshProfile.isRefreshing) {
             allClipsRecyclerView.visibility = View.GONE
             shimmer.visibility = View.VISIBLE
@@ -1021,7 +1142,6 @@ class ChannelProfileManager(
                     clipsAdapter = adapter
                     allClipsRecyclerView.adapter = adapter
                     
-                    // Setup NestedScrollView listener for pagination
                     setupNestedScrollListener(layout)
                 }
             }.onFailure {
@@ -1041,14 +1161,12 @@ class ChannelProfileManager(
         nestedScrollView.setOnScrollChangeListener { v: androidx.core.widget.NestedScrollView, _, scrollY, _, _ ->
             val childHeight = v.getChildAt(0)?.height ?: 0
             val scrollViewHeight = v.height
-            val bottomThreshold = 500 // Increased threshold for better responsiveness
+            val bottomThreshold = 500
             
-            // Check if near the bottom
             if (scrollY + scrollViewHeight >= childHeight - bottomThreshold) {
-                // Check which tab is active
                 val activeTab = layout.channelTabs.selectedTabPosition
                 
-                // Tab 3 = Clips tab
+                // Tab 3 = Clips
                 if (activeTab == 3 && !clipsNextCursor.isNullOrEmpty() && !clipsIsLoading) {
                     android.util.Log.d("ChannelProfile", "Scroll triggered loadMoreClips()")
                     loadMoreClips()
@@ -1064,7 +1182,6 @@ class ChannelProfileManager(
         clipsIsLoading = true
         val layout = binding.channelProfileContainer
         
-        // Show loading indicator
         layout.clipsLoadingMore.visibility = View.VISIBLE
         
         lifecycleScope.launch {
@@ -1072,7 +1189,6 @@ class ChannelProfileManager(
                 withContext(Dispatchers.Main) {
                     layout.clipsLoadingMore.visibility = View.GONE
                     
-                    // Filter out duplicates based on clip ID
                     val existingIds = clipsCurrentList.map { it.id }.toSet()
                     val newClips = data.clips.filter { it.id !in existingIds }
                     
@@ -1196,19 +1312,16 @@ class ChannelProfileManager(
         android.util.Log.d("ChannelProfileManager", "  isMiniPlayerMode=${activity.miniPlayerManager.isMiniPlayerMode}")
         android.util.Log.d("ChannelProfileManager", "  isChannelProfileVisible=$isChannelProfileVisible")
         
-        // If player is visible (full or mini), let activity handle back first
         if (binding.playerScreenContainer.visibility == View.VISIBLE) {
             android.util.Log.d("ChannelProfileManager", "  -> return false (player visible)")
             return false
         }
         
-        // If mini player mode is active, let activity handle it
         if (activity.miniPlayerManager.isMiniPlayerMode) {
             android.util.Log.d("ChannelProfileManager", "  -> return false (miniPlayerMode)")
             return false
         }
         
-        // If profile is visible and no player, close the profile
         if (isChannelProfileVisible) {
             android.util.Log.d("ChannelProfileManager", "  -> closeChannelProfile(), return true")
             closeChannelProfile()

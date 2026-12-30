@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small accent pill button (e.g. the title bar's sign-in). -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33000000">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#53FC18" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
+</ripple>

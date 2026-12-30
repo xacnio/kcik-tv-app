@@ -1,13 +1,3 @@
-/**
- * File: DragToMiniPlayerManager.kt
- *
- * Description: Manages the interactive drag-to-minimize gesture for the video player.
- * It handles touch events to track the drag, applies real-time transformations (scale, translation, fade)
- * to UI elements, and animates the transition between full-screen and mini-player modes.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.animation.Animator
@@ -19,24 +9,19 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 
-/**
- * Manages the interactive drag-to-minimize gesture.
- * When the user drags down on the video player, the video follows the finger,
- * shrinks toward the mini-player size, while other UI elements fade out smoothly.
- */
+/** Drag-down on the player: the video follows the finger and shrinks into the mini player while the rest fades. */
 class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
 
     private val binding = activity.binding
 
-    // Drag state
     var isDragToMiniActive = false
         private set
     private var dragStartRawX = 0f
     private var dragStartRawY = 0f
     private var isDragging = false
-    private var directionLocked = false // Once we determine direction, lock it
-    private var isHorizontalGesture = false // If true, this is a horizontal gesture - ignore
-    private val DRAG_THRESHOLD = 20f // px threshold before drag begins
+    private var directionLocked = false
+    private var isHorizontalGesture = false
+    private val DRAG_THRESHOLD = 20f // px
 
     // Layout measurements cached at drag start
     private var originalVideoWidth = 0
@@ -45,37 +30,33 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
     private var screenHeight = 0
     private var screenWidth = 0
 
-    // Mini player target dimensions (must match MiniPlayerManager values)
+    // Must match MiniPlayerManager.
     private val MINI_WIDTH_DP = 200f
     private val MINI_HEIGHT_DP = 112f
     private val MINI_MARGIN_END_DP = 16f
     private val MINI_MARGIN_BOTTOM_DP = 112f
 
-    // Drag progress threshold to complete transition (0.0 - 1.0)
+    /** Matches MiniPlayerManager.enterMiniPlayerMode. */
+    private val MINI_ELEVATION = 151f
+
+    // Progress (0..1) past which release completes the transition.
     private val COMPLETE_THRESHOLD = 0.35f
-    // Velocity threshold - if fast enough, complete even if below position threshold
+    // px/s; a faster downward fling completes regardless of progress.
     private val VELOCITY_THRESHOLD = 800f
 
-    // Track velocity
     private var lastMoveY = 0f
     private var lastMoveTime = 0L
     private var currentVelocityY = 0f
 
-    /**
-     * Called from PlayerGestureManager on ACTION_DOWN.
-     * Stores the initial touch position for potential drag.
-     */
     fun onTouchDown(rawX: Float, rawY: Float): Boolean {
-        // Don't start drag if already in mini player mode, fullscreen, landscape, or theatre mode
+        // Not in mini player, fullscreen, landscape or theatre mode.
         if (activity.miniPlayerManager.isMiniPlayerMode) return false
         if (activity.isFullscreen) return false
         if (activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) return false
         if (activity.fullscreenToggleManager.isTheatreMode) return false
-        // Don't start if player isn't visible
         if (binding.playerScreenContainer.visibility != View.VISIBLE) return false
-        // Don't enter mini player if stream is definitively offline
-        if (!activity.isStreamActive) return false
-        // Don't start if the error overlay (retry/details) is showing — nothing to minimize to
+        if (!activity.isStreamActiveOrOpening) return false
+        // Error overlay showing: nothing to minimize.
         if (activity.isErrorStateActive) return false
 
         dragStartRawX = rawX
@@ -89,9 +70,6 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         return true
     }
 
-    /**
-     * Called on ACTION_MOVE. Returns true if this manager is handling the drag.
-     */
     fun onTouchMove(rawX: Float, rawY: Float): Boolean {
         if (activity.miniPlayerManager.isMiniPlayerMode) return false
         if (activity.isFullscreen) return false
@@ -102,23 +80,19 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         val deltaX = rawX - dragStartRawX
         val deltaY = rawY - dragStartRawY
 
-        // Direction lock: determine if this is a horizontal or vertical gesture
         if (!directionLocked && (kotlin.math.abs(deltaX) > DRAG_THRESHOLD || kotlin.math.abs(deltaY) > DRAG_THRESHOLD)) {
             directionLocked = true
             isHorizontalGesture = kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY)
         }
 
-        // If horizontal gesture or upward, don't handle
         if (isHorizontalGesture) return false
         if (deltaY < 0) {
             if (isDragging) {
-                // User dragged back up past start - snap to 0 progress
                 updateDragProgress(0f)
             }
-            return isDragging // Keep intercepting if we already started
+            return isDragging
         }
 
-        // Calculate velocity
         val now = System.currentTimeMillis()
         val dt = now - lastMoveTime
         if (dt > 0) {
@@ -128,7 +102,6 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         lastMoveTime = now
 
         if (!isDragging && directionLocked && !isHorizontalGesture && deltaY > DRAG_THRESHOLD) {
-            // Start dragging
             isDragging = true
             isDragToMiniActive = true
             beginDrag()
@@ -142,9 +115,6 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         return false
     }
 
-    /**
-     * Called on ACTION_UP / ACTION_CANCEL. Decides whether to complete or cancel transition.
-     */
     fun onTouchUp(rawY: Float): Boolean {
         if (!isDragging) {
             isDragToMiniActive = false
@@ -157,7 +127,6 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
 
         isDragging = false
 
-        // Complete if progress > threshold OR velocity is high enough (fast fling down)
         if (progress > COMPLETE_THRESHOLD || currentVelocityY > VELOCITY_THRESHOLD) {
             animateToMiniPlayer(progress)
         } else {
@@ -167,16 +136,12 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         return true
     }
 
-    /**
-     * Initialize drag state - cache original dimensions.
-     */
     private fun beginDrag() {
         val videoContainer = binding.videoContainer
         originalVideoWidth = videoContainer.width
         originalVideoHeight = videoContainer.height
 
         if (originalVideoWidth == 0 || originalVideoHeight == 0) {
-            // Safety: can't calculate transforms without dimensions
             isDragging = false
             isDragToMiniActive = false
             return
@@ -189,29 +154,26 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         screenHeight = binding.root.height
         screenWidth = binding.root.width
 
-        // Hide overlays immediately as drag begins
         binding.videoOverlay.visibility = View.GONE
         binding.videoTopBar.visibility = View.GONE
         binding.playPauseOverlay.visibility = View.GONE
 
-        // Stop overlay auto-hide
         activity.hideOverlay()
         activity.stopProgressUpdater()
 
-        // Bring player container to front to prevent background views (like Feed) from overlapping 
-        // when they become visible during drag animation
+        // Keeps background views (like the feed) from overlapping during the drag.
         binding.playerScreenContainer.bringToFront()
         binding.videoContainer.bringToFront()
-        // Lift the WHOLE player subtree above the home header + divider (root-level views with
-        // elevation 30/31dp) while dragging, so they don't render over the shrinking,
-        // semi-transparent video as the background fades in. videoContainer is nested inside
-        // playerScreenContainer, so the container's Z is what must outrank the root-level divider.
+        // Lift the player subtree above the root-level home header and divider (elevation 30/31dp) so they
+        // don't draw over the semi-transparent video. videoContainer is nested, so the container's Z counts.
         binding.playerScreenContainer.translationZ = 40f * activity.resources.displayMetrics.density
+
+        // The surface buffer keeps its size while the frame shrinks: resizing re-creates it and flashes.
+        activity.miniPlayerManager.holdSurfaceSize(true)
+        // Restore the full display rate now: the mode switch is unseen in motion but flickers at the end.
+        activity.playerManager.releasePlaybackRefreshCap()
     }
 
-    /**
-     * Updates the visual state based on drag distance.
-     */
     private fun updateDragProgress(deltaY: Float) {
         val maxDrag = screenHeight * 0.6f
         val progress = (deltaY / maxDrag).coerceIn(0f, 1f)
@@ -219,43 +181,47 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         applyProgress(progress)
     }
 
-    /**
-     * Applies visual state for a given progress value (0.0 = full, 1.0 = mini).
-     */
+    /** 0 = full player, 1 = mini player. */
     private fun applyProgress(progress: Float) {
         if (originalVideoWidth == 0 || originalVideoHeight == 0) return
 
         val density = activity.resources.displayMetrics.density
         val videoContainer = binding.videoContainer
 
-        // --- Video Container Transform ---
-        val miniWidthPx = MINI_WIDTH_DP * density
-        val miniHeightPx = MINI_HEIGHT_DP * density
+        val miniWidthPx = activity.miniPlayerManager.miniWidthPx().toFloat()
+        val miniHeightPx = activity.miniPlayerManager.miniHeightPx().toFloat()
 
-        // Scale down from full to mini size
         val scaleX = 1f - progress * (1f - miniWidthPx / originalVideoWidth)
         val scaleY = 1f - progress * (1f - miniHeightPx / originalVideoHeight)
         val scale = kotlin.math.min(scaleX, scaleY)
 
         videoContainer.scaleX = scale
         videoContainer.scaleY = scale
+        // The mini player's shadow grows in, so it doesn't pop in at the end.
+        videoContainer.elevation = MINI_ELEVATION * progress
+        if (progress > 0f) activity.miniPlayerManager.frameAtScale(scale, progress)
+        else activity.miniPlayerManager.applyFrame(false)
 
-        // Pivot at top-right corner so it scales towards bottom-right
+        // Pivot at top-right so it scales towards the bottom-right.
         videoContainer.pivotX = originalVideoWidth.toFloat()
         videoContainer.pivotY = 0f
 
-        // Translation Y: move down towards the mini player position
-        val marginBottom = MINI_MARGIN_BOTTOM_DP * density
-        val targetY = screenHeight - marginBottom - (miniHeightPx) - originalVideoTop
+        val marginBottom = activity.miniPlayerManager.miniBottomMarginPx().toFloat()
+        // Target is inside the player screen's padding (clear of system bars), so there is no jump at handoff.
+        val parent = videoContainer.parent as View
+        val targetY = parent.height - parent.paddingBottom - marginBottom - miniHeightPx - videoContainer.top
         videoContainer.translationY = targetY * progress
 
-        // Translation X stays at 0 since pivot is at right edge and margins handle positioning
         val marginEnd = MINI_MARGIN_END_DP * density
-        // The video needs to shift right to account for the margin
-        videoContainer.translationX = -marginEnd * progress
+        val targetX = (parent.width - parent.paddingRight - marginEnd) - videoContainer.right
+        videoContainer.translationX = targetX * progress
 
-        // --- Fade out other UI elements ---
-        // Chat, action bar etc. fade out faster than drag progress
+        applyFades(progress)
+    }
+
+    /** The player's own parts fade out, the screen behind fades in. */
+    private fun applyFades(progress: Float) {
+        // Chat, action bar etc. fade faster than the drag.
         val fadeAlpha = (1f - progress * 2.5f).coerceIn(0f, 1f)
 
         binding.chatContainer.alpha = fadeAlpha
@@ -267,16 +233,14 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         }
         binding.loadingIndicator.alpha = fadeAlpha
 
-        // Also fade the pinned gifts
         if (binding.pinnedGiftsBlur.visibility == View.VISIBLE) {
             binding.pinnedGiftsBlur.alpha = fadeAlpha
         }
 
-        // --- Fade in background screens ---
         if (progress > 0.1f) {
             val bgAlpha = ((progress - 0.1f) / 0.3f).coerceIn(0f, 1f)
 
-            // Show header and bottom nav with fade (only if NOT going to channel profile OR feed)
+            // Header and bottom nav only if not going to a channel profile or feed.
             val isGoingToProfile = activity.channelProfileManager.isChannelProfileVisible
                     || activity.screenBeforePlayer == MobilePlayerActivity.AppScreen.CHANNEL_PROFILE
             
@@ -295,9 +259,10 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
                     binding.mobileHeader.visibility = View.VISIBLE
                     binding.mobileHeader.alpha = 0f
                 }
+                layered(binding.mobileHeader)
                 binding.mobileHeader.alpha = bgAlpha
             } else {
-                // Explicitly ensure header is hidden if going to profile, feed, or category details
+                // Keep the header hidden for profile, feed or category details.
                  if (binding.mobileHeader.visibility == View.VISIBLE) {
                      binding.mobileHeader.visibility = View.GONE
                  }
@@ -307,7 +272,8 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
                 binding.bottomNavContainer.visibility = View.VISIBLE
                 binding.bottomNavContainer.alpha = 0f
             }
-            if (!isGoingToProfile && !isGoingToFeed) binding.bottomNavContainer.alpha = bgAlpha
+            // The bar itself stays hidden: it flows back in as liquid once the mini player is set.
+            if (!isGoingToProfile && !isGoingToFeed) binding.bottomNavContainer.alpha = 0f
 
             if (binding.bottomNavGradient.visibility != View.VISIBLE && !isGoingToProfile && !isGoingToFeed) {
                 binding.bottomNavGradient.visibility = View.VISIBLE
@@ -315,8 +281,7 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
             }
             if (!isGoingToProfile && !isGoingToFeed) binding.bottomNavGradient.alpha = bgAlpha
 
-            // Show the correct background screen based on screenBeforePlayer
-            // PRIORITIZE Feeds based on active state to avoid "Home appears then Feed appears" glitch
+            // Check active feeds first so home doesn't flash before the feed.
             val bgView: View? = if (isStreamFeedActive) {
                 activity.streamFeedManager.feedRootView
             } else if (isClipFeedActive) {
@@ -327,6 +292,7 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
                     MobilePlayerActivity.AppScreen.CLIP_FEED -> activity.clipFeedManager.feedRootView
                     MobilePlayerActivity.AppScreen.BROWSE -> binding.browseScreenContainer.root
                     MobilePlayerActivity.AppScreen.FOLLOWING -> binding.followingScreenContainer.root
+                    MobilePlayerActivity.AppScreen.CHATS -> binding.chatsScreenContainer.root
                     MobilePlayerActivity.AppScreen.CHANNEL_PROFILE -> binding.channelProfileContainer.root
                     MobilePlayerActivity.AppScreen.CATEGORY_DETAILS -> binding.categoryDetailsContainer.root
                     else -> binding.homeScreenContainer.root
@@ -338,22 +304,23 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
                 bgView.alpha = 0f
             }
             if (bgView != null) {
+                layered(bgView)
                 bgView.alpha = bgAlpha
             }
         }
 
-        // Background color transition: from opaque dark to transparent
         val bgAlphaInt = ((1f - progress) * 255).toInt().coerceIn(0, 255)
         binding.playerScreenContainer.setBackgroundColor(Color.argb(bgAlphaInt, 15, 15, 15))
     }
 
-    /**
-     * Animate from current progress to full mini player state.
-     */
-    private fun animateToMiniPlayer(currentProgress: Float) {
+    private fun animateToMiniPlayer(
+        currentProgress: Float,
+        durationMs: Long = ((1f - currentProgress) * 250).toLong().coerceIn(100, 250),
+        ease: android.animation.TimeInterpolator = DecelerateInterpolator(),
+    ) {
         val animator = ValueAnimator.ofFloat(currentProgress, 1f)
-        animator.duration = ((1f - currentProgress) * 250).toLong().coerceIn(100, 250)
-        animator.interpolator = DecelerateInterpolator()
+        animator.duration = durationMs
+        animator.interpolator = ease
 
         animator.addUpdateListener { animation ->
             val progress = animation.animatedValue as Float
@@ -362,27 +329,39 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
 
         animator.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
-                // Prevent glitch: Hide these immediately before resetting alphas
-                // This ensures they don't flash visible for a frame when alpha is reset to 1f
+                // Hide before resetting alphas so they don't flash for a frame.
                 binding.chatContainer.visibility = View.GONE
                 binding.actionBar.visibility = View.GONE
                 binding.infoPanel.visibility = View.GONE
                 binding.loadingIndicator.visibility = View.GONE
                 binding.pinnedGiftsBlur.visibility = View.GONE
 
-                // Reset all visual transforms
-                resetVideoTransforms()
+                // Reset all visual transforms; the frame stays on, the mini player takes it over.
+                resetVideoTransforms(keepFrame = true)
                 resetAlphas()
 
-                // Ensure we have a slug to return to (same logic as back handler)
+                // Same slug fallback as the back handler.
                 if (activity.returnToProfileSlug == null && activity.currentChannel != null) {
                     activity.returnToProfileSlug = activity.currentChannel?.slug
                 }
 
-                // Use the full closePlayerToProfile flow which handles:
-                // 1. Entering mini player mode
-                // 2. Restoring the previous screen (home, browse, following, etc.)
+                // Enters mini player mode and restores the previous screen.
                 activity.closePlayerToProfile()
+                if (!activity.miniPlayerManager.isMiniPlayerMode) {
+                    // The player closed instead (offline): nothing floats.
+                    activity.miniPlayerManager.applyFrame(false)
+                    activity.miniPlayerManager.holdSurfaceSize(false)
+                }
+
+                // The bottom bar comes back as a drop rising and spreading into it.
+                if (binding.bottomNavContainer.visibility == View.VISIBLE) {
+                    NavMelt.form(
+                        binding.bottomNavContainer,
+                        binding.navGlassPill,
+                        listOf(binding.btnNavHome, binding.btnNavBrowse, binding.btnNavFollowing, binding.btnNavChats, binding.btnNavSearch)
+                            .filter { it.visibility == View.VISIBLE },
+                    )
+                }
 
                 isDragToMiniActive = false
             }
@@ -391,9 +370,118 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         animator.start()
     }
 
-    /**
-     * Animate from current progress back to full player state.
-     */
+    /** Back on the full player: plays the drag-down transition. False if the mini player isn't possible now. */
+    fun animateFromBack(): Boolean {
+        if (isDragToMiniActive) return true
+        if (dev.xacnio.kciktv.mobile.ui.motion.Motion.reduced) return false
+        if (!onTouchDown(0f, 0f)) return false
+        if (activity.vodManager.currentPlaybackMode == VodManager.PlaybackMode.CLIP &&
+            activity.clipFeedManager.isFeedActive
+        ) return false
+        beginDrag()
+        if (originalVideoWidth == 0 || originalVideoHeight == 0) return false
+        isDragToMiniActive = true
+        animateToMiniPlayer(0f, 380L, android.view.animation.PathInterpolator(0.3f, 0f, 0.1f, 1f))
+        return true
+    }
+
+    /** Mini player tapped: grows into the full player while the screen behind fades. [exit] lays out the
+     *  full player (hides the screen behind, which is shown again for the flight). */
+    fun animateExpand(exit: () -> Unit) {
+        val mm = activity.miniPlayerManager
+        val vc = binding.videoContainer
+        if (isDragToMiniActive || !mm.isMiniPlayerMode || vc.width <= 0 || !vc.isAttachedToWindow ||
+            dev.xacnio.kciktv.mobile.ui.motion.Motion.reduced
+        ) {
+            exit()
+            return
+        }
+        isDragToMiniActive = true
+        // Where the mini player is on screen now (dragged, resized or not).
+        val at = IntArray(2)
+        vc.getLocationInWindow(at)
+        val fromX = at[0].toFloat()
+        val fromY = at[1].toFloat()
+        val fromW = vc.width * vc.scaleX
+        val fromH = vc.height * vc.scaleY
+
+        // The bar melts away; its copy is taken now because exit hides it right after.
+        val nav = binding.bottomNavContainer
+        val melt = if (nav.isShown && nav.alpha > 0f) {
+            NavMelt(
+                activity.window.decorView as android.view.ViewGroup, nav, binding.navGlassPill,
+                listOf(binding.btnNavHome, binding.btnNavBrowse, binding.btnNavFollowing, binding.btnNavChats, binding.btnNavSearch)
+                    .filter { it.visibility == View.VISIBLE },
+            ).also { it.start() }
+        } else null
+
+        mm.expanding = true
+        mm.holdSurfaceSize(true)
+        exit()
+        if (mm.isMiniPlayerMode) {
+            // It didn't open (nothing to play): no flight.
+            mm.expanding = false
+            melt?.restore()
+            isDragToMiniActive = false
+            return
+        }
+        // Drawn above the home header while it flies; the screen behind stays for now.
+        binding.playerScreenContainer.translationZ = 40f * activity.resources.displayMetrics.density
+        applyFades(1f)
+
+        vc.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (vc.viewTreeObserver.isAlive) vc.viewTreeObserver.removeOnPreDrawListener(this)
+                val w = vc.width
+                val h = vc.height
+                if (w <= 0 || h <= 0) {
+                    finishExpand(melt)
+                    return true
+                }
+                originalVideoWidth = w
+                originalVideoHeight = h
+                vc.getLocationInWindow(at)
+                val dx = fromX - (at[0] - vc.translationX)
+                val dy = fromY - (at[1] - vc.translationY)
+                val sx = fromW / w
+                val sy = fromH / h
+                vc.pivotX = 0f
+                vc.pivotY = 0f
+                fun place(e: Float) {
+                    val k = 1f - e
+                    val scale = sx + (1f - sx) * e
+                    vc.scaleX = scale
+                    vc.scaleY = sy + (1f - sy) * e
+                    vc.translationX = dx * k
+                    vc.translationY = dy * k
+                    if (k > 0f) mm.frameAtScale(scale, k) else mm.applyFrame(false)
+                    vc.elevation = MINI_ELEVATION * k
+                    applyFades(k)
+                }
+                place(0f)
+                ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 400L
+                    interpolator = android.view.animation.PathInterpolator(0.3f, 0f, 0.1f, 1f)
+                    addUpdateListener { place(it.animatedValue as Float) }
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) = finishExpand(melt)
+                    })
+                    start()
+                }
+                return true
+            }
+        })
+    }
+
+    private fun finishExpand(melt: NavMelt?) {
+        resetVideoTransforms()
+        restoreUIState()
+        activity.miniPlayerManager.expanding = false
+        backToFull()
+        melt?.release()
+        isDragToMiniActive = false
+    }
+
     private fun animateBackToFull(currentProgress: Float) {
         val animator = ValueAnimator.ofFloat(currentProgress, 0f)
         animator.duration = (currentProgress * 300).toLong().coerceIn(100, 300)
@@ -408,6 +496,7 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
             override fun onAnimationEnd(animation: Animator) {
                 resetVideoTransforms()
                 restoreUIState()
+                backToFull()
                 isDragToMiniActive = false
             }
         })
@@ -415,39 +504,51 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         animator.start()
     }
 
-    /**
-     * Cancel drag and restore everything immediately.
-     */
     private fun cancelDrag() {
         isDragging = false
         isDragToMiniActive = false
         resetVideoTransforms()
         restoreUIState()
+        backToFull()
     }
 
-    /**
-     * Reset video container visual transforms to default.
-     */
-    private fun resetVideoTransforms() {
+    /** Surface follows its layout again and the display rate fits the stream. */
+    private fun backToFull() {
+        activity.miniPlayerManager.holdSurfaceSize(false)
+        activity.playerManager.reapplyPlaybackRefreshCap()
+    }
+
+    private fun resetVideoTransforms(keepFrame: Boolean = false) {
         val videoContainer = binding.videoContainer
         videoContainer.scaleX = 1f
         videoContainer.scaleY = 1f
         videoContainer.translationX = 0f
         videoContainer.translationY = 0f
-        // Restore the player-subtree z-lift applied at drag start so the home header/divider
-        // layer normally again once we're back to full player or mini.
+        if (!keepFrame) {
+            activity.miniPlayerManager.applyFrame(false)
+            videoContainer.elevation = 0f
+        }
+        // Undo the drag-start z-lift.
         binding.playerScreenContainer.translationZ = 0f
-        // Reset pivot to center
         if (originalVideoWidth > 0 && originalVideoHeight > 0) {
             videoContainer.pivotX = (originalVideoWidth / 2f)
             videoContainer.pivotY = (originalVideoHeight / 2f)
         }
     }
 
-    /**
-     * Reset alpha values on all affected views.
-     */
+    /** Fading views draw once into a hardware layer and are only blended; plain alpha would redraw the
+     *  whole screen into a fresh layer every frame. */
+    private val layers = HashSet<View>()
+    private fun layered(v: View) {
+        if (layers.add(v)) v.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+    }
+    private fun unlayer() {
+        layers.forEach { it.setLayerType(View.LAYER_TYPE_NONE, null) }
+        layers.clear()
+    }
+
     private fun resetAlphas() {
+        unlayer()
         binding.chatContainer.alpha = 1f
         binding.actionBar.alpha = 1f
         binding.infoPanel.alpha = 1f
@@ -456,7 +557,6 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         binding.bottomNavContainer.alpha = 1f
         binding.bottomNavGradient.alpha = 1f
         binding.pinnedGiftsBlur.alpha = 1f
-        // Reset alpha on all possible background screens
         binding.homeScreenContainer.root.alpha = 1f
         binding.searchContainer.alpha = 1f
         binding.browseScreenContainer.root.alpha = 1f
@@ -467,30 +567,23 @@ class DragToMiniPlayerManager(private val activity: MobilePlayerActivity) {
         activity.clipFeedManager.feedRootView?.alpha = 1f
     }
 
-    /**
-     * Restore UI elements that were faded during drag (cancel/snap-back).
-     */
     private fun restoreUIState() {
         resetAlphas()
 
-        // Restore background
         binding.playerScreenContainer.setBackgroundColor(Color.parseColor("#0f0f0f"))
 
-        // Hide home UI elements that shouldn't be visible during player mode
         binding.mobileHeader.visibility = View.GONE
         binding.bottomNavContainer.visibility = View.GONE
         binding.bottomNavGradient.visibility = View.GONE
 
-        // Hide any background screen that was made visible during drag
         if (!activity.isHomeScreenVisible) {
             binding.homeScreenContainer.root.visibility = View.GONE
         }
-        // These screens should never be visible behind the full player
         binding.searchContainer.visibility = View.GONE
         binding.browseScreenContainer.root.visibility = View.GONE
         binding.followingScreenContainer.root.visibility = View.GONE
         binding.categoryDetailsContainer.root.visibility = View.GONE
-        // Channel profile: only hide if it was shown just for the drag preview
+        // Only hide the channel profile if it was shown just for the drag preview.
         if (!activity.channelProfileManager.isChannelProfileVisible) {
             binding.channelProfileContainer.root.visibility = View.GONE
         }

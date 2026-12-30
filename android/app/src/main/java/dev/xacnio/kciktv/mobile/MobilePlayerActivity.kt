@@ -1,14 +1,3 @@
-/**
- * File: MobilePlayerActivity.kt
- *
- * Description: The central activity for the mobile player experience. It orchestrates video playback,
- * chat integration, detailed channel information, and user interactions. This class manages the
- * lifecycle of the player, handles orientation changes, and coordinates various UI managers for
- * a seamless viewing experience.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile
 
 import android.annotation.SuppressLint
@@ -189,29 +178,22 @@ import dev.xacnio.kciktv.mobile.ui.player.OverlayControlManager
 import dev.xacnio.kciktv.R
 import dev.xacnio.kciktv.BuildConfig
 
-/**
- * MobilePlayerActivity - Portrait-first mobile streaming experience
- * Features:
- * - Video player at top (16:9)
- * - Live chat below
- * - Bottom sheet for channel switching
- * - Fullscreen mode (landscape)
- */
+/** Portrait-first phone UI: player on top, chat below, landscape fullscreen. */
 class MobilePlayerActivity : FragmentActivity() {
 
-    // Navigation State Enum
-    // Search is deliberately absent: it is an overlay above whichever screen is showing, so it
-    // never becomes the current screen and is never restored as one.
+    // Search is absent on purpose: it's an overlay above any screen, never a screen itself.
     enum class AppScreen {
         HOME,
         BROWSE,
         CATEGORY_DETAILS,
         FOLLOWING,
+        CHATS,
         CHANNEL_PROFILE,
         STREAM_FEED,
         CLIP_FEED,
         COLLECTIBLES,
-        DROPS
+        DROPS,
+        REWARDS_HUB
     }
 
     internal lateinit var binding: ActivityMobilePlayerBinding
@@ -220,10 +202,8 @@ class MobilePlayerActivity : FragmentActivity() {
     private val updateRepository = dev.xacnio.kciktv.shared.data.repository.UpdateRepository()
     internal var currentAppTypeface: android.graphics.Typeface? = null
     
-    // Analytics (Privacy-focused)
     internal val analytics: AnalyticsManager by lazy { AnalyticsManager.getInstance(this) }
 
-    // Player
     internal lateinit var playerManager: dev.xacnio.kciktv.mobile.ui.player.PlayerManager
     internal var ivsPlayer: Player?
         get() = if (::playerManager.isInitialized) playerManager.ivsPlayer else null
@@ -241,12 +221,10 @@ class MobilePlayerActivity : FragmentActivity() {
     internal var dvrVideoUuid: String? = null
     internal var currentVodTitle: String? = null
     internal var currentDvrTitle: String? = null
-    // System enforced limit (delegated)
     private var forcedQualityLimit: String?
         get() = if (::playerManager.isInitialized) playerManager.forcedQualityLimit else null
         set(value) { if (::playerManager.isInitialized) playerManager.forcedQualityLimit = value }
 
-    // Chat
     internal lateinit var chatEventHandler: dev.xacnio.kciktv.mobile.ui.chat.ChatEventHandler
     internal lateinit var chatConnectionManager: dev.xacnio.kciktv.mobile.ui.chat.ChatConnectionManager
     private var currentChatroomId: Long? = null
@@ -254,12 +232,11 @@ class MobilePlayerActivity : FragmentActivity() {
     private var currentUserSender: dev.xacnio.kciktv.shared.data.model.ChatSender?
         get() = chatStateManager.currentUserSender
         set(value) { chatStateManager.currentUserSender = value }
-    internal var currentChatErrorMessage: String? = null // Persist chat error across PiP
+    internal var currentChatErrorMessage: String? = null // survives PiP
     internal var isChatPausedForLowBattery = false
     internal var chatWasDisconnected = false
     private var keepingChatAliveInBackground = false
 
-    // Channels
     internal var allChannels = mutableListOf<ChannelItem>()
     internal var currentChannel: ChannelItem? = null
     internal val chatAdapter get() = chatUiManager.chatAdapter
@@ -297,13 +274,13 @@ class MobilePlayerActivity : FragmentActivity() {
     internal lateinit var webViewManager: dev.xacnio.kciktv.mobile.ui.player.WebViewManager
     internal lateinit var dailyRewardManager: dev.xacnio.kciktv.mobile.ui.reward.DailyRewardManager
     internal lateinit var collectiblesManager: dev.xacnio.kciktv.mobile.ui.collectibles.CollectiblesManager
+    internal lateinit var rewardsHubManager: dev.xacnio.kciktv.mobile.ui.rewards.RewardsHubManager
     internal lateinit var dropsManager: dev.xacnio.kciktv.mobile.ui.drops.DropsManager
-    // Tracks login state across onResume() boundaries. If this flips, the auth WebView's KPSDK
-    // session was initialized for a different identity (or none) — see WebViewManager.resetForAuthStateChange.
+    // A flip means the auth WebView's KPSDK session was set up for another identity;
+    // see WebViewManager.resetForAuthStateChange.
     private var lastKnownLoggedIn: Boolean = false
-    // Tracks the active account id so onResume can detect mid-session account switches.
     private var lastKnownActiveAccountId: Long = 0L
-    internal var isHomeScreenVisible = true // Start with home screen visible
+    internal var isHomeScreenVisible = true
     internal val isSettingsVisible: Boolean
         get() = if (::settingsPanelManager.isInitialized) settingsPanelManager.isSettingsVisible else false
     internal var isErrorStateActive = false
@@ -330,7 +307,6 @@ class MobilePlayerActivity : FragmentActivity() {
         dev.xacnio.kciktv.mobile.ui.player.PlaybackControlManager(this, binding, mainHandler)
     }
 
-    // Missing Fields
     internal var miniPlayerTranslationX = 0f
     internal var miniPlayerTranslationY = 0f
     internal var currentLoyaltyPoints: Int
@@ -356,7 +332,7 @@ class MobilePlayerActivity : FragmentActivity() {
     internal var currentIsFollowing = false
     internal var isSubscribedToCurrentChannel = false
     internal var isSubscriptionEnabled = true
-    internal var isModeratorOrOwner = false // Can manage pinned messages
+    internal var isModeratorOrOwner = false
     internal var isChannelOwner = false // Can always change title/category even offline
     internal var isBannedFromCurrentChannel = false
     internal var isCheckingBanStatus = false
@@ -366,21 +342,21 @@ class MobilePlayerActivity : FragmentActivity() {
     internal var isPermanentBan = false
     internal var timeoutExpirationMillis: Long = 0
     
-    // Screen Data Loading Flags
     internal var previousScreenId: Int = R.id.homeScreenContainer
     
-    // New Navigation State
     internal var currentScreen: AppScreen = AppScreen.HOME
     internal var screenBeforePlayer: AppScreen = AppScreen.HOME
 
     fun setCurrentScreen(screen: AppScreen) {
-        // Always enforce navigation visibility based on screen type
         val navVisibility = when (screen) {
             AppScreen.HOME,
             AppScreen.BROWSE,
-            AppScreen.FOLLOWING -> View.VISIBLE
+            AppScreen.FOLLOWING,
+            AppScreen.CHATS -> View.VISIBLE
             else -> View.GONE
         }
+        // The Chats tab is shown by ChatsScreenManager.show(); any other screen puts it away.
+        if (screen != AppScreen.CHATS && ::binding.isInitialized) chatsScreenManager.hide()
         binding.bottomNavContainer.visibility = navVisibility
         binding.bottomNavGradient.visibility = navVisibility
         if (navVisibility == View.VISIBLE) {
@@ -391,19 +367,18 @@ class MobilePlayerActivity : FragmentActivity() {
         if (currentScreen != screen) {
             android.util.Log.d("MobilePlayerNav", "State Change: $currentScreen -> $screen")
             currentScreen = screen
+            syncHeaderGlass()
 
-            // Navigating away closes the search overlay for good — clearing its input and keyboard,
-            // not just hiding it, so it can't reappear over the wrong screen
+            // Close (not just hide) search so it can't reappear over the wrong screen.
             if (::searchUiManager.isInitialized) searchUiManager.closeSearch()
             
-            // Log screen view (anonymous - only screen name)
             analytics.logScreenView(screen.name)
             
-            // Sync bottom nav visuals to match the current screen
             val navIndex = when (screen) {
                 AppScreen.HOME -> 0
                 AppScreen.BROWSE, AppScreen.CATEGORY_DETAILS -> 1
                 AppScreen.FOLLOWING -> 2
+                AppScreen.CHATS -> 3
                 else -> -1
             }
             if (navIndex >= 0) {
@@ -443,6 +418,9 @@ class MobilePlayerActivity : FragmentActivity() {
     // Home/Browse re-clear their own scroll listeners on data load, so they call this from
     // inside those listeners instead of one attached here directly (see setupBottomNavScrollBehavior).
     internal fun handleBottomNavScroll(currentScrollY: Int) {
+        if (currentScreen == AppScreen.HOME || currentScreen == AppScreen.FOLLOWING || currentScreen == AppScreen.CHATS) {
+            updateHeaderGlass(currentScrollY)
+        }
         if (binding.bottomNavContainer.visibility != View.VISIBLE) return
 
         val deltaY = currentScrollY - bottomNavLastScrollY
@@ -452,6 +430,66 @@ class MobilePlayerActivity : FragmentActivity() {
             deltaY > 8 && currentScrollY > 12 && bottomNavIsVisible -> hideBottomNav()
             deltaY < -8 && !bottomNavIsVisible -> showBottomNav()
             currentScrollY <= 0 && !bottomNavIsVisible -> showBottomNav()
+        }
+    }
+
+    // The title bar is clear at the top of a page (the logo floats over it) and turns to glass,
+    // with its hairline, once content scrolls beneath it; the logo eases a little smaller then.
+    private var headerPresenceTarget = -1f
+    private var headerPresenceAnim: android.animation.ValueAnimator? = null
+
+    internal fun updateHeaderGlass(scrollY: Int, animate: Boolean = true) {
+        if (!::binding.isInitialized) return
+        val target = if (scrollY > 4 * resources.displayMetrics.density) 1f else 0f
+        if (target == headerPresenceTarget) return
+        headerPresenceTarget = target
+        headerPresenceAnim?.cancel()
+        if (!animate || binding.mobileHeader.visibility != View.VISIBLE) {
+            applyHeaderPresence(target)
+            return
+        }
+        headerPresenceAnim = android.animation.ValueAnimator.ofFloat(binding.mobileHeader.glass.presence, target).apply {
+            duration = 240L
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener { applyHeaderPresence(it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    private fun applyHeaderPresence(p: Float) {
+        binding.mobileHeader.glass.presence = p
+        val logo = binding.kickLogo
+        logo.pivotX = 0f
+        logo.pivotY = logo.height / 2f
+        val scale = 1f - 0.1f * p
+        logo.scaleX = scale
+        logo.scaleY = scale
+    }
+
+    private fun syncHeaderGlass() {
+        if (!::binding.isInitialized) return
+        val y = when (currentScreen) {
+            AppScreen.HOME -> binding.homeScreenContainer.homeScrollView.scrollY
+            AppScreen.FOLLOWING -> binding.followingScreenContainer.followingScrollView.scrollY
+            AppScreen.CHATS -> binding.chatsScreenContainer.chatsScrollView.scrollY
+            AppScreen.BROWSE -> 0
+            else -> Int.MAX_VALUE
+        }
+        updateHeaderGlass(y, animate = binding.mobileHeader.visibility == View.VISIBLE)
+    }
+
+    private fun scrollCurrentPageToTop() {
+        when (currentScreen) {
+            AppScreen.HOME -> binding.homeScreenContainer.homeScrollView.smoothScrollTo(0, 0)
+            AppScreen.FOLLOWING -> binding.followingScreenContainer.followingScrollView.smoothScrollTo(0, 0)
+            AppScreen.CHATS -> chatsScreenManager.scrollToTop()
+            AppScreen.BROWSE -> {
+                val b = binding.browseScreenContainer
+                listOf(b.browseLiveChannelsRecycler, b.browseCategoriesRecycler, b.browseClipsRecycler)
+                    .firstOrNull { it.visibility == View.VISIBLE }
+                    ?.smoothScrollToPosition(0)
+            }
+            else -> Unit
         }
     }
 
@@ -467,6 +505,10 @@ class MobilePlayerActivity : FragmentActivity() {
 
         val followingScrollView = binding.followingScreenContainer.followingScrollView
         followingScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            handleBottomNavScroll(scrollY)
+        }
+
+        binding.chatsScreenContainer.chatsScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             handleBottomNavScroll(scrollY)
         }
 
@@ -492,7 +534,28 @@ class MobilePlayerActivity : FragmentActivity() {
     internal var followingDataLoaded = false
     internal var returnToProfileSlug: String? = null
     private var lastBackPressTime: Long = 0
+
+    /** Where a picked WireGuard `.conf` goes (the settings sheet that asked for it). */
+    internal var onWireGuardConfPicked: ((android.net.Uri?) -> Unit)? = null
+    internal val wireGuardConfPicker = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val to = onWireGuardConfPicked
+        onWireGuardConfPicked = null
+        to?.invoke(uri)
+    }
     
+    /** A device's link code scanned (encrypted messages → Devices → Link a device). */
+    internal val secureLinkScanner = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { r ->
+        val code = r.data?.getStringExtra(dev.xacnio.kciktv.mobile.ui.settings.qr.QRScannerActivity.EXTRA_RESULT)
+        if (r.resultCode == RESULT_OK && code != null) {
+            if (dev.xacnio.kciktv.mobile.ui.chats.SecureKeyTransfer.looksLikeKey(code)) dev.xacnio.kciktv.mobile.ui.chats.SecureKeyTransfer.onKeyScanned(this, code)
+            else dev.xacnio.kciktv.mobile.ui.chats.SecureInbox.onLinkScanned(this, code)
+        }
+    }
+
     internal fun setForcedQualityLimit(limit: String?) {
         forcedQualityLimit = limit
         checkAndApplyQualityLimit()
@@ -502,24 +565,20 @@ class MobilePlayerActivity : FragmentActivity() {
         playerManager.checkAndApplyQualityLimit()
     }
     
-    // Ban Data
     internal var currentChannelBans: List<dev.xacnio.kciktv.shared.data.model.BanItem> = emptyList()
 
-    // Browse Pagination
     private var currentBrowseCategoryPage = 1
     private var isBrowseCategoriesLoading = false
     private var hasMoreBrowseCategories = true
     private var browseCategoriesList = mutableListOf<dev.xacnio.kciktv.shared.data.model.TopCategory>()
     private var browseCategoriesAdapter: RecyclerView.Adapter<*>? = null
 
-    // Browse Live Pagination
     private var nextBrowseLiveCursor: String? = null
     private var isBrowseLiveLoading = false
     private var hasMoreBrowseLive = true
     private var browseLiveChannelsList = mutableListOf<ChannelItem>()
     private var browseLiveAdapter: RecyclerView.Adapter<*>? = null
 
-    // VOD/DVR Mode - seek to live edge when switching from live to DVR
     internal var shouldSeekToLiveEdge: Boolean
         get() = if (::playerManager.isInitialized) playerManager.shouldSeekToLiveEdge else false
         set(value) { if (::playerManager.isInitialized) playerManager.shouldSeekToLiveEdge = value }
@@ -531,26 +590,14 @@ class MobilePlayerActivity : FragmentActivity() {
         get() = mentionsManager.lastSeenMentionCount
         set(value) { mentionsManager.lastSeenMentionCount = value }
     private var isEmoteConverting = false
-    private val emoteTagPattern = java.util.regex.Pattern.compile("\\[emote:(\\d+):([^\\]]+)\\]")
 
-    /**
-     * Check if device should be treated as a tablet.
-     * Uses physical screen diagonal size in inches.
-     * Tablets are typically >= 7 inches diagonal.
-     * NOTE: We don't use R.bool.is_tablet because it fails when window is portrait on Windows.
-     */
+    /** sw720dp; R.bool.is_tablet misreports when the window is portrait on Windows. */
     internal fun isTabletOrLargeWindow(): Boolean {
-        // Use strict sw720dp to distinguish real tablets from high-DPI phones
         return resources.configuration.smallestScreenWidthDp >= 720
     }
 
-    /**
-     * Check if auto-rotation is allowed.
-     * Returns true if system auto-rotate is enabled (rotation lock is off).
-     * Works for both phones and tablets.
-     */
+    /** True when system auto-rotate is on (rotation lock off). */
     internal fun isRotationAllowed(): Boolean {
-        // Check system auto-rotate setting
         val autoRotateEnabled = android.provider.Settings.System.getInt(
             contentResolver,
             android.provider.Settings.System.ACCELEROMETER_ROTATION,
@@ -560,20 +607,15 @@ class MobilePlayerActivity : FragmentActivity() {
         return autoRotateEnabled
     }
     
-    /**
-     * Set orientation to sensor mode only if rotation is allowed.
-     * Otherwise sets to portrait for phones, user preference for tablets.
-     */
+    /** Sensor orientation if auto-rotate is on, else portrait on phones and unchanged on tablets. */
     internal fun setAllowedOrientation() {
         if (isRotationAllowed()) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
         } else {
-            // Rotation lock is on - use portrait for phones, keep current for tablets
             if (!isTabletOrLargeWindow()) {
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
         }
-        // For tablets with rotation lock, don't change orientation
     }
 
     internal fun updateTimeoutOverlayContent() {
@@ -610,7 +652,6 @@ class MobilePlayerActivity : FragmentActivity() {
         get() = chatStateManager.currentPrediction
         set(value) { chatStateManager.currentPrediction = value }
         
-    // Blerp Persistence Cache
     internal var cachedBlerpFragment: BlerpBottomSheetFragment? = null
     internal val blerpCleanupHandler = Handler(Looper.getMainLooper())
     internal val blerpCleanupRunnable = Runnable {
@@ -625,22 +666,42 @@ class MobilePlayerActivity : FragmentActivity() {
     
     fun startBlerpCleanupTimer() {
         blerpCleanupHandler.removeCallbacks(blerpCleanupRunnable)
-        // 3 minutes = 180,000ms
         blerpCleanupHandler.postDelayed(blerpCleanupRunnable, 180_000L)
+    }
+
+    /** Native soundboard sheet behind the Blerp button. */
+    internal val blerpNativeSheet by lazy { dev.xacnio.kciktv.mobile.ui.blerp.BlerpNativeSheet(this) }
+
+    /** Blerp's web page: the soundboard by default, or [page] (sign-in, a sound, a purchase points can't cover). */
+    fun openBlerpWebSheet(page: String? = null) {
+        val url = page ?: currentBlerpUrl ?: return
+        blerpCleanupHandler.removeCallbacks(blerpCleanupRunnable)
+        val cached = cachedBlerpFragment
+        if (cached != null && page != null && cached.arguments?.getString("url") != page) {
+            // A different page opens in a fresh sheet; the cached one keeps the soundboard.
+            if (cached.isAdded) cached.dismissAllowingStateLoss()
+            cachedBlerpFragment = null
+        }
+        if (cachedBlerpFragment == null) {
+            cachedBlerpFragment = BlerpBottomSheetFragment.newInstance(url)
+        }
+        cachedBlerpFragment?.let { fragment ->
+            if (!fragment.isAdded) {
+                fragment.show(supportFragmentManager, "blerp_sheet")
+            }
+        }
     }
 
     fun cancelBlerpCleanupTimer() {
         blerpCleanupHandler.removeCallbacks(blerpCleanupRunnable)
     }
 
-    // Blerp channel points ticker
     internal var currentBlerpOwnerId: String? = null
     internal var currentBlerpPointsDisabled = false
     // Reward cadence reported by the channel (standardMS)
     internal var currentBlerpStandardMs: Long? = null
     private var blerpEarnJob: kotlinx.coroutines.Job? = null
 
-    /** Shows the viewer's point balance on the Blerp button, or hides it when there is none. */
     fun updateBlerpPointsBadge(points: Int?) {
         runOnUiThread {
             if (points == null || currentBlerpPointsDisabled) {
@@ -666,10 +727,7 @@ class MobilePlayerActivity : FragmentActivity() {
         }
     }
 
-    /**
-     * Mirrors the Blerp extension's watch-time reward: one tick per standardMS while the player
-     * screen is alive. Always restarts the interval, so call it when the channel changes.
-     */
+    /** Mirrors Blerp's watch-time reward (one tick per standardMS); always restarts, so call on channel change. */
     fun startBlerpEarnTicker(channelOwnerId: String) {
         stopBlerpEarnTicker()
         if (!prefs.blerpEnabled) return
@@ -690,7 +748,6 @@ class MobilePlayerActivity : FragmentActivity() {
                         failures = 0
                         result.totalPoints?.let { updateBlerpPointsBadge(it) }
                         updateBlerpManualRewardHint(result.showManualButton)
-                        // Prefer the channel's own cadence when Blerp reports one
                         result.intervalMs?.also { currentBlerpStandardMs = it }
                             ?: currentBlerpStandardMs
                             ?: Constants.Blerp.EARN_INTERVAL_MS
@@ -713,7 +770,12 @@ class MobilePlayerActivity : FragmentActivity() {
         }
     }
 
-    /** Resumes ticking only if idle, so returning from VOD doesn't discard accumulated watch time. */
+    /** Lets the native panel re-query the channel if the viewer went to sign in. */
+    fun onBlerpWebClosed() {
+        blerpNativeSheet.onWebClosed()
+    }
+
+    /** Resumes only if idle, so returning from VOD keeps accumulated watch time. */
     fun ensureBlerpEarnTicker() {
         if (blerpEarnJob?.isActive == true) return
         currentBlerpOwnerId?.let { startBlerpEarnTicker(it) }
@@ -724,11 +786,8 @@ class MobilePlayerActivity : FragmentActivity() {
         blerpEarnJob = null
     }
 
-    // Bottom Sheet
-
     internal val activeBottomSheets = mutableListOf<com.google.android.material.bottomsheet.BottomSheetDialog>()
 
-    // Handlers
     internal val mainHandler = Handler(Looper.getMainLooper())
     internal val hideOverlayRunnable = Runnable { 
         hideOverlay()
@@ -741,16 +800,17 @@ class MobilePlayerActivity : FragmentActivity() {
         if (::binding.isInitialized) binding.infoStreamTitle.isSelected = true 
     }
     
+    internal val liveCatchUpManager: dev.xacnio.kciktv.mobile.ui.player.LiveCatchUpManager by lazy {
+        dev.xacnio.kciktv.mobile.ui.player.LiveCatchUpManager(this)
+    }
+
     internal val playbackStatusManager: dev.xacnio.kciktv.mobile.ui.player.PlaybackStatusManager by lazy {
         dev.xacnio.kciktv.mobile.ui.player.PlaybackStatusManager(this)
     }
 
-    // Viewer count polling
-
-    // Viewer count polling
     internal var currentLivestreamId: Long? = null
     internal val viewerCountHandler = Handler(Looper.getMainLooper())
-    private val VIEWER_COUNT_INTERVAL = 60_000L // 60 seconds
+    private val VIEWER_COUNT_INTERVAL = 60_000L
     internal val viewerCountRunnable = object : Runnable {
         override fun run() {
             fetchCurrentViewerCount()
@@ -758,7 +818,6 @@ class MobilePlayerActivity : FragmentActivity() {
         }
     }
 
-    // PIP & Background Audio Support
     internal lateinit var playbackNotificationManager: dev.xacnio.kciktv.mobile.ui.player.PlaybackNotificationManager
     internal var isBackgroundAudioEnabled: Boolean
         get() = if (::playbackNotificationManager.isInitialized) playbackNotificationManager.isBackgroundAudioEnabled else false
@@ -782,7 +841,6 @@ class MobilePlayerActivity : FragmentActivity() {
     internal val CONTROL_TYPE_LIVE = 2
     internal val CONTROL_TYPE_AUDIO_ONLY = 3
     internal val CONTROL_TYPE_MUTE = 4
-    // Notification constants moved to dev.xacnio.kciktv.mobile.ui.player.PlaybackNotificationManager
     internal val NOTIFICATION_ID = dev.xacnio.kciktv.mobile.ui.player.PlaybackNotificationManager.NOTIFICATION_ID
 
     companion object {
@@ -794,7 +852,6 @@ class MobilePlayerActivity : FragmentActivity() {
     private var hasProfileChanges: Boolean = false
     private var currentIdentityChannelId: Long = 0L
     
-    // PiP State Tracking
     internal lateinit var pipStateManager: dev.xacnio.kciktv.mobile.ui.player.PipStateManager
     private var exitedPipMode: Boolean
         get() = if (::pipStateManager.isInitialized) pipStateManager.exitedPipMode else false
@@ -803,7 +860,6 @@ class MobilePlayerActivity : FragmentActivity() {
         get() = if (::pipStateManager.isInitialized) pipStateManager.isExplicitAudioSwitch else false
         set(value) { if (::pipStateManager.isInitialized) pipStateManager.isExplicitAudioSwitch = value }
 
-    // Managers
     internal val mentionsManager by lazy {
         dev.xacnio.kciktv.mobile.ui.chat.MentionsManager(this, binding, prefs)
     }
@@ -893,6 +949,10 @@ class MobilePlayerActivity : FragmentActivity() {
         dev.xacnio.kciktv.mobile.ui.sheet.MessageActionsSheetManager(this)
     }
 
+    internal val leaderboardSheetManager by lazy {
+        dev.xacnio.kciktv.mobile.ui.chat.LeaderboardSheetManager(this)
+    }
+
     internal val userActionsSheetManager by lazy {
         dev.xacnio.kciktv.mobile.ui.sheet.UserActionsSheetManager(this)
     }
@@ -902,7 +962,6 @@ class MobilePlayerActivity : FragmentActivity() {
     }
 
     override fun attachBaseContext(newBase: Context) {
-        // Apply saved language before context is attached
         val prefs = AppPreferences(newBase)
         val savedLang = prefs.language
         
@@ -939,8 +998,6 @@ class MobilePlayerActivity : FragmentActivity() {
                     parent: android.view.View?, name: String,
                     context: android.content.Context, attrs: android.util.AttributeSet
                 ): android.view.View? {
-                    // Use android.widget. prefix for simple (unqualified) names;
-                    // fully-qualified names (containing '.') need no prefix.
                     val prefix = if (!name.contains('.')) "android.widget." else null
                     val view = try {
                         if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -973,29 +1030,24 @@ class MobilePlayerActivity : FragmentActivity() {
         }
 
         super.onCreate(savedInstanceState)
+        dev.xacnio.kciktv.shared.chats.ChatsHub.init(this)
         prefs = AppPreferences(this)
         dev.xacnio.kciktv.shared.data.api.RetrofitClient.refreshProxy(prefs)
 
-        // Subscribe to thermal pressure so FloatingEmote/EmoteCombo/chat-flush can
-        // back off auxiliary work when the device gets hot. NOT a quality knob —
-        // stream bitrate/resolution stay untouched.
+        // Lets floating emotes, combos and chat flush back off when hot; stream quality is untouched.
         dev.xacnio.kciktv.shared.util.ThermalMonitor.start(this)
 
 
         binding = ActivityMobilePlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Force LTR layout regardless of language (Arabic text will still render RTL naturally)
+        // Force LTR regardless of language; RTL text still renders RTL.
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         
-        // Enable edge-to-edge display for transparent navigation bar
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         window.navigationBarColor = Color.TRANSPARENT
 
-        // Use a physical spinning rotation animation (like YouTube)
-        // when the activity rotates between portrait and landscape. Because configChanges
-        // declares "orientation", the activity is not recreated on rotation, but the window
-        // server still plays its system-level rotation transition.
+        // Rotate-style transition: configChanges keeps the activity alive, but the window server still animates.
         try {
             val lp = window.attributes
             lp.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_ROTATE
@@ -1005,16 +1057,15 @@ class MobilePlayerActivity : FragmentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         
-        // Apply system bar insets to bottom navigation container
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.bottomNavContainer) { view, windowInsets ->
             val insets = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             val params = view.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-            params.bottomMargin = insets.bottom + 12.dpToPx(resources)
+            // 6dp + the container's 6dp padding (room for the lens to swell past the bar).
+            params.bottomMargin = insets.bottom + 6.dpToPx(resources)
             view.layoutParams = params
             windowInsets
         }
         
-        // Also adjust gradient view height to cover system nav bar
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.bottomNavGradient) { view, windowInsets ->
             val insets = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             val params = view.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
@@ -1023,33 +1074,81 @@ class MobilePlayerActivity : FragmentActivity() {
             windowInsets
         }
         
-        // Also adjust header top padding for status bar
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.mobileHeader) { view, windowInsets ->
             val insets = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             val density = resources.displayMetrics.density
-            val extraTop = (12 * density).toInt()
-            val extraBottom = (12 * density).toInt()
+            val extraTop = (8 * density).toInt()
+            val extraBottom = (8 * density).toInt()
             
-            // Add status bar height + extra top padding, and some bottom padding for breathing room
             view.setPadding(view.paddingLeft, insets.top + extraTop, view.paddingRight, extraBottom)
             windowInsets
         }
         
-        // Apply system bar insets to player screen container for status bar and navigation bar padding
+        applyGlassPreference()
+
+        // The glass only needs a backdrop while one of the tab screens is what it lies over: under
+        // the full-size player (or on screens with nothing beneath) it skips the work.
+        val glassIdle = {
+            // In mini player mode the player layer stays full size but transparent over the screens.
+            val player = binding.playerScreenContainer
+            player.visibility == View.VISIBLE && player.translationY == 0f && player.alpha >= 1f && player.scaleX >= 1f &&
+                !(::miniPlayerManager.isInitialized && miniPlayerManager.isMiniPlayerMode)
+        }
+        // What lies under the glass: the tab screens (siblings of the bars, never their parents).
+        val tabScreens = {
+            listOf(
+                binding.homeScreenContainer.root,
+                binding.browseScreenContainer.root,
+                binding.followingScreenContainer.root,
+                binding.chatsScreenContainer.root,
+            )
+        }
+        listOf(binding.mobileHeader.glass, binding.navGlassPill.glass, binding.btnNavSearch.glass, binding.searchPanel.glass)
+            .forEach {
+                it.hiddenWhen = glassIdle
+                it.sources = tabScreens
+            }
+        // The bottom bar is thick glass: its edges bend what passes beneath (Android 13+; flat before).
+        val density = resources.displayMetrics.density
+        binding.navGlassPill.glass.apply {
+            refraction = 18f * density
+            refractionAmount = 20f * density
+        }
+        binding.btnNavSearch.glass.apply {
+            blurRadius = 16f * density
+            refraction = 16f * density
+            refractionAmount = 16f * density
+        }
+        binding.navIndicator.glass.hiddenWhen = glassIdle
+        syncHeaderGlass()
+        binding.kickLogo.setOnClickListener { scrollCurrentPageToTop() }
+        // The chat's input dock and the pinned message are glass over the chat.
+        chatDock.install()
+        chatDock.autoFold = prefs.chatAutoFoldInput
+        infoPanelExpander.install()
+        dev.xacnio.kciktv.mobile.ui.motion.Motion.userReduced = prefs.reduceAnimations
+        dev.xacnio.kciktv.mobile.download.DownloadsUi.install(this)
+
+        // Home, Browse and Following lie under the glass header: their content starts below it
+        // and scrolls up beneath it.
+        binding.mobileHeader.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val height = bottom - top
+            if (height > 0 && height != underHeaderInset) {
+                underHeaderInset = height
+                applyUnderHeaderInset(height)
+            }
+        }
+
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.playerScreenContainer) { view, windowInsets ->
             val insets = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             view.setPadding(view.paddingLeft, insets.top, view.paddingRight, insets.bottom)
             windowInsets
         }
         
-        // Apply keyboard (IME) insets to chat container so chat input appears above keyboard
-        // Apply keyboard (IME) insets to chat container so chat input appears above keyboard
+        // IME insets so the chat input sits above the keyboard.
         setupChatContainerInsetsListener()
         setupBottomNavScrollBehavior()
         
-        // --- Custom Spacing Fixes ---
-        
-        // Category Details: Add status bar padding to top
         ViewCompat.setOnApplyWindowInsetsListener(binding.categoryDetailsContainer.root) { view, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(view.paddingLeft, insets.top, view.paddingRight, view.paddingBottom)
@@ -1063,6 +1162,13 @@ class MobilePlayerActivity : FragmentActivity() {
             windowInsets
         }
 
+        // Rewards hub: same as Collectibles
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rewardsHubContainer.root) { view, windowInsets ->
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(view.paddingLeft, insets.top, view.paddingRight, insets.bottom)
+            windowInsets
+        }
+
         // Drops: same as Collectibles
         ViewCompat.setOnApplyWindowInsetsListener(binding.dropsContainer.root) { view, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -1070,7 +1176,6 @@ class MobilePlayerActivity : FragmentActivity() {
             windowInsets
         }
 
-        // Browse & Following: Add navigation bar padding to bottom of scrollable content
         val bottomPaddingViews = listOf(
             binding.browseScreenContainer.browseCategoriesRecycler,
             binding.browseScreenContainer.browseLiveChannelsRecycler,
@@ -1084,48 +1189,41 @@ class MobilePlayerActivity : FragmentActivity() {
         bottomPaddingViews.forEach { view ->
             ViewCompat.setOnApplyWindowInsetsListener(view) { v, windowInsets ->
                 val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
-                // Base padding of 130dp to clear the floating bottom nav
+                // Clears the floating bottom nav.
                 val basePadding = 130.dpToPx(resources) 
                 v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, basePadding + insets.bottom)
                 windowInsets
             }
         }
         
-        // Initialize Firebase Analytics (Privacy-focused - no personal data collected)
         analytics.initialize()
         
-        // Allow auto-rotation on tablets (if system rotation lock is off)
         setAllowedOrientation()
         analytics.setAnalyticsEnabled(prefs.analyticsEnabled)
         analytics.logAppOpen()
 
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // 1. Emote Panel
                 if (::binding.isInitialized && binding.emotePanelContainer.visibility == View.VISIBLE) {
                     emotePanelManager.toggleEmotePanel(false)
                     return
                 }
 
-                // 1b. Chat Settings Panel
                 if (chatSettingsSheetManager.isPanelShowing()) {
                     chatSettingsSheetManager.dismissPanel()
                     return
                 }
 
-                // 1c. Video Settings Panel
                 if (videoSettingsDialogManager.isPanelShowing()) {
                     videoSettingsDialogManager.dismissPanel()
                     return
                 }
 
-                // 2. Settings Panel
                 if (isSettingsVisible) {
                     hideSettingsPanel()
                     return
                 }
 
-                // 3. Side Chat / Fullscreen
                 if (::fullscreenToggleManager.isInitialized) {
                     if (fullscreenToggleManager.isSideChatVisible) {
                         fullscreenToggleManager.hideSideChat()
@@ -1137,33 +1235,27 @@ class MobilePlayerActivity : FragmentActivity() {
                     }
                 }
 
-                // 4. Default
                 isEnabled = false
                 onBackPressedDispatcher.onBackPressed()
             }
         })
 
-        // Note: FLAG_KEEP_SCREEN_ON is now managed dynamically in playerListener
-        // It's added when playing and removed when paused/idle
-
-        // setupPlayerControls() - called later
-
         setupPlayerControls()
 
-        // Custom Navigation Logic to replace invisible BottomNavigationView
         binding.root.post {
             try {
-                // Initial visuals
+                fitNavTabs()
                 updateNavVisuals(0)
 
-                val navButtons = listOf(binding.btnNavHome, binding.btnNavBrowse, binding.btnNavFollowing)
+                val navButtons = listOf(binding.btnNavHome, binding.btnNavBrowse, binding.btnNavFollowing, binding.btnNavChats)
                 val navIds = listOf(
                     dev.xacnio.kciktv.R.id.nav_home,
                     dev.xacnio.kciktv.R.id.nav_browse,
-                    dev.xacnio.kciktv.R.id.nav_following
+                    dev.xacnio.kciktv.R.id.nav_following,
+                    dev.xacnio.kciktv.R.id.nav_chats
                 )
+                chatsScreenManager.setup()
 
-                // Click listeners for tab buttons (these switch the active tab)
                 for (i in navButtons.indices) {
                     navButtons[i].setOnClickListener {
                         handleNavigation(navIds[i])
@@ -1173,7 +1265,11 @@ class MobilePlayerActivity : FragmentActivity() {
                     }
                 }
 
-                // Search opens an overlay — does not switch the active tab
+                glassNav.pressable(binding.btnNavSearch)
+                // Press the selected tab to swell the lens, or drag it along the bar.
+                glassNav.attachTouch()
+
+                // Search opens an overlay; it doesn't switch the active tab.
                 binding.btnNavSearch.setOnClickListener {
                     searchUiManager.showSearchScreen()
                 }
@@ -1182,7 +1278,6 @@ class MobilePlayerActivity : FragmentActivity() {
             }
         }
 
-        // Check for What's New on first launch of this version
         binding.root.post {
             if (prefs.lastSeenWhatsNewVersion != dev.xacnio.kciktv.BuildConfig.VERSION_NAME) {
                 dev.xacnio.kciktv.mobile.ui.settings.WhatsNewSheetManager(this@MobilePlayerActivity, updateRepository).show(isAutoPopup = true)
@@ -1218,7 +1313,6 @@ class MobilePlayerActivity : FragmentActivity() {
         )
         chatUiManager.setup()
         
-        // Bind slow mode callbacks
         chatStateManager.onSlowModeCountdownUpdate = { remainingSeconds ->
             binding.chatSlowModeCountdown.text = getString(R.string.slow_mode_countdown_format, remainingSeconds)
             binding.chatSlowModeCountdown.visibility = View.VISIBLE
@@ -1229,9 +1323,7 @@ class MobilePlayerActivity : FragmentActivity() {
             chatInputStateManager.updateInputState()
         }
         
-        // Chat connection retry (tap floating indicator to reconnect)
         binding.chatConnectionContainer.setOnClickListener {
-            // Reset UI state and attempt reconnection
             binding.chatConnectionProgress.visibility = View.VISIBLE
             binding.chatConnectionContainer.isClickable = false
             chatConnectionManager.manualReconnect()
@@ -1257,6 +1349,7 @@ class MobilePlayerActivity : FragmentActivity() {
         streamFeedManager = dev.xacnio.kciktv.mobile.ui.feed.StreamFeedManager(this)
         clipFeedManager = dev.xacnio.kciktv.mobile.ui.feed.ClipFeedManager(this)
         vodManager = dev.xacnio.kciktv.mobile.ui.player.VodManager(this, repository)
+        liveCatchUpManager.start()
         overlayManager = dev.xacnio.kciktv.mobile.ui.chat.OverlayManager(this, repository)
         pollTimerManager = dev.xacnio.kciktv.mobile.ui.chat.PollTimerManager(this, binding, prefs, repository, lifecycleScope, chatStateManager, mainHandler)
         emoteComboManager = dev.xacnio.kciktv.shared.ui.chat.EmoteComboManager(this, binding.emoteComboContainer, prefs)
@@ -1264,6 +1357,11 @@ class MobilePlayerActivity : FragmentActivity() {
         quickEmoteBarManager = dev.xacnio.kciktv.mobile.ui.chat.QuickEmoteBarManager(this, binding, prefs, mainHandler)
         quickEmoteBarManager.onEmoteSend = { message -> chatUiManager.sendChatMessage(message) }
         quickEmoteBarManager.onEmoteAppend = { emote -> appendEmoteToInput(binding.chatInput, emote) }
+        // The folded dock's emote button mirrors the quick bar's first emote.
+        chatDock.mini.emotes = { quickEmoteBarManager.shownEmotes() }
+        chatDock.mini.onSend = { emote -> quickEmoteBarManager.sendQuick(emote) }
+        chatDock.mini.onWrite = { chatDock.write() }
+        quickEmoteBarManager.onEmotesChanged = { chatDock.mini.refresh() }
         chatModerationManager = dev.xacnio.kciktv.mobile.ui.chat.ChatModerationManager(this)
         settingsPanelManager = dev.xacnio.kciktv.mobile.ui.settings.SettingsPanelManager(this, binding, prefs, updateRepository)
         pipStateManager = dev.xacnio.kciktv.mobile.ui.player.PipStateManager(this)
@@ -1284,6 +1382,7 @@ class MobilePlayerActivity : FragmentActivity() {
         webViewManager = dev.xacnio.kciktv.mobile.ui.player.WebViewManager(this, prefs)
         dailyRewardManager = dev.xacnio.kciktv.mobile.ui.reward.DailyRewardManager(this, binding, prefs, repository, lifecycleScope)
         collectiblesManager = dev.xacnio.kciktv.mobile.ui.collectibles.CollectiblesManager(this, binding, prefs, repository, lifecycleScope)
+        rewardsHubManager = dev.xacnio.kciktv.mobile.ui.rewards.RewardsHubManager(this, binding, prefs, repository, lifecycleScope)
         dropsManager = dev.xacnio.kciktv.mobile.ui.drops.DropsManager(this, binding, prefs, repository, lifecycleScope)
         mentionsManager.onReplyClick = ::prepareReply
         mentionsManager.onGoToMessageClick = { message -> scrollToRepliedMessage(message.id) }
@@ -1307,7 +1406,6 @@ class MobilePlayerActivity : FragmentActivity() {
         setupPipReceivers()
         miniPlayerManager.setupMiniPlayerDraggable()
 
-        // Refresh Auth Session on Startup
         if (prefs.isLoggedIn) {
             lifecycleScope.launch(Dispatchers.IO) {
                 try {
@@ -1319,7 +1417,6 @@ class MobilePlayerActivity : FragmentActivity() {
                         val slug = user.streamerChannel?.slug ?: user.username ?: ""
                         val pic = user.profilePic
                         
-                        // Update Prefs with latest data
                         prefs.saveAuth(
                             token = prefs.authToken ?: "",
                             user = user.username ?: "User",
@@ -1342,46 +1439,39 @@ class MobilePlayerActivity : FragmentActivity() {
             }
         }
 
-        // Setup and show home screen initially
         setupHomeScreen()
         loadHomeScreenData()
         
-        // Removed duplicate OnBackPressedCallback. Navigation is handled in setupHomeScreen.
-        
-        // MiniPlayer Controls
         binding.miniPlayerCloseButton.setOnClickListener {
             miniPlayerManager.closeMiniPlayer()
 
-            // If profile is visible, keep profile state - user is still on profile page
-            // If profile is NOT visible (e.g. on home screen), reset everything
+            // On a profile, keep its state; elsewhere reset everything.
             if (!channelProfileManager.isChannelProfileVisible) {
                 returnToProfileSlug = null
             }
 
-            // Mini player is gone — if home is visible, resume hero video (was held back to avoid
-            // running two IVS decoders simultaneously while mini player was active)
+            // Resume the home hero video; it was held back so two IVS decoders don't run at once.
             if (isHomeScreenVisible) homeScreenManager.onHomeShown()
         }
 
         binding.miniPlayerMaximizeArea.setOnClickListener {
-            if (channelProfileManager.isChannelProfileVisible) {
-                // Save the currently visible profile's slug BEFORE closing it.
-                // This way, pressing back from the maximized player returns to
-                // THIS profile (B) — not the stale one from when the stream started (A).
-                val profileSlug = channelProfileManager.currentProfileSlug
-                channelProfileManager.closeChannelProfile()
-                exitMiniPlayerMode()
-                // Update navigation state so back returns to B's profile
-                if (!profileSlug.isNullOrEmpty()) {
-                    returnToProfileSlug = profileSlug
-                    screenBeforePlayer = AppScreen.CHANNEL_PROFILE
+            dragToMiniPlayerManager.animateExpand {
+                if (channelProfileManager.isChannelProfileVisible) {
+                    // Save the visible profile's slug before closing, so back from the player returns here,
+                    // not to the profile the stream started from.
+                    val profileSlug = channelProfileManager.currentProfileSlug
+                    channelProfileManager.closeChannelProfile()
+                    exitMiniPlayerMode()
+                    if (!profileSlug.isNullOrEmpty()) {
+                        returnToProfileSlug = profileSlug
+                        screenBeforePlayer = AppScreen.CHANNEL_PROFILE
+                    }
+                } else {
+                    exitMiniPlayerMode()
                 }
-            } else {
-                exitMiniPlayerMode()
             }
         }
         
-        // Auto-update check on startup
         if (!BuildConfig.DEBUG && prefs.autoUpdateEnabled) {
             settingsPanelManager.checkForUpdates(isSilent = true)
         }
@@ -1390,35 +1480,35 @@ class MobilePlayerActivity : FragmentActivity() {
     internal val isStreamPlaying: Boolean
         get() = ivsPlayer?.state == Player.State.PLAYING
 
-    // True when the stream is in an active state (playing or buffering/starting).
-    // False only when definitively offline (IDLE or ENDED).
+    // Playing or buffering/starting; false only once IDLE or ENDED.
     internal val isStreamActive: Boolean
         get() {
             val state = ivsPlayer?.state ?: return false
             return state != Player.State.IDLE && state != Player.State.ENDED
         }
 
+    /** Also true while a channel is still opening, so leaving the player goes to mini player / PiP. */
+    internal val isStreamActiveOrOpening: Boolean
+        get() = isStreamActive ||
+            (::playerManager.isInitialized && playerManager.isOpening && currentChannel != null && !isErrorStateActive)
+
     internal fun enterMiniPlayerMode() {
         miniPlayerManager.enterMiniPlayerMode()
         homeScreenManager.enterThumbnailMode()
 
-        // If low battery mode is enabled, disconnect chat first so the "Chat paused"
-        // system message is the only marker (pauseChatUi skips its background divider
-        // when chat is already paused for low battery).
+        // Disconnect chat first so the "Chat paused" message is the only marker
+        // (pauseChatUi skips its background divider when already paused for low battery).
         if (prefs.lowBatteryModeEnabled && prefs.batterySaverPauseChatInPip && miniPlayerManager.isMiniPlayerMode) {
             pauseChatForLowBatteryMode()
         }
 
-        // Always pause chat UI in mini player mode (chat is hidden)
         chatUiManager.pauseChatUi()
     }
 
     internal fun exitMiniPlayerMode() {
         val wasInMiniPlayer = miniPlayerManager.isMiniPlayerMode
         
-        // Snapshot the current visible screen behind the mini player.
-        // When user presses back from the maximized player, they return
-        // to whatever screen was visible at the moment they maximized.
+        // Snapshot the screen behind the mini player so back from the maximized player returns to it.
         if (wasInMiniPlayer) {
             when {
                 channelProfileManager.isChannelProfileVisible -> {
@@ -1437,6 +1527,10 @@ class MobilePlayerActivity : FragmentActivity() {
                     screenBeforePlayer = AppScreen.FOLLOWING
                     returnToProfileSlug = null
                 }
+                binding.chatsScreenContainer.root.visibility == View.VISIBLE -> {
+                    screenBeforePlayer = AppScreen.CHATS
+                    returnToProfileSlug = null
+                }
                 else -> {
                     screenBeforePlayer = AppScreen.HOME
                     returnToProfileSlug = null
@@ -1447,7 +1541,6 @@ class MobilePlayerActivity : FragmentActivity() {
         
         miniPlayerManager.exitMiniPlayerMode()
         
-        // Resume Chat UI
         chatUiManager.resumeChatUi()
         
         if (prefs.lowBatteryModeEnabled && wasInMiniPlayer) {
@@ -1455,25 +1548,17 @@ class MobilePlayerActivity : FragmentActivity() {
         }
     }
 
-    // Track if chat is paused for low battery mode
-
-    /**
-     * Pauses chat subscription for low battery mode (PiP/MiniPlayer)
-     */
     internal fun pauseChatForLowBatteryMode() {
         if (isChatPausedForLowBattery) return
         isChatPausedForLowBattery = true
 
-        // Unsubscribe from chat to stop receiving messages
         chatConnectionManager.unsubscribeFromOnlyChat()
 
         // Render any messages received just before pausing so the divider lands below them.
         chatUiManager.flushPendingMessages()
 
-        // Add a "Chat paused (Battery Saver)" divider DIRECTLY to the adapter. Routing it
-        // through handleIncomingMessage would drop it (chat is now paused), so the user
-        // would never see why the chat stopped. A divider also avoids the "Background
-        // Messages" marker, which is wrong here — nothing is being buffered, we disconnected.
+        // Added straight to the adapter: handleIncomingMessage drops messages while paused.
+        // A divider, not the "Background Messages" marker: nothing is buffered here.
         val pausedDivider = ChatMessage(
             id = "low_battery_pause_${System.currentTimeMillis()}",
             content = getString(R.string.chat_paused_battery_saver),
@@ -1485,9 +1570,6 @@ class MobilePlayerActivity : FragmentActivity() {
         }
     }
 
-    /**
-     * Resumes chat subscription after returning from low battery mode
-     */
     internal fun resumeChatForLowBatteryMode() {
         if (!isChatPausedForLowBattery) return
         isChatPausedForLowBattery = false
@@ -1495,23 +1577,19 @@ class MobilePlayerActivity : FragmentActivity() {
         if (chatConnectionManager.isConnected()) {
             binding.chatConnectionContainer.visibility = View.GONE
         } else {
-            // Show floating reconnect indicator (hides automatically when connected)
+            // Floating reconnect indicator; hides itself once connected.
             binding.chatConnectionContainer.visibility = View.VISIBLE
             binding.chatConnectionProgress.visibility = View.VISIBLE
             binding.chatConnectionContainer.isClickable = false
         }
         
-        // Re-subscribe to chat
         chatConnectionManager.subscribeToOnlyChat()
 
-        // Append the latest history below the existing messages (do NOT reload from
-        // scratch) with a "Load Missed Messages" button to bridge the disconnected gap.
+        // Append latest history below (no reload) with a "Load Missed Messages" button for the gap.
         currentChannelId?.let { channelId ->
             chatUiManager.loadHistoryAfterReconnect(channelId)
         }
     }
-
-    // createNotificationChannel() is now delegated to playbackNotificationManager
 
     private fun setupPipReceivers() {
         broadcastManager.registerReceivers()
@@ -1546,8 +1624,7 @@ class MobilePlayerActivity : FragmentActivity() {
         
         val isTabletLike = isTabletOrLargeWindow()
         
-        // CRITICAL: Skip entirely if we are in PiP mode or just exited from it
-        // This check happens BEFORE the post to catch early timing issues
+        // Skip if in PiP or just left it; checked before the post to catch early timing.
         val shouldSkipAutoLayout = if (::pipStateManager.isInitialized) {
             isInPictureInPictureMode || pipStateManager.suppressAutoFullscreen || pipStateManager.exitedPipMode
         } else {
@@ -1556,7 +1633,6 @@ class MobilePlayerActivity : FragmentActivity() {
         
         if (shouldSkipAutoLayout) {
             Log.d(TAG, "onConfigurationChanged: Skipping auto-layout (inPiP=$isInPictureInPictureMode, suppress=${if (::pipStateManager.isInitialized) pipStateManager.suppressAutoFullscreen else false}, exited=${if (::pipStateManager.isInitialized) pipStateManager.exitedPipMode else false})")
-            // Clear exitedPipMode flag
             if (::pipStateManager.isInitialized && pipStateManager.exitedPipMode) {
                 pipStateManager.exitedPipMode = false
             }
@@ -1571,36 +1647,29 @@ class MobilePlayerActivity : FragmentActivity() {
         }
 
 
-        // Use a post to run AFTER the layout pass so any view-dimension checks are accurate.
-        // NOTE: We use newConfig.orientation (not binding.root.width/height) for the
-        // landscape/portrait decision because view dimensions inside post() can still reflect
-        // the PRE-rotation layout pass on some devices, causing a false isActuallyLandscape=true
-        // which would erroneously call enterFullscreen() right after the user exited it.
+        // Decide by newConfig.orientation: view sizes inside post() can still be pre-rotation on some
+        // devices, which would re-enter fullscreen right after the user exited it.
         val configIsLandscape = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         
         binding.root.post {
-            // Double-check flags in case they changed during the queue wait
+            // Flags may have changed while queued.
             if (::pipStateManager.isInitialized && (pipStateManager.suppressAutoFullscreen || pipStateManager.exitedPipMode)) {
                 Log.d(TAG, "onConfigurationChanged POST: Suppressing auto-fullscreen after PiP exit")
                 pipStateManager.exitedPipMode = false
             } else {
                 if (configIsLandscape) {
-                    // Only auto-switch for player-related modes if the player screen is visible
                     if (binding.playerScreenContainer.visibility == View.VISIBLE) {
                         if (isTabletLike) {
-                            // Tablet: Auto split-screen
                             if (::fullscreenToggleManager.isInitialized && !fullscreenToggleManager.isSideChatVisible && !fullscreenToggleManager.isTheatreMode) {
                                 fullscreenToggleManager.showSideChat(skipAnimation = true)
                             }
                         } else {
-                            // Phone: Auto full-screen
                             if (::fullscreenToggleManager.isInitialized && !isFullscreen && !fullscreenToggleManager.isTheatreMode) {
                                 fullscreenToggleManager.enterFullscreen()
                             }
                         }
                     }
                 } else {
-                    // Portrait mode
                     if (::fullscreenToggleManager.isInitialized) {
 
                         val isSideChatPhysicallyVisible = binding.sideChatContainer.visibility == View.VISIBLE
@@ -1640,20 +1709,16 @@ class MobilePlayerActivity : FragmentActivity() {
         
         if (::fullscreenToggleManager.isInitialized) {
             if (isInPictureInPictureMode) {
-                 // Hide Side Chat if open when entering PiP
                  if (fullscreenToggleManager.isSideChatVisible) {
                      fullscreenToggleManager.hideSideChat()
                  }
-                 // Handle Theatre Mode UI hiding
                  fullscreenToggleManager.onEnterPipMode()
             } else {
-                 // Restore Theatre Mode UI
                  fullscreenToggleManager.onExitPipMode()
             }
         }
         
-        // CRITICAL: Set suppress flag BEFORE calling pipStateManager
-        // This ensures the flag is set before any onConfigurationChanged post blocks execute
+        // Set before pipStateManager runs so pending onConfigurationChanged posts see it.
         if (!isInPictureInPictureMode && ::pipStateManager.isInitialized) {
             pipStateManager.setSuppressAutoFullscreen(true)
         }
@@ -1668,7 +1733,10 @@ class MobilePlayerActivity : FragmentActivity() {
     override fun onPause() {
         super.onPause()
         homeScreenManager.onPause()
-        // Pause feed videos when app goes to background
+        // The VOD's place, kept in memory between the once-a-minute writes.
+        if (::vodManager.isInitialized) {
+            vodManager.saveWatchProgress()
+        }
         if (::clipFeedManager.isInitialized) {
             clipFeedManager.onPause()
         }
@@ -1676,8 +1744,7 @@ class MobilePlayerActivity : FragmentActivity() {
             streamFeedManager.onPause()
         }
         
-        // Update PiP params before pause to ensure auto-enter works correctly on Android 12+
-        // This is needed when an intent is started (e.g., clicking a link in chat)
+        // Refresh PiP params before pause so auto-enter works on Android 12+ (e.g. a chat link starting an intent).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && prefs.autoPipEnabled) {
             val isPlaying = ivsPlayer?.state == Player.State.PLAYING
             if (isPlaying && !fullscreenToggleManager.isTheatreMode) {
@@ -1702,25 +1769,21 @@ class MobilePlayerActivity : FragmentActivity() {
 
     internal fun stopProgressUpdater() = playbackControlManager.stopProgressUpdater()
 
-    // Accessor for manager
     fun getHideOverlayRunnable() = hideOverlayRunnable
 
     internal fun updateSeekBarProgress() = playbackControlManager.updateSeekBarProgress()
 
     internal fun updateChatroomHint(chatroom: dev.xacnio.kciktv.shared.data.model.ChatroomInfo?) {
         currentChatroom = chatroom
-        // Sync chatroom info to ChatStateManager for ChatUiManager to use
         if (chatroom != null) {
             chatStateManager.updateChatroom(chatroom)
         }
-        updateChatLoginState() // Re-check subscriber mode or ban status
+        updateChatLoginState()
         
-        // User state checks
         val isSubscribed = chatStateManager.isSubscribedToCurrentChannel
         val isFollowing = chatStateManager.isFollowingCurrentChannel
         val followingSince = chatStateManager.followingSince
         
-        // Calculate follow duration in minutes
         val followDurationMinutes: Long = if (isFollowing && followingSince != null) {
             try {
                 val followDate = java.time.ZonedDateTime.parse(followingSince)
@@ -1736,50 +1799,39 @@ class MobilePlayerActivity : FragmentActivity() {
         val followersMinDuration = chatroom?.followersMinDuration ?: 0
         val meetsFollowRequirement = isFollowing && (followersMinDuration == 0 || followDurationMinutes >= followersMinDuration)
         
-        // Determine hint based on chat mode and user status
-        // Priority: Not-Following > Not-Subscribed > Emotes > Default
-        // User must meet follow requirement first before subscription matters
+        // Priority: not following > not subscribed > emotes > default.
         val hint = when {
             isModeratorOrOwner -> getString(R.string.chat_hint_default)
-            // Followers mode - check if user is blocked by follow requirement first
             chatroom?.followersMode == true && !meetsFollowRequirement -> {
                 if (!isFollowing) {
-                    // Not following - show required duration
                     if (followersMinDuration > 0) {
-                        getString(R.string.chat_hint_follower_min_duration, followersMinDuration) // "Followers only (10 min)"
+                        getString(R.string.chat_hint_follower_min_duration, followersMinDuration)
                     } else {
-                        getString(R.string.chat_hint_followers_only) // "Followers only chat"
+                        getString(R.string.chat_hint_followers_only)
                     }
                 } else {
-                    // Following but not long enough - show remaining time
                     val remainingMinutes = (followersMinDuration - followDurationMinutes).coerceAtLeast(1)
-                    getString(R.string.chat_hint_follower_remaining, remainingMinutes.toInt()) // "X min remaining for chat"
+                    getString(R.string.chat_hint_follower_remaining, remainingMinutes.toInt())
                 }
             }
-            // Subscribers mode - only shown if follow requirement is met (or not active)
+            // Only reached once the follow requirement is met (or inactive).
             chatroom?.subscribersMode == true -> {
                 if (isSubscribed) {
-                    getString(R.string.chat_hint_default) // "Type a message..."
+                    getString(R.string.chat_hint_default)
                 } else {
-                    getString(R.string.chat_hint_subscribers_only) // "Subscribers only"
+                    getString(R.string.chat_hint_subscribers_only)
                 }
             }
-            // Emotes mode
             chatroom?.emotesMode == true -> {
                 getString(R.string.chat_hint_emotes_only)
             }
-            // Default (includes slow mode which doesn't block)
+            // Slow mode doesn't block, so it lands here.
             else -> getString(R.string.chat_hint_default)
         }
         binding.chatInput.hint = hint
 
-        // Manage followers countdown timer.
-        // Only run the periodic countdown while the user is actually waiting to meet the
-        // follower-duration requirement. Starting it unconditionally caused an infinite
-        // zero-delay loop pinning the main thread at ~100%: startFollowersCountdown()
-        // posts with no delay, and the runnable's "requirement met" branch calls
-        // updateChatroomHint() again, which re-armed the countdown — forever. Stopping it
-        // once the requirement is met (or not applicable) breaks the cycle.
+        // Only while waiting on the follow duration: the countdown posts with no delay and its
+        // "met" branch calls updateChatroomHint() again, so running it always spins the main thread.
         val isWaitingForFollowDuration = chatroom?.followersMode == true &&
             isFollowing && followingSince != null &&
             followersMinDuration > 0 && followDurationMinutes < followersMinDuration
@@ -1789,10 +1841,8 @@ class MobilePlayerActivity : FragmentActivity() {
             chatInputStateManager.stopFollowersCountdown()
         }
         
-        // Update chat mode icons
         chatUiManager.updateChatModeIndicators()
         
-        // Update Moderator Panel if open
         modActionsManager.notifyModActionsUpdate()
     }
 
@@ -1814,8 +1864,7 @@ class MobilePlayerActivity : FragmentActivity() {
             categorySlug = cat?.slug ?: currentChannel?.categorySlug,
             categoryId = cat?.id ?: currentChannel?.categoryId,
             isMature = ls.isMature ?: currentChannel?.isMature ?: false,
-            // Preserve existing tags if the event sends an empty array — the event fires
-            // for title/category changes too and may not carry the full tag set.
+            // The event also fires for title/category changes and may carry an empty tag list.
             tags = ls.tags?.takeIf { it.isNotEmpty() } ?: currentChannel?.tags,
             language = ls.langIso ?: currentChannel?.language
         ) ?: return
@@ -1855,7 +1904,6 @@ class MobilePlayerActivity : FragmentActivity() {
     internal fun isUserLockedByChatMode(): Boolean {
         if (isModeratorOrOwner) return false
         
-        // Subscriber mode lock
         if (currentChatroom?.subscribersMode == true && !isSubscribedToCurrentChannel) {
             return true
         }
@@ -1872,14 +1920,12 @@ class MobilePlayerActivity : FragmentActivity() {
     }
 
     private fun updateLoginButtonState() {
-        // ... (removed)
     }
 
     private fun showLanguageFilterDialog() = languageFilterManager.showLanguageFilterDialog()
 
     private fun setupBottomNavigation() {
         binding.mainBottomNavigation.setOnItemSelectedListener { item ->
-             // Update visuals
              updateNavVisualsById(item.itemId)
              
              if (isNavigationProgrammatic) return@setOnItemSelectedListener true
@@ -1891,27 +1937,22 @@ class MobilePlayerActivity : FragmentActivity() {
     private fun setupClickListeners() {
         setupBottomNavigation()
 
-        // Login Button (Header)
         binding.mobileLoginBtn.setOnClickListener {
             startActivity(Intent(this, LoginActivity::class.java))
         }
 
-        // Settings Button (Visible when logged out)
         binding.mobileSettingsBtn.setOnClickListener {
             settingsPanelManager.showSettingsPanel()
         }
         binding.mobileDailyRewardBtn.setOnClickListener {
             dailyRewardManager.showDailyRewardDialog()
         }
-        // Video settings button on video overlay (Top Right)
         binding.videoSettingsButton.setOnClickListener {
             showVideoSettingsDialog()
         }
-        // Fullscreen button
         binding.fullscreenButton.setOnClickListener {
             if (isFullscreen) exitFullscreen() else enterFullscreen()
         }
-        // Fullscreen button long press - Theatre Mode (portrait viewing mode)
         binding.fullscreenButton.setOnLongClickListener {
             fullscreenToggleManager.enterTheatreMode()
             true
@@ -1924,43 +1965,35 @@ class MobilePlayerActivity : FragmentActivity() {
                 fullscreenToggleManager.exitTheatreMode()
             }
         }
-        // Mute button
         binding.muteButton.setOnClickListener {
             toggleMute()
         }
-        // Quality badge tap to open quality selector
         binding.videoQualityBadge.setOnClickListener {
             val mode = vodManager.currentPlaybackMode
-            // Disable quality change for Clips (single quality mp4)
+            // Clips are a single-quality MP4.
             if (mode != dev.xacnio.kciktv.mobile.ui.player.VodManager.PlaybackMode.CLIP) {
                 showVideoSettingsDialog()
             }
         }
 
-        // Retry button
         binding.retryButton.setOnClickListener {
             playCurrentChannel()
         }
-        // Video tap to show/hide controls
         binding.videoContainer.setOnClickListener {
             toggleOverlay()
         }
-        // Play/Pause Overlay click toggles state
         binding.playPauseOverlay.setOnClickListener {
-            toggleOverlay() // Hide it when background is clicked
+            toggleOverlay()
         }
         binding.playPauseButton.setOnClickListener {
             togglePlayPause()
         }
-        // Mentions Actions
         binding.mentionsButton.setOnClickListener {
             showMentionsBottomSheet()
         }
-        // Settings back button
         binding.settingsBackButton.setOnClickListener {
             hideSettingsPanel()
         }
-        // Pinned Message Actions
         binding.pinnedExpand.setOnClickListener {
             overlayManager.togglePinnedMessageExpansion()
         }
@@ -1970,7 +2003,6 @@ class MobilePlayerActivity : FragmentActivity() {
         binding.restorePinnedMessage.setOnClickListener {
             overlayManager.restorePinnedMessageManually()
         } 
-        // Poll Actions
         binding.pollExpand.setOnClickListener {
             overlayManager.togglePollExpansion()
         }
@@ -1980,14 +2012,13 @@ class MobilePlayerActivity : FragmentActivity() {
         binding.restorePoll.setOnClickListener {
             overlayManager.restorePollManually()
         }
-        // Prediction Actions
         binding.predictionCloseButton.setOnClickListener {
             overlayManager.hidePredictionManually()
         }
         binding.restorePrediction.setOnClickListener {
             overlayManager.restorePredictionManually()
         }
-        // Long press on pinned message to unpin (for moderators/owners only)
+        // Long press unpins (moderators/owners only).
         binding.pinnedMessageContainer.setOnLongClickListener {
             if (isModeratorOrOwner && prefs.isLoggedIn) {
                 overlayManager.showUnpinConfirmationDialog()
@@ -2004,53 +2035,42 @@ class MobilePlayerActivity : FragmentActivity() {
             mainHandler.removeCallbacks(hideStatusRunnable)
         }
         binding.blerpButton.setOnClickListener {
-            currentBlerpUrl?.let { url ->
-                // Cancel cleanup timer when opening/reopening
-                blerpCleanupHandler.removeCallbacks(blerpCleanupRunnable)
-
-                if (cachedBlerpFragment == null) {
-                    cachedBlerpFragment = BlerpBottomSheetFragment.newInstance(url)
-                }
-                
-                cachedBlerpFragment?.let { fragment ->
-                    if (!fragment.isAdded) {
-                        fragment.show(supportFragmentManager, "blerp_sheet")
-                    }
-                }
-            }
+            if (currentBlerpUrl == null) return@setOnClickListener
+            val slug = currentChannel?.slug
+            if (slug == null) openBlerpWebSheet() else blerpNativeSheet.show(slug)
         }
 
-        // Active Chatters Button
         binding.activeChattersButton.setOnClickListener {
             activeChattersManager.showSheet()
         }
 
-        // Activity Feed Button
         binding.activityFeedButton.setOnClickListener {
             val slug = currentChannel?.slug ?: return@setOnClickListener
             activityFeedManager.showActivityFeed(slug)
         }
 
-        // Mod Log Button
         binding.modLogButton.setOnClickListener {
             modLogManager.showModLog()
         }
 
-        // Moderator Actions Menu Button
         binding.modMenuButton.setOnClickListener {
             modActionsManager.showModActionsSheet()
         }
 
-        // Reward Queue Button (Moderator-only)
         binding.rewardQueueIcon.setOnClickListener {
             rewardQueueManager.showSheet()
         }
 
-        // Layout Toggle Button
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        // Auto-close emote panel when touching outside
+        // A touch on the chat input area delays the dock from folding away.
+        if (ev.action == android.view.MotionEvent.ACTION_DOWN && ::binding.isInitialized) {
+            val r = android.graphics.Rect()
+            if (binding.chatInputRoot.getGlobalVisibleRect(r) && r.contains(ev.rawX.toInt(), ev.rawY.toInt())) {
+                chatDock.onTouchDown(ev.rawX.toInt(), ev.rawY.toInt())
+            }
+        }
         if (ev.action == android.view.MotionEvent.ACTION_DOWN) {
             try {
                 if (::binding.isInitialized && binding.emotePanelContainer.visibility == View.VISIBLE) {
@@ -2069,7 +2089,6 @@ class MobilePlayerActivity : FragmentActivity() {
                     }
                 }
             } catch (e: Exception) {
-                // Ignore touch calculation errors
             }
         }
 
@@ -2079,18 +2098,16 @@ class MobilePlayerActivity : FragmentActivity() {
     private fun togglePlayPause() = playerControlsManager.togglePlayPause()
 
     internal fun showAboutDialog() {
-        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(this, R.style.BottomSheetDialogTheme)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(this, R.style.BottomSheetDialogTheme)
         val view = layoutInflater.inflate(R.layout.bottom_sheet_about, null)
         dialog.setContentView(view)
 
-        // Version
         try {
             val pInfo = packageManager.getPackageInfo(packageName, 0)
             view.findViewById<android.widget.TextView>(R.id.aboutVersionText)?.text = 
                 getString(R.string.about_version_format, pInfo.versionName)
         } catch (_: Exception) {}
 
-        // Links helper - open via link confirmation dialog
         val openLink = { url: String ->
             dev.xacnio.kciktv.mobile.util.DialogUtils.showLinkConfirmationDialog(this, url)
         }
@@ -2107,7 +2124,6 @@ class MobilePlayerActivity : FragmentActivity() {
             openLink(getString(R.string.url_coffee))
         }
 
-        // Configure bottom sheet behavior
         dialog.findViewById<android.view.View>(com.google.android.material.R.id.design_bottom_sheet)?.let {
             val behavior = com.google.android.material.bottomsheet.BottomSheetBehavior.from(it)
             behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
@@ -2122,60 +2138,47 @@ class MobilePlayerActivity : FragmentActivity() {
     
     private fun hideSettingsPanel() = settingsPanelManager.hideSettingsPanel()
 
-    // Settings helper functions now delegated to SettingsPanelManager
-
     private fun showLogoutConfirmDialog() = authManager.showLogoutConfirmDialog()
 
-    // Moved to SearchUiManager: showSearchScreen, hideKeyboard, setupSearchListeners, performEmbeddedSearch
-    // Removed searchJob
-
     internal fun loadChannelBySlug(slug: String) = channelLoadManager.loadChannelBySlug(slug)
-
-     /**
-     * Adapter for search results (channels and categories)
-     * Moved to dev.xacnio.kciktv.shared.ui.adapter.SearchResultAdapter
-     */
-     // Removed
 
     @SuppressLint("InflateParams")
     private fun showVideoSettingsDialog() = videoSettingsDialogManager.showVideoSettingsDialog()
 
     private fun showQualitySelector() {
-        // Obsolete - removed in favor of integrated settings
     }
 
     internal fun updateContextualChannelInfo(username: String, verified: Boolean, followers: Int, isFollowing: Boolean) =
         channelUiManager.updateContextualChannelInfo(username, verified, followers, isFollowing)
 
     internal fun playChannel(channel: ChannelItem, originScreen: AppScreen? = null) {
+        // A standalone chat stays open underneath the full player.
+        chatRoomScreen.setCovered(true)
+        secureChatScreen.setCovered(true)
         fullscreenToggleManager.hasAutoEnteredTheatreMode = false
         Log.d(TAG, "playChannel() called: slug=${channel.slug}, originScreen=$originScreen")
         Log.d(TAG, "  returnToProfileSlug=$returnToProfileSlug, isChannelProfileVisible=${channelProfileManager.isChannelProfileVisible}")
         Log.d(TAG, "  isMiniPlayerMode=${miniPlayerManager.isMiniPlayerMode}, currentChannel=${currentChannel?.slug}")
         
-        // returnToProfileSlug is already set by openChannel() before calling playChannel()
+        // returnToProfileSlug was already set by openChannel().
         
-        // Save robust navigation state (Prefer explicit origin if provided)
         screenBeforePlayer = originScreen ?: currentScreen
         
-        // Explicitly track if we should return to category details (Legacy/Hybrid check)
-        // Check if set externally first, otherwise check manager/visibility logic
         if (!returnToCategoryDetails) {
             returnToCategoryDetails = (screenBeforePlayer == AppScreen.CATEGORY_DETAILS) ||
                                      (::browseManager.isInitialized && browseManager.isCategoryDetailsVisible) || 
                                      binding.categoryDetailsContainer.root.visibility == View.VISIBLE
         }
         
-        // Save navigation state (Legacy)
-        // Prioritize Manager states over View visibility for reliability
         previousScreenId = when {
             ::channelProfileManager.isInitialized && channelProfileManager.isChannelProfileVisible -> R.id.channelProfileContainer
-            returnToProfileSlug != null -> R.id.channelProfileContainer // Explicit override from Profile Manager
+            returnToProfileSlug != null -> R.id.channelProfileContainer
             ::browseManager.isInitialized && browseManager.isCategoryDetailsVisible -> R.id.categoryDetailsContainer
             binding.channelProfileContainer.root.visibility == View.VISIBLE -> R.id.channelProfileContainer
             binding.categoryDetailsContainer.root.visibility == View.VISIBLE -> R.id.categoryDetailsContainer
             binding.browseScreenContainer.root.visibility == View.VISIBLE -> R.id.browseScreenContainer
             binding.followingScreenContainer.root.visibility == View.VISIBLE -> R.id.followingScreenContainer
+            binding.chatsScreenContainer.root.visibility == View.VISIBLE -> R.id.chatsScreenContainer
             // The search overlay is skipped on purpose: what matters is the screen underneath it
             else -> R.id.homeScreenContainer
         }
@@ -2184,10 +2187,8 @@ class MobilePlayerActivity : FragmentActivity() {
         vodManager.currentPlaybackMode = dev.xacnio.kciktv.mobile.ui.player.VodManager.PlaybackMode.LIVE
         updatePlaybackUI()
         
-        // Cancel any ongoing loading operations to prevent race conditions
         playerManager.cancelLoadingOperations()
         
-        // Stop previous playback and clean up previous channel state
         ivsPlayer?.pause()
         stopChatWebSocket()
         vodManager.stopVodChatReplay()
@@ -2196,21 +2197,15 @@ class MobilePlayerActivity : FragmentActivity() {
         playbackStatusManager.stopUptimeUpdater()
         playbackControlManager.stopProgressUpdater()
         
-        // Reset chat UI for new channel
         chatUiManager.reset()
         chatUiManager.resumeChatUi()
 
-        // FORCE RESET PLAYER LAYOUT STATE
-        // Fix for "stuck layout" when closing video in landscape vs portrait
-        // Strategy: ALWAYS start with portrait layout. If device is actually in landscape,
-        // onConfigurationChanged will fire and apply split-screen automatically.
+        // Always start in portrait layout; in landscape, onConfigurationChanged then applies split-screen.
         if (::fullscreenToggleManager.isInitialized) {
-             // STEP 1: Clean up any existing side chat state
              fullscreenToggleManager.cleanupSideChat(forceReset = true)
              fullscreenToggleManager.exitFullscreen(forceCleanReset = true)
              
-             // STEP 2: Force portrait constraints - onConfigurationChanged handles landscape
-             // ONLY do this if we are not already in side chat mode (which exitFullscreen might have just set up)
+             // Skip if side chat is already up (exitFullscreen may have just set it).
              if (!fullscreenToggleManager.isSideChatVisible) {
                  val params = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
                  params.dimensionRatio = "H,16:9"
@@ -2225,9 +2220,7 @@ class MobilePlayerActivity : FragmentActivity() {
                  binding.videoContainer.layoutParams = params
              }
              
-             // STEP 3: Check REAL orientation after layout completes
              if (isTabletOrLargeWindow()) {
-                  // Wait for layout to complete, then check actual root view dimensions
                   binding.root.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                        override fun onGlobalLayout() {
                             binding.root.viewTreeObserver.removeOnGlobalLayoutListener(this)
@@ -2252,20 +2245,15 @@ class MobilePlayerActivity : FragmentActivity() {
         currentChannel = channel
         currentChannelIndex = allChannels.indexOfFirst { it.slug == channel.slug }
         
-        // Clear previous channel state
         emoteComboManager.clear()
         floatingEmoteManager.clear()
 
-        // Switch mention context to the new channel (loads per-channel persisted mentions)
         mentionsManager.switchToChannel(channel.slug)
 
-        // Save as last watched
         prefs.lastWatchedChannelSlug = channel.slug
         prefs.saveRecentWatchedSlug(channel.slug)
         
-        // Show player screen
-        // actionBar visibility is managed by ChannelUiManager (animateActionBarIn/Out)
-        // Do NOT set it here - it would override the GONE state and prevent animations
+        // actionBar visibility belongs to ChannelUiManager's animations; setting it here breaks them.
         binding.chatContainer.visibility = View.VISIBLE
         
         val wasPlayerVisible = binding.playerScreenContainer.visibility == View.VISIBLE
@@ -2273,16 +2261,16 @@ class MobilePlayerActivity : FragmentActivity() {
         // Cover the video area the instant the container appears — no gap for a stale frame.
         binding.loadingOverlay.visibility = View.VISIBLE
         binding.loadingOverlay.bringToFront()
-        updateNavigationBarColor(true) // Set navigation bar to black for player screen
+        updateNavigationBarColor(true)
         
         val hideOtherScreens = {
             binding.mobileHeader.visibility = View.GONE
             binding.homeScreenContainer.root.visibility = View.GONE
             binding.browseScreenContainer.root.visibility = View.GONE
             binding.followingScreenContainer.root.visibility = View.GONE
+            binding.chatsScreenContainer.root.visibility = View.GONE
             binding.searchContainer.visibility = View.GONE
-            binding.categoryDetailsContainer.root.visibility = View.GONE // Ensure category details is hidden
-            // Hide channel profile too - we don't return to it anymore
+            binding.categoryDetailsContainer.root.visibility = View.GONE
             binding.channelProfileContainer.root.visibility = View.GONE
             if (::channelProfileManager.isInitialized) {
                 channelProfileManager.isChannelProfileVisible = false
@@ -2290,7 +2278,6 @@ class MobilePlayerActivity : FragmentActivity() {
             binding.bottomNavContainer.visibility = View.GONE
             binding.bottomNavGradient.visibility = View.GONE
             
-            // Hide Feed Views
             if (::streamFeedManager.isInitialized) {
                 streamFeedManager.feedRootView?.visibility = View.GONE
             }
@@ -2299,7 +2286,11 @@ class MobilePlayerActivity : FragmentActivity() {
             }
         }
         
-        if (!wasPlayerVisible) {
+        if (!wasPlayerVisible &&
+            dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.run(binding.playerScreenContainer, binding.videoContainer, hideOtherScreens, transitionUi())
+        ) {
+            // The picture it was opened from flies into the video area; the rest unrolls below.
+        } else if (!wasPlayerVisible) {
             binding.playerScreenContainer.translationY = resources.displayMetrics.heightPixels.toFloat()
             binding.playerScreenContainer.animate()
                 .translationY(0f)
@@ -2308,18 +2299,16 @@ class MobilePlayerActivity : FragmentActivity() {
                 .withEndAction { hideOtherScreens() }
                 .start()
         } else {
+            dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.drop()
             hideOtherScreens()
         }
 
         isHomeScreenVisible = false
 
-        // Log analytics event (anonymous - no channel data)
         analytics.logChannelView()
 
         showLoading()
         updateChannelUI(channel)
-
-        // Vertical stream detection from thumbnail
 
         val thumbUrl = channel.thumbnailUrl ?: Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
         com.bumptech.glide.Glide.with(this)
@@ -2338,25 +2327,21 @@ class MobilePlayerActivity : FragmentActivity() {
   
         loadStreamUrl(channel)
         
-        // (Split screen logic moved to start of function to prevent flicker)
-        
         if (vodManager.currentPlaybackMode == dev.xacnio.kciktv.mobile.ui.player.VodManager.PlaybackMode.LIVE) {
             connectToChat(channel)
         }
-        fetchCurrentChannelBans(channel.slug)
+        // The ban list (thousands of entries, seconds to download) is never fetched up front: a
+        // moderator asks for it from a banned user's card (ChannelLoadManager.banFor).
         fetchChannelFollowStatus(channel.slug)
         
-        // Reset pinned message UI state for new channel
         chatStateManager.isPinnedMessageExpanded = false
         chatStateManager.isPinnedMessageHiddenByManual = false
         binding.restorePinnedMessage.visibility = View.GONE
         updatePinnedMessageUIState()
         
-        // Reset prediction state
         chatStateManager.currentPrediction = null
         overlayManager.fetchInitialPrediction(channel.slug)
         
-        // Reset poll state for new channel
         binding.pollContainer.visibility = View.GONE
         binding.restorePoll.visibility = View.GONE
         currentPoll = null
@@ -2364,13 +2349,11 @@ class MobilePlayerActivity : FragmentActivity() {
         chatStateManager.isPollCompleting = false
         pollTimerManager.stopPollTimer()
         
-        // Update adapter selection
-
-        // Show info panel for a few seconds, but not the play/pause/rewind controls yet.
+        // Info panel only; playback controls stay hidden for now.
         showOverlay(showControls = false)
 
-        // Check for Chat Rules
         chatRulesManager.checkAndShowRules(channel)
+
     }
 
     internal fun playCurrentChannel() = channelLoadManager.playCurrentChannel()
@@ -2381,16 +2364,20 @@ class MobilePlayerActivity : FragmentActivity() {
 
     private fun updateChannelUI(channel: ChannelItem) = channelUiManager.updateChannelUI(channel)
 
-    internal fun updatePlaybackUI() = channelUiManager.updatePlaybackUI()
+    internal fun updatePlaybackUI() {
+        channelUiManager.updatePlaybackUI()
+        // The info panel's download chip is there for a VOD or a clip only.
+        infoPanelExpander.refresh()
+    }
 
     internal fun stopChatWebSocket() {
         android.util.Log.d("MobilePlayerActivity", "stopChatWebSocket() called")
         chatUiManager.stopFlushing()
         chatConnectionManager.disconnect()
+        dev.xacnio.kciktv.shared.chats.ChatsHub.setPlayerChatroom(null)
     }
 
     internal fun playVideo(video: dev.xacnio.kciktv.shared.data.model.ChannelVideo, channelData: Any, startPositionMs: Long = 0L) {
-        // Save return state if coming from profile
         if (channelProfileManager.isChannelProfileVisible) {
             val slug = when (channelData) {
                 is dev.xacnio.kciktv.shared.data.model.ChannelDetailResponse -> channelData.slug
@@ -2408,28 +2395,22 @@ class MobilePlayerActivity : FragmentActivity() {
             previousScreenId = R.id.followingScreenContainer
         } else {
             returnToProfileSlug = null
-            // Try to capture other states if possible, or leave as default (Home)
             if (binding.browseScreenContainer.root.visibility == View.VISIBLE) {
                  screenBeforePlayer = AppScreen.BROWSE
                  previousScreenId = R.id.browseScreenContainer
             }
         }
 
-        dvrPlaybackUrl = null // Reset DVR mode for VOD
+        dvrPlaybackUrl = null
         
         var pos = startPositionMs
-        // If starting from scratch (or unknown), check history
         if (pos == 0L) {
             val videoId = video.uuid ?: video.id?.toString()
             if (videoId != null) {
                 val saved = prefs.getVodProgress(videoId)
                 if (saved != null) {
-                    // Start from saving point, but maybe rewind a few seconds for context?
-                    // For now exact position.
                     pos = saved.watchedDuration
-                    // If video was finished (e.g. within last 30 seconds or 95%), maybe restart?
-                    // Logic: if (duration > 0 && pos > duration * 0.95) pos = 0
-                    if (saved.duration > 0 && pos > saved.duration - 30000) {
+                    if (!uniffi.kciktv_mobile.vodResumable(pos, saved.duration)) {
                        pos = 0L
                     }
                 }
@@ -2437,11 +2418,9 @@ class MobilePlayerActivity : FragmentActivity() {
         }
         
         vodManager.playVideo(video, channelData, pos)
-        // NOTE: Split screen is handled in playChannel, not here
     }
 
     internal fun playClip(clip: dev.xacnio.kciktv.shared.data.model.ChannelClip, channelData: Any) {
-        // Save return state if coming from profile
         if (channelProfileManager.isChannelProfileVisible) {
             val slug = when (channelData) {
                 is dev.xacnio.kciktv.shared.data.model.ChannelDetailResponse -> channelData.slug
@@ -2459,19 +2438,17 @@ class MobilePlayerActivity : FragmentActivity() {
             previousScreenId = R.id.followingScreenContainer
         } else {
             returnToProfileSlug = null
-            // Try to capture other states if possible
             if (binding.browseScreenContainer.root.visibility == View.VISIBLE) {
                  screenBeforePlayer = AppScreen.BROWSE
                  previousScreenId = R.id.browseScreenContainer
             }
         }
 
-        dvrPlaybackUrl = null // Reset DVR mode for Clip
+        dvrPlaybackUrl = null
         vodManager.playClip(clip, channelData)
-        // NOTE: Split screen handled by layout reset logic, not here
     }
 
-    // Returns true for both VOD and CLIP modes (non-live playback)
+    // Clips count too.
     internal val isVodPlaying: Boolean get() = vodManager.currentPlaybackMode != dev.xacnio.kciktv.mobile.ui.player.VodManager.PlaybackMode.LIVE
     internal val currentVodUuid: String? get() = vodManager.currentVideo?.uuid
 
@@ -2493,13 +2470,7 @@ class MobilePlayerActivity : FragmentActivity() {
         sessionManager.reconnectForAccountSwitch()
     }
 
-    /**
-     * Marks the current prefs auth identity as already handled. onResume() compares
-     * activeAccountId/isLoggedIn against these to detect an external LoginActivity change
-     * and trigger a full channel rebind. In-app account switch/logout already rebind the
-     * session, so they must sync this state to avoid a redundant rebind (which reloads chat
-     * from scratch) the next time onResume runs — e.g. after returning from PiP or a rotation.
-     */
+    /** Marks the current auth identity as handled so onResume doesn't redo a full rebind (reloading chat). */
     internal fun syncKnownAuthState() {
         lastKnownLoggedIn = prefs.isLoggedIn
         lastKnownActiveAccountId = prefs.activeAccountId
@@ -2516,10 +2487,8 @@ class MobilePlayerActivity : FragmentActivity() {
     private fun updateEmoteSubscriptionStatus() {
         emotePanelManager.updateSubscriptionStatus()
         
-        // Update quick emote bar subscription status
         quickEmoteBarManager.updateSubscriptionStatus(chatStateManager.isSubscribedToCurrentChannel)
         
-        // Also refresh quick bar since usability changed
         runOnUiThread {
             quickEmoteBarManager.updateQuickEmoteBar()
         }
@@ -2529,10 +2498,8 @@ class MobilePlayerActivity : FragmentActivity() {
     private val seekAnimResetRunnable = Runnable { seekAnimAccumulator = 0 }
 
     internal fun showSeekAnimation(seconds: Int) {
-        // Cancel reset
         mainHandler.removeCallbacks(seekAnimResetRunnable)
         
-        // Check direction change and reset if needed
         if ((seconds > 0 && seekAnimAccumulator < 0) || (seconds < 0 && seekAnimAccumulator > 0)) {
             seekAnimAccumulator = 0
         }
@@ -2543,7 +2510,6 @@ class MobilePlayerActivity : FragmentActivity() {
         val view = if (seconds > 0) binding.forwardSeekAnim else binding.rewindSeekAnim
         val otherView = if (seconds > 0) binding.rewindSeekAnim else binding.forwardSeekAnim
         
-        // Hide other view immediately
         otherView.visibility = View.GONE
         otherView.animate().cancel()
         
@@ -2551,10 +2517,8 @@ class MobilePlayerActivity : FragmentActivity() {
             this.text = text
             visibility = View.VISIBLE
             alpha = 1f
-            // Cancel previous animation on this view
             animate().cancel()
             
-            // Start fade out with delay
             animate()
                 .alpha(0f)
                 .setDuration(600)
@@ -2563,7 +2527,6 @@ class MobilePlayerActivity : FragmentActivity() {
                 .start()
         }
         
-        // Reset accumulator after delay
         mainHandler.postDelayed(seekAnimResetRunnable, 1000)
     }
 
@@ -2611,8 +2574,7 @@ class MobilePlayerActivity : FragmentActivity() {
             result.onSuccess {
                 runOnUiThread {
                     Toast.makeText(this@MobilePlayerActivity, getString(R.string.pin_removed), Toast.LENGTH_SHORT).show()
-                    // Hide pinned message UI (server will also send PinnedMessageDeletedEvent)
-                    // clearPinnedEmotes() removed
+                    // The server also sends PinnedMessageDeletedEvent.
                     android.transition.TransitionManager.beginDelayedTransition(binding.chatContainer)
                     binding.pinnedMessageContainer.visibility = View.GONE
                     binding.restorePinnedMessage.visibility = View.GONE
@@ -2644,6 +2606,8 @@ class MobilePlayerActivity : FragmentActivity() {
 
     internal fun showDropsScreen() = dropsManager.show()
 
+    internal fun showRewardsHub() = rewardsHubManager.show()
+
     @SuppressLint("InflateParams")
     internal fun showChatSettingsSheet(startOnProfile: Boolean = false) {
         chatSettingsSheetManager.showChatSettingsSheet(startOnProfile)
@@ -2663,7 +2627,6 @@ class MobilePlayerActivity : FragmentActivity() {
         val insertText = (if (needsLeadingSpace) " " else "") + name + " "
         editable.insert(start, insertText)
         
-        // Move cursor past the inserted word and space
         editText.setSelection((start + insertText.length).coerceAtMost(editable.length))
     }
 
@@ -2696,17 +2659,10 @@ class MobilePlayerActivity : FragmentActivity() {
 
     private fun toggleMute() = playerControlsManager.toggleMute()
 
-    // onBackPressed override removed to use OnBackPressedDispatcher (setup in setupHomeScreen)
-    // This fixes the priority issue where managers (like BrowseManager) were handling back events
-    // even when the player was full screen.
-
     internal fun formatViewerCount(count: Long): String = viewerCountManager.formatViewerCount(count)
 
     internal fun getLanguageName(code: String?): String =
         languageFilterManager.getLanguageName(code)
-
-    // ==================== WebView Operations ====================
-    // All WebView operations are delegated to webViewManager
 
     internal fun restoreSavedCookies() = webViewManager.restoreSavedCookies()
     
@@ -2718,14 +2674,12 @@ class MobilePlayerActivity : FragmentActivity() {
         webViewManager.performFollowViaWebView(slug, token, isFollow)
 
     private fun setupNotifications() {
-        // Cancel any existing background notification work
         try {
             androidx.work.WorkManager.getInstance(applicationContext).cancelUniqueWork("StreamNotificationWork")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to cancel notification work", e)
         }
         
-        // Request Permission
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
@@ -2741,10 +2695,6 @@ class MobilePlayerActivity : FragmentActivity() {
     
     internal fun showUnfollowDialog(channel: ChannelItem) = infoPanelManager.showUnfollowDialog(channel)
 
-    // unfollowChannel is now handled internally by InfoPanelManager
-
-    // ==================== Picture-in-Picture (PIP) Support ====================
-    
     override fun onUserLeaveHint() {
         pipManager.handleUserLeaveHint()
         super.onUserLeaveHint()
@@ -2764,54 +2714,43 @@ class MobilePlayerActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // If we started (came to foreground/fullscreen), reset exit flag
+        // Encrypted messages: relays while the app is on screen.
+        dev.xacnio.kciktv.shared.messenger.SecureMessaging.onForeground(this)
         exitedPipMode = false
         
-        // Reset forced quality limit (return to user preference)
-        // Note: This is redundant if onPictureInPictureModeChanged handled it, but safe for other cases (like returning from background audio)
         setForcedQualityLimit(null)
         
-        // Restore UI from background audio mode
-        // This is needed when coming back from background audio (not PiP)
-        // PiP restoration is handled by PipStateManager.exitPipMode()
+        // Restore UI after background audio; PiP is restored by PipStateManager.exitPipMode().
         val isInPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) isInPictureInPictureMode else false
         if (!isInPip && !miniPlayerManager.isMiniPlayerMode) {
-            // Always restore global bottom navigation bar (they may have been hidden in PiP)
-            // Only show if not in player screen
             val shouldShowNav = binding.playerScreenContainer.visibility != View.VISIBLE
             binding.bottomNavContainer.visibility = if (shouldShowNav) View.VISIBLE else View.GONE
             binding.bottomNavGradient.visibility = if (shouldShowNav) View.VISIBLE else View.GONE
             
-            // Restore player-specific UI if watching a stream
             if (currentChannel != null) {
-                // Ensure player screen UI is visible when returning from background audio
                 if (binding.chatContainer.visibility != View.VISIBLE) {
                     binding.chatContainer.visibility = View.VISIBLE
                 }
                 if (binding.playerScreenContainer.visibility == View.VISIBLE) {
                     binding.bottomSheetCoordinator.visibility = View.VISIBLE
-                    // Restore chatroom hint
                     updateChatroomHint(currentChatroom)
                 }
             }
         }
         
-        // If we started the foreground service just to keep chat alive, stop it now
         if (keepingChatAliveInBackground) {
             keepingChatAliveInBackground = false
             hideNotification()
         }
 
-        // Resume UI updates and flush buffer
         chatUiManager.resumeChatUi()
 
-        // Resume viewer count polling if we have an active livestream (paired with onStop cancel).
+        // Paired with the cancel in onStop.
         if (currentLivestreamId != null) {
             viewerCountHandler.removeCallbacks(viewerCountRunnable)
             viewerCountHandler.post(viewerCountRunnable)
         }
         
-        // Resume chat if paused for low battery mode (Legacy/Safety check)
         if (isChatPausedForLowBattery) {
             Log.d(TAG, "Resuming chat after low battery pause")
             resumeChatForLowBatteryMode()
@@ -2821,8 +2760,9 @@ class MobilePlayerActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        dev.xacnio.kciktv.shared.messenger.SecureMessaging.onBackground()
 
-        // If we explicitly exited PiP mode (closed the window), stop playback
+        // PiP window was closed: stop playback.
         if (exitedPipMode) {
             Log.d(TAG, "PiP mode exited explicitely - stopping playback")
             ivsPlayer?.pause()
@@ -2834,12 +2774,10 @@ class MobilePlayerActivity : FragmentActivity() {
 
         playbackStatusManager.stopUptimeUpdater()
 
-        // Viewer count badge is not visible when activity is stopped (PIP, background audio
-        // notification, screen off). Cancel the 60s network poll to avoid keeping the radio
-        // warm and doing UI-thread JSON work the user can't see. onStart will re-post it.
+        // The badge isn't visible while stopped (PiP, background audio, screen off), so skip the 60s poll;
+        // onStart re-posts it.
         viewerCountHandler.removeCallbacks(viewerCountRunnable)
 
-        // Don't do anything if already in PIP mode
         val isInPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) isInPictureInPictureMode else false
         if (isInPip && !isExplicitAudioSwitch) return
         
@@ -2851,56 +2789,45 @@ class MobilePlayerActivity : FragmentActivity() {
             val isPlaying = ivsPlayer?.state == Player.State.PLAYING
             if (isPlaying && !isInPip) {
                 try {
-                    if (pipManager.enterPipMode()) return // Don't continue with background audio logic if entering PIP
+                    if (pipManager.enterPipMode()) return
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to enter PIP in onStop", e)
                 }
             }
         }
         
-        // If background audio is enabled (via settings or PIP button), just show notification
-        // Don't pause - let the player continue in background
-        // FIX: Ensure player is actually active before showing notification
+        // Background audio: keep playing and just show the notification.
         val isPlayerActive = ivsPlayer != null && currentStreamUrl != null && 
                              ivsPlayer?.state != Player.State.IDLE && ivsPlayer?.state != Player.State.ENDED
         
-        // If the mini player (internal) or normal player is NOT visible, we should not do background playback
-        // unless explicitly requested or via PiP (which is already handled above)
+        // No background playback unless a player (full or mini) is visible; PiP is handled above.
         val isPlayerVisible = binding.playerScreenContainer.visibility == View.VISIBLE
         
         val shouldKeepPlaying = (prefs.backgroundAudioEnabled || isBackgroundAudioEnabled) &&
                                isPlayerActive && isPlayerVisible
 
-        // Keep the process alive when chat is connected (even for offline channels), so the OS
-        // does not kill background WebSocket threads. The notification provides the foreground
-        // service anchor; chat UI is paused to save CPU but the socket stays open.
+        // Keep the process alive while chat is connected (even offline) so the OS doesn't kill
+        // the WebSocket threads; the notification anchors the foreground service.
         val isChatConnected = ::chatConnectionManager.isInitialized && chatConnectionManager.isConnected()
         val shouldKeepChatAlive = !shouldKeepPlaying && currentChannel != null && isChatConnected
 
         if (shouldKeepPlaying) {
             showNotification()
-            // Enforce 360p for background playback
             setForcedQualityLimit("360p")
 
-            // Battery Saver: disconnect chat (shows a "Chat paused" divider) BEFORE
-            // pauseChatUi so its background-messages divider is suppressed. Otherwise chat
-            // keeps buffering in the background as usual.
+            // Battery Saver: disconnect chat before pauseChatUi so its background divider is suppressed.
             if (prefs.lowBatteryModeEnabled && prefs.batterySaverPauseChatInPip) {
                 pauseChatForLowBatteryMode()
             }
 
-            // Battery Optimization:
-            // Pause UI updates for chat while in background to save CPU/Battery.
-            // Data will still be received and buffered.
+            // Messages are still received and buffered while the chat UI is paused.
             chatUiManager.pauseChatUi()
         } else if (shouldKeepChatAlive) {
-            // Offline channel or stream not playing — start foreground service as an anchor
-            // so Android does not kill background threads holding the chat/viewer WebSockets.
+            // Offline or not playing: the foreground service keeps Android from killing the chat/viewer WebSockets.
             keepingChatAliveInBackground = true
             showNotification(forceService = true)
             chatUiManager.pauseChatUi()
         } else {
-            // Stop playback and notification if we are not staying in background mode
             if (!isInPip) {
                 ivsPlayer?.pause()
                 hideNotification()
@@ -2915,31 +2842,73 @@ class MobilePlayerActivity : FragmentActivity() {
             intent.removeExtra("open_mentions")
             mainHandler.post { mentionsManager.showMentionsBottomSheet() }
         }
+        openChannelFromIntent(intent)
+        openChatFromIntent(intent)
+        openSecureChatFromIntent(intent)
+        dev.xacnio.kciktv.mobile.download.DownloadsUi.handleIntent(this, intent)
+    }
+
+    /** Opens the stream from a tapped go-live notification. */
+    private fun openChannelFromIntent(intent: Intent?, delayMs: Long = 0L) {
+        val slug = intent?.getStringExtra(dev.xacnio.kciktv.shared.chats.ChatsHub.EXTRA_OPEN_CHANNEL_SLUG) ?: return
+        intent.removeExtra(dev.xacnio.kciktv.shared.chats.ChatsHub.EXTRA_OPEN_CHANNEL_SLUG)
+        if (slug.isBlank()) return
+        mainHandler.postDelayed({ loadChannelBySlug(slug) }, delayMs)
+    }
+
+    /** Opens the conversation from a tapped encrypted-message notification. */
+    private fun openSecureChatFromIntent(intent: Intent?, delayMs: Long = 0L) {
+        // Message-request notification: open the requests list.
+        if (intent?.getBooleanExtra(dev.xacnio.kciktv.shared.messenger.SecureMessaging.EXTRA_OPEN_REQUESTS, false) == true) {
+            intent.removeExtra(dev.xacnio.kciktv.shared.messenger.SecureMessaging.EXTRA_OPEN_REQUESTS)
+            mainHandler.postDelayed({ dev.xacnio.kciktv.mobile.ui.chats.SecureInbox.show(this) }, delayMs)
+            return
+        }
+        val peer = intent?.getStringExtra(dev.xacnio.kciktv.shared.messenger.SecureMessaging.EXTRA_OPEN_PEER) ?: return
+        intent.removeExtra(dev.xacnio.kciktv.shared.messenger.SecureMessaging.EXTRA_OPEN_PEER)
+        mainHandler.postDelayed({
+            val c = dev.xacnio.kciktv.shared.messenger.SecureMessaging.get(this)?.contact(peer)
+            // Contact deleted or blocked since: open the encrypted messages page instead.
+            if (c == null) {
+                dev.xacnio.kciktv.mobile.ui.chats.SecureInbox.show(this)
+                return@postDelayed
+            }
+            // A full-screen stream moves to the mini player above the conversation.
+            if (binding.playerScreenContainer.visibility == android.view.View.VISIBLE &&
+                !miniPlayerManager.isMiniPlayerMode && isStreamPlaying
+            ) enterMiniPlayerMode()
+            secureChatScreen.open(c)
+        }, delayMs)
+    }
+
+    /** Opens a chat on its own from a mention notification or chat link; the stream keeps playing. */
+    private fun openChatFromIntent(intent: Intent?, delayMs: Long = 0L) {
+        val slug = intent?.getStringExtra(dev.xacnio.kciktv.shared.chats.ChatsHub.EXTRA_OPEN_CHAT_SLUG) ?: return
+        intent.removeExtra(dev.xacnio.kciktv.shared.chats.ChatsHub.EXTRA_OPEN_CHAT_SLUG)
+        if (slug.isBlank()) return
+        mainHandler.postDelayed({ chatsScreenManager.openRoomBySlug(slug) }, delayMs)
     }
 
     override fun onResume() {
         super.onResume()
         homeScreenManager.onResume()
 
-        // Dismiss lingering mention notifications — user is back in the app and will see them
         mentionsManager.clearMentionNotifications()
 
-        // Handle mention intent (when app freshly started from a notification)
         if (intent?.getBooleanExtra("open_mentions", false) == true) {
             intent?.removeExtra("open_mentions")
             mainHandler.postDelayed({ mentionsManager.showMentionsBottomSheet() }, 600)
         }
+        openChannelFromIntent(intent, delayMs = 600)
+        openChatFromIntent(intent, delayMs = 600)
+        openSecureChatFromIntent(intent, delayMs = 600)
+        // Opened from a download notification while the app wasn't running.
+        dev.xacnio.kciktv.mobile.download.DownloadsUi.handleIntent(this, intent)
 
-        // Ensure UI state matches physical orientation (Fix for persistent split-screen bug)
         val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
-        // 1. Ensure tablets can always rotate (Fix "stuck orientation" bug, respects system lock).
-        //    BUT: skip when we just exited PIP into a restored fullscreen state. PipStateManager
-        //    already called enterFullscreen() which set SCREEN_ORIENTATION_LANDSCAPE; calling
-        //    setAllowedOrientation() here would switch to SENSOR and let Android snap to the
-        //    portrait orientation cached during PIP, producing the "rotated to portrait but
-        //    still in fullscreen UI" bug. The suppressAutoFullscreen flag is cleared 500 ms
-        //    after PIP exit, after which normal rotation handling resumes.
+        // Let tablets rotate, except right after leaving PiP into fullscreen: SENSOR would snap back to
+        // the portrait cached during PiP. suppressAutoFullscreen clears 500 ms after PiP exit.
         val justExitedPipInFullscreen = ::pipStateManager.isInitialized &&
             pipStateManager.suppressAutoFullscreen && isFullscreen
         
@@ -2948,7 +2917,6 @@ class MobilePlayerActivity : FragmentActivity() {
             setAllowedOrientation()
         }
 
-        // 2. Cleanup split-screen artifacts if we are physically in portrait
         if (!isLandscape && ::fullscreenToggleManager.isInitialized) {
              if (fullscreenToggleManager.isSideChatVisible || binding.sideChatContainer.visibility == View.VISIBLE) {
                   fullscreenToggleManager.cleanupSideChat()
@@ -2956,12 +2924,11 @@ class MobilePlayerActivity : FragmentActivity() {
              }
         }
         
-        // Reset exit flag in case onStart wasn't called (e.g. from Paused state)
+        // onStart may not have run (e.g. resuming from Paused).
         exitedPipMode = false
 
-        // If the user just logged in (or out) in LoginActivity, the auth WebView's KPSDK
-        // session was bound to the old identity and would 429 on /follow. Reset it so the
-        // next bridge call reloads kick.com/mobile/token with the new cookie set.
+        // After a login/logout in LoginActivity the auth WebView's KPSDK session would 429 on /follow;
+        // resetting it makes the next bridge call reload kick.com/mobile/token with the new cookies.
         val currentLoggedIn = prefs.isLoggedIn
         val currentAccountId = prefs.activeAccountId
         val accountChanged = currentAccountId != lastKnownActiveAccountId && lastKnownActiveAccountId != 0L
@@ -2981,15 +2948,13 @@ class MobilePlayerActivity : FragmentActivity() {
 
         updateUserHeaderState()
         
-        // We keep the notification visible for persistent controls (TikTok style)
+        // The notification stays visible for persistent controls.
         // hideNotification()
         // isBackgroundAudioEnabled = false
         
-        // Clear focus from input to ensure quick emotes work correctly (direct send)
-        // unless the user specifically clicks it again
+        // Unfocused input lets quick emotes send directly.
         binding.chatInput.clearFocus()
         
-        // Resume feed videos if they were paused by lifecycle
         if (::clipFeedManager.isInitialized) {
             clipFeedManager.onResume()
         }
@@ -2997,21 +2962,17 @@ class MobilePlayerActivity : FragmentActivity() {
             streamFeedManager.onResume()
         }
         
-        // Resume chat UI - ensures chat works after screen lock/unlock
-        // This is critical because onStart may not be called in some scenarios
-        // (e.g., when background audio is enabled or certain lifecycle transitions)
+        // onStart may not run (e.g. with background audio), so the chat UI resumes here too.
         if (::chatUiManager.isInitialized && !miniPlayerManager.isMiniPlayerMode) {
             chatUiManager.resumeChatUi()
         }
         
-        // Refresh mini player interactions after PiP or other lifecycle changes
         if (::miniPlayerManager.isInitialized && miniPlayerManager.isMiniPlayerMode) {
             binding.root.postDelayed({
                 miniPlayerManager.refreshInteractions()
             }, 200)
         }
         
-        // Only auto-play if the player UI is visible and we have a valid stream
         if (binding.playerScreenContainer.visibility == View.VISIBLE && currentStreamUrl != null) {
             ivsPlayer?.play()
         }
@@ -3020,21 +2981,20 @@ class MobilePlayerActivity : FragmentActivity() {
     override fun onDestroy() {
         if (::chatUiManager.isInitialized) chatUiManager.stopFlushing()
         homeScreenManager.onDestroy()
+        if (::binding.isInitialized) chatsScreenManager.release()
         super.onDestroy()
 
-        // Unregister thermal listener so the system doesn't keep delivering callbacks
-        // to a torn-down activity context.
+        // Don't deliver thermal callbacks to a torn-down activity.
         dev.xacnio.kciktv.shared.util.ThermalMonitor.stop(this)
 
         // Stop routing global 401 callbacks to this destroyed activity.
         dev.xacnio.kciktv.shared.data.api.RetrofitClient.onUnauthorized = null
 
-        // Clean up handlers
         viewerCountHandler.removeCallbacks(viewerCountRunnable)
         playbackStatusManager.stopUptimeUpdater()
+        liveCatchUpManager.stop()
         mainHandler.removeCallbacksAndMessages(null)
         
-        // Clean up managers
         try {
             emoteComboManager.clear()
             floatingEmoteManager.clear()
@@ -3046,15 +3006,11 @@ class MobilePlayerActivity : FragmentActivity() {
             Log.e(TAG, "Error cleaning up managers", e)
         }
         
-        // Clean up receivers
         broadcastManager.unregisterReceivers()
         try {
-            // Unregister others if needed
         } catch (e: Exception) {
-            // Ignore
         }
         
-        // Clear screen wake lock
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         
         ivsPlayer?.removeListener(playerListener)
@@ -3086,9 +3042,6 @@ class MobilePlayerActivity : FragmentActivity() {
 
     private fun cancelReply() = chatReplyManager.cancelReply()
 
-    // ==================== MESSAGE ACTIONS BOTTOM SHEET ====================
-    // Delegated to MessageActionsSheetManager
-    
     internal var currentChannelId: Long? = null
     
     private val messageActionsSheet get() = messageActionsSheetManager.messageActionsSheet
@@ -3097,8 +3050,10 @@ class MobilePlayerActivity : FragmentActivity() {
     internal fun showMessageActionsSheet(message: dev.xacnio.kciktv.shared.data.model.ChatMessage) =
         messageActionsSheetManager.showMessageActionsSheet(message)
 
-    internal fun showUserActionsSheet(sender: dev.xacnio.kciktv.shared.data.model.ChatSender) =
-        userActionsSheetManager.showUserActionsSheet(sender)
+    internal fun showUserActionsSheet(
+        sender: dev.xacnio.kciktv.shared.data.model.ChatSender,
+        room: dev.xacnio.kciktv.mobile.ui.sheet.UserActionsSheetManager.Room? = null,
+    ) = userActionsSheetManager.showUserActionsSheet(sender, room)
 
     private fun pinMessageToChannel(message: dev.xacnio.kciktv.shared.data.model.ChatMessage) = chatModerationManager.pinMessageToChannel(message)
 
@@ -3111,7 +3066,6 @@ class MobilePlayerActivity : FragmentActivity() {
     private fun banUserFromChat(username: String) = chatModerationManager.banUserFromChat(username)
 
     
-    // ==================== Loyalty Points Logic ====================
     internal fun fetchLoyaltyPoints() = loyaltyPointsManager.fetchLoyaltyPoints()
 
     internal fun handleChannelPointsEvent(data: String) = loyaltyPointsManager.handleChannelPointsEvent(data)
@@ -3119,22 +3073,15 @@ class MobilePlayerActivity : FragmentActivity() {
     internal fun startViewerWebSocket(channelId: String, channelSlug: String, livestreamId: String?) =
         webViewManager.startViewerWebSocket(channelId, channelSlug, livestreamId)
     
-    /**
-     * Fetch a new viewer token for websocket reconnection
-     * This is called by OverlayManager when viewer websocket needs to reconnect
-     */
+    /** For OverlayManager's viewer websocket reconnects. */
     internal fun fetchViewerToken(channelId: String, callback: (String?) -> Unit) =
         webViewManager.fetchViewerToken(channelId, callback)
 
-    // ==================== HOME SCREEN ====================
-    
     private fun setupHomeScreen() {
-        // Initially show home screen, hide player
         binding.homeScreenContainer.root.visibility = View.VISIBLE
         binding.playerScreenContainer.visibility = View.GONE
         isHomeScreenVisible = true
         
-        // Setup back button handling
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 Log.d(TAG, "=== BACK PRESSED (Dispatcher) ===")
@@ -3145,7 +3092,6 @@ class MobilePlayerActivity : FragmentActivity() {
                 Log.d(TAG, "States: playerVisible=${binding.playerScreenContainer.visibility == View.VISIBLE}")
                 
                 when {
-                    // 0. Close emote panel first if visible
                     ::binding.isInitialized && binding.emotePanelContainer.visibility == View.VISIBLE -> {
                         Log.d(TAG, "BACK: Branch -> emotePanelVisible -> close emote panel")
                         emotePanelManager.toggleEmotePanel(false)
@@ -3164,14 +3110,13 @@ class MobilePlayerActivity : FragmentActivity() {
                     fullscreenToggleManager.isSideChatVisible -> {
                         Log.d(TAG, "BACK: Branch -> isSideChatVisible -> hideSideChat()")
                         fullscreenToggleManager.hideSideChat()
-                        // Don't return - fall through to potentially exit fullscreen if user presses back again? 
-                        // Actually, user expects one action per press. So we return.
+                        // One action per press.
                         return@handleOnBackPressed
                     }
                     fullscreenToggleManager.isTheatreMode -> {
                         Log.d(TAG, "BACK: Branch -> isTheatreMode -> exit theatre mode only")
                         fullscreenToggleManager.exitTheatreMode()
-                        return@handleOnBackPressed // Explicitly stop here to prevent any unintended fall-through
+                        return@handleOnBackPressed
                     }
                     isFullscreen -> {
                         Log.d(TAG, "BACK: Branch -> isFullscreen -> exitFullscreen()")
@@ -3203,6 +3148,11 @@ class MobilePlayerActivity : FragmentActivity() {
                         dropsManager.close()
                         return@handleOnBackPressed
                     }
+                    rewardsHubManager.isVisible -> {
+                        Log.d(TAG, "BACK: Branch -> rewardsHubVisible -> close()")
+                        rewardsHubManager.close()
+                        return@handleOnBackPressed
+                    }
                     searchUiManager.handleBack() -> {
                         Log.d(TAG, "BACK: Branch -> searchUiManager.handleBack() handled it")
                         return@handleOnBackPressed
@@ -3213,18 +3163,15 @@ class MobilePlayerActivity : FragmentActivity() {
                         return@handleOnBackPressed
                     }
                     browseManager.isCategoryDetailsVisible && !channelProfileManager.isChannelProfileVisible && binding.playerScreenContainer.visibility != View.VISIBLE -> {
-                        // Only handle category details if player is NOT visible
-                        // If player is visible, let it go to mini mode first
+                        // With the player visible, back goes to mini mode first.
                         Log.d(TAG, "BACK: Branch -> isCategoryDetailsVisible (player not visible) -> closeCategoryDetails()")
                         browseManager.closeCategoryDetails()
                         return@handleOnBackPressed
                     }
                     miniPlayerManager.isMiniPlayerMode -> {
                         Log.d(TAG, "BACK: Branch -> isMiniPlayerMode")
-                        // If in Profile with mini player, go back to Home while keeping mini player
                         if (channelProfileManager.isChannelProfileVisible) {
                              Log.d(TAG, "BACK: isMiniPlayerMode + profileVisible -> close profile, show home, keep mini player")
-                             // Close profile correctly, respecting previous container
                              channelProfileManager.closeChannelProfile()
                         } else if (browseManager.isCategoryDetailsVisible) {
                              Log.d(TAG, "BACK: isMiniPlayerMode + categoryVisible -> close category details")
@@ -3238,20 +3185,17 @@ class MobilePlayerActivity : FragmentActivity() {
                              showHomeScreen()
                         } else if (binding.homeScreenContainer.root.visibility == View.VISIBLE) {
                              Log.d(TAG, "BACK: isMiniPlayerMode + homeVisible -> exit app")
-                             // Already on home screen with mini player - exit app
                              isEnabled = false
                              onBackPressedDispatcher.onBackPressed()
                              isEnabled = true
                         } else {
                              Log.d(TAG, "BACK: isMiniPlayerMode + otherScreen -> showHomeScreen()")
-                             // Some other screen with mini player - show home
                              showHomeScreen()
                         }
                         return@handleOnBackPressed
                     }
                     !isHomeScreenVisible -> {
                         Log.d(TAG, "BACK: Branch -> !isHomeScreenVisible")
-                        // Priority 1: If Player is visible (Full Screen), close it to Profile
                         if (binding.playerScreenContainer.visibility == View.VISIBLE && !miniPlayerManager.isMiniPlayerMode) {
                               Log.d(TAG, "BACK: playerVisible + !miniPlayer")
                               
@@ -3261,18 +3205,16 @@ class MobilePlayerActivity : FragmentActivity() {
                               }
                               
                               Log.d(TAG, "BACK: No previous state -> closePlayerToProfile()")
-                              // Ensure we have a slug to return to
                               if (returnToProfileSlug == null && currentChannel != null) {
                                   returnToProfileSlug = currentChannel?.slug
                               }
-                              closePlayerToProfile()
+                              // Shrinks into the mini player (as the drag down does); else closes.
+                              if (!dragToMiniPlayerManager.animateFromBack()) closePlayerToProfile()
                         } 
-                        // Priority 2: If Profile is visible, close it to Home
                         else if (channelProfileManager.isChannelProfileVisible) {
                              Log.d(TAG, "BACK: profileVisible -> closeChannelProfile()")
                              channelProfileManager.closeChannelProfile()
                         }
-                        // Fallback
                         else {
                              Log.d(TAG, "BACK: fallback -> showHomeScreen()")
                              showHomeScreen()
@@ -3293,21 +3235,16 @@ class MobilePlayerActivity : FragmentActivity() {
             }
         })
         
-        // Setup browse logic
         browseManager.setupClickListeners()
         
-        // Setup profile picture click
         val profilePicView = binding.mobileProfilePic
         profilePicView.setOnClickListener {
             showAccountPopupMenu(it)
         }
         
-        // Load user profile pic if logged in
         if (prefs.isLoggedIn) {
             val effectivePic = if (prefs.profilePic.isNullOrEmpty()) {
-                val hash = (prefs.username ?: "Guest").hashCode()
-                val index = (if (hash < 0) -hash else hash) % 6 + 1
-                "https://kick.com/img/default-profile-pictures/default-avatar-$index.webp"
+                uniffi.kciktv_mobile.defaultAvatarUrl(prefs.username ?: "Guest")
             } else {
                 prefs.profilePic
             }
@@ -3319,9 +3256,8 @@ class MobilePlayerActivity : FragmentActivity() {
                 .into(profilePicView)
         }
         
-        // Navigation from home headers
         binding.homeScreenContainer.homeCategoriesHeader.setOnClickListener {
-            browseManager.showBrowseScreen(1) // 1 is Categories - open directly
+            browseManager.showBrowseScreen(1) // Categories tab
         }
         
         binding.homeScreenContainer.homeFollowingHeader.setOnClickListener {
@@ -3335,15 +3271,27 @@ class MobilePlayerActivity : FragmentActivity() {
     
     private fun loadHomeScreenData() = homeScreenManager.loadHomeScreenData()
     
+    /** The player screen's parts the opening flight works with (see PlayerTransition). */
+    internal fun transitionUi() = dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.Ui(
+        loadingCover = binding.loadingOverlay,
+        nav = binding.bottomNavContainer,
+        navPill = binding.navGlassPill,
+        navItems = listOf(binding.btnNavHome, binding.btnNavBrowse, binding.btnNavFollowing, binding.btnNavChats, binding.btnNavSearch)
+            .filter { it.visibility == View.VISIBLE },
+        avatar = binding.infoProfileImage,
+        // The chat waits while the player opens (messages keep coming in, shown right after).
+        onBusy = { busy -> if (busy) chatUiManager.stopFlushing() else chatUiManager.startFlushing() },
+    )
+
     internal fun openChannel(channel: ChannelItem) {
         Log.d(TAG, "openChannel() called: slug=${channel.slug}, isLive=${channel.isLive}")
         Log.d(TAG, "  before: returnToProfileSlug=$returnToProfileSlug, isChannelProfileVisible=${channelProfileManager.isChannelProfileVisible}")
         homeScreenManager.onHomeHidden()
         if (::collectiblesManager.isInitialized) collectiblesManager.hide()
         if (::dropsManager.isInitialized) dropsManager.hide()
+        if (::rewardsHubManager.isInitialized) rewardsHubManager.hide()
         
-        // Only set returnToProfileSlug if coming from profile screen
-        // For other screens (Home, Browse, etc.), we don't want to return to profile
+        // Return to the profile only when opened from it.
         if (channelProfileManager.isChannelProfileVisible) {
             returnToProfileSlug = channel.slug
             Log.d(TAG, "  set returnToProfileSlug=${channel.slug} (from profile)")
@@ -3358,23 +3306,33 @@ class MobilePlayerActivity : FragmentActivity() {
             playChannel(channel)
         } else {
             Log.d(TAG, "  channel is offline -> openChannelProfile()")
-            // Channel is offline - just show the profile
             channelProfileManager.openChannelProfile(channel.slug)
         }
     }
 
     internal fun closePlayerToProfile() {
         Log.d(TAG, "closePlayerToProfile() called")
+        dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.cancel()
         Log.d(TAG, "  previousScreenId=$previousScreenId, returnToProfileSlug=$returnToProfileSlug")
         Log.d(TAG, "  currentChannel=${currentChannel?.slug}")
-        
-        // Enter mini player mode only if the player is actively streaming (playing or buffering)
+
+        // A clip opened from the clip feed: back stops it and returns to the feed (no mini
+        // player playing over the feed's own clip).
+        if (::clipFeedManager.isInitialized && clipFeedManager.isFeedActive && !miniPlayerManager.isMiniPlayerMode &&
+            vodManager.currentPlaybackMode == dev.xacnio.kciktv.mobile.ui.player.VodManager.PlaybackMode.CLIP
+        ) {
+            Log.d(TAG, "  clip from clip feed -> close player, resume ClipFeed")
+            vodManager.stopVodChatReplay()
+            miniPlayerManager.closeMiniPlayer()
+            clipFeedManager.resumeFeed()
+            return
+        }
+
         if (!miniPlayerManager.isMiniPlayerMode) {
-            if (isStreamActive) {
+            if (isStreamActiveOrOpening) {
                 Log.d(TAG, "  entering mini player mode")
                 enterMiniPlayerMode()
             } else {
-                // Definitively offline — fully close the player and stop chat
                 Log.d(TAG, "  stream offline, closing player screen")
                 binding.playerScreenContainer.visibility = View.GONE
                 ivsPlayer?.pause()
@@ -3383,8 +3341,7 @@ class MobilePlayerActivity : FragmentActivity() {
             }
         }
         
-        // Priority Check: If Feed is active (paused in background), return to it
-        // This ensures correct behavior even if screenBeforePlayer state is stale
+        // An active feed wins even if screenBeforePlayer is stale.
         if (::streamFeedManager.isInitialized && streamFeedManager.isFeedActive) {
              Log.d(TAG, "  isFeedActive=true -> returning to StreamFeed")
              streamFeedManager.resumeFeed()
@@ -3396,23 +3353,20 @@ class MobilePlayerActivity : FragmentActivity() {
              return
         }
         
-        // Return to the previous screen based on previousScreenId or Manager State
-        // Force check Manager state first - it's the ultimate source of truth
+        // Manager state comes first; it's the source of truth.
         var targetScreenId = previousScreenId
         
-        // Use local explicit overrides first
         if (returnToCategoryDetails) {
             targetScreenId = R.id.categoryDetailsContainer
         } else {
-            // Use robust state tracking
             when (screenBeforePlayer) {
                 AppScreen.CATEGORY_DETAILS -> targetScreenId = R.id.categoryDetailsContainer
                 AppScreen.BROWSE -> targetScreenId = R.id.browseScreenContainer
                 AppScreen.FOLLOWING -> targetScreenId = R.id.followingScreenContainer
+                AppScreen.CHATS -> targetScreenId = R.id.chatsScreenContainer
                 AppScreen.CHANNEL_PROFILE -> targetScreenId = R.id.channelProfileContainer
                 AppScreen.HOME -> targetScreenId = R.id.homeScreenContainer
                 else -> {
-                     // Fallback to legacy checks
                      if (::browseManager.isInitialized && browseManager.isCategoryDetailsVisible) {
                         targetScreenId = R.id.categoryDetailsContainer
                      }
@@ -3424,7 +3378,6 @@ class MobilePlayerActivity : FragmentActivity() {
             R.id.categoryDetailsContainer -> {
                 Log.d(TAG, "  returning to category details")
                 
-                // Hide other screens
                 binding.homeScreenContainer.root.visibility = View.GONE
                 binding.followingScreenContainer.root.visibility = View.GONE
                 binding.browseScreenContainer.root.visibility = View.GONE
@@ -3434,7 +3387,7 @@ class MobilePlayerActivity : FragmentActivity() {
                 binding.categoryDetailsContainer.root.visibility = View.VISIBLE
                 binding.mobileHeader.visibility = View.GONE // Category details has its own header
                 
-                // Ensure header remains hidden (fix for potential race conditions with mini player animations)
+                // Re-hide after layout; mini player animations can show it again.
                 binding.mobileHeader.post {
                     if (binding.categoryDetailsContainer.root.visibility == View.VISIBLE) {
                         binding.mobileHeader.visibility = View.GONE
@@ -3443,14 +3396,11 @@ class MobilePlayerActivity : FragmentActivity() {
                 
                 binding.playerScreenContainer.bringToFront()
                 
-                // Sync State so Dispatcher knows where we are
                 if (::browseManager.isInitialized) {
                     browseManager.isCategoryDetailsVisible = true
                 }
                 setCurrentScreen(AppScreen.CATEGORY_DETAILS)
                 
-                // Do not reset returnToCategoryDetails here immediately if we want persistence, 
-                // but usually one-off return is enough.
                 returnToCategoryDetails = false 
             }
             R.id.browseScreenContainer -> {
@@ -3463,22 +3413,24 @@ class MobilePlayerActivity : FragmentActivity() {
             R.id.followingScreenContainer -> {
                 Log.d(TAG, "  returning to following screen")
                 
-                // Hide other screens first to prevent multiple visible screens
                 binding.homeScreenContainer.root.visibility = View.GONE
                 binding.browseScreenContainer.root.visibility = View.GONE
                 binding.searchContainer.visibility = View.GONE
                 binding.channelProfileContainer.root.visibility = View.GONE
                 isHomeScreenVisible = false
                 
-                // Show following screen
                 binding.mobileHeader.visibility = View.VISIBLE
                 binding.followingScreenContainer.root.visibility = View.VISIBLE
                 binding.playerScreenContainer.bringToFront()
                 
                 setCurrentScreen(AppScreen.FOLLOWING)
             }
+            R.id.chatsScreenContainer -> {
+                Log.d(TAG, "  returning to chats screen")
+                chatsScreenManager.show()
+                binding.playerScreenContainer.bringToFront()
+            }
             R.id.channelProfileContainer -> {
-                // Return to channel profile (original behavior)
                 val slug = returnToProfileSlug ?: currentChannel?.slug
                 Log.d(TAG, "  returning to profile, slug=$slug")
                 
@@ -3502,13 +3454,11 @@ class MobilePlayerActivity : FragmentActivity() {
             else -> {
                 Log.d(TAG, "  returning to home screen (default)")
 
-                // Hide other screens first to prevent multiple visible screens
                 binding.followingScreenContainer.root.visibility = View.GONE
                 binding.browseScreenContainer.root.visibility = View.GONE
                 binding.searchContainer.visibility = View.GONE
                 binding.channelProfileContainer.root.visibility = View.GONE
 
-                // Show home screen
                 binding.mobileHeader.visibility = View.VISIBLE
                 binding.homeScreenContainer.root.visibility = View.VISIBLE
                 isHomeScreenVisible = true
@@ -3524,16 +3474,14 @@ class MobilePlayerActivity : FragmentActivity() {
     internal var returnToCategoryDetails = false
 
     internal fun showHomeScreen() {
-        returnToCategoryDetails = false // Reset state
+        returnToCategoryDetails = false
         setCurrentScreen(AppScreen.HOME)
         
-        // Only pause player if NOT in mini-player mode
         if (!miniPlayerManager.isMiniPlayerMode) {
             ivsPlayer?.pause()
             homeScreenManager.exitThumbnailMode()
         }
         
-        // Show home screen, hide others
         binding.mobileHeader.visibility = View.VISIBLE
         binding.homeScreenContainer.root.visibility = View.VISIBLE
         binding.browseScreenContainer.root.visibility = View.GONE
@@ -3541,7 +3489,6 @@ class MobilePlayerActivity : FragmentActivity() {
         binding.searchContainer.visibility = View.GONE
         binding.channelProfileContainer.root.visibility = View.GONE
         
-        // Reset profile state to keep it in sync with visibility
         if (::channelProfileManager.isInitialized) {
             channelProfileManager.isChannelProfileVisible = false
         }
@@ -3551,21 +3498,23 @@ class MobilePlayerActivity : FragmentActivity() {
         if (::dropsManager.isInitialized) {
             dropsManager.hide()
         }
+        if (::rewardsHubManager.isInitialized) {
+            rewardsHubManager.hide()
+        }
 
         if (!miniPlayerManager.isMiniPlayerMode) {
             binding.playerScreenContainer.visibility = View.GONE
-            updateNavigationBarColor(false) // Set navigation bar to transparent for home screen
+            updateNavigationBarColor(false)
         }
         isHomeScreenVisible = true
         
-        // Sync Nav
         if (binding.mainBottomNavigation.selectedItemId != R.id.nav_home) {
             isNavigationProgrammatic = true
             binding.mainBottomNavigation.selectedItemId = R.id.nav_home
             isNavigationProgrammatic = false
         }
         
-        // Only load data if not already loaded (pull-to-refresh still works)
+        // Pull-to-refresh still reloads.
         if (!homeDataLoaded) {
             loadHomeScreenData()
         } else {
@@ -3577,36 +3526,57 @@ class MobilePlayerActivity : FragmentActivity() {
         return (this * resources.displayMetrics.density).toInt()
     }
     
-    /**
-     * Updates the system navigation bar color based on current screen.
-     * @param isPlayerScreen true when player screen is visible, false for home/browse screens
-     */
     internal fun updateNavigationBarColor(isPlayerScreen: Boolean) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
 
         if (isPlayerScreen) {
-            // Check theatre mode state
-            // If theatre mode, use Transparent to allow "reduced margin" visual (background is black)
-            // If standard player, use #0f0f0f
             val isTheatre = try { fullscreenToggleManager.isTheatreMode } catch (e: Exception) { false }
             
             if (isTheatre) {
                 window.navigationBarColor = Color.BLACK
             } else {
-                window.navigationBarColor = Color.parseColor("#1a1a1a")
+                window.navigationBarColor = Color.BLACK
             }
         } else {
-            // Home, Browse, MiniPlayer -> Transparent
             window.navigationBarColor = Color.TRANSPARENT
         }
     }
     
     internal fun handleNavigation(itemId: Int): Boolean {
-        // Reset orientation on tab switch for tablets to ensure we don't get stuck in Landscape (respects system lock)
+        // Keeps tablets from getting stuck in landscape (respects the system rotation lock).
         setAllowedOrientation()
-        
+
+        val fromTab = tabIndexOf(currentScreen)
+        val before = visibleTabScreen()
+        val handled = navigateTo(itemId)
+        val after = visibleTabScreen()
+        // The tab that comes in slides from the side of the tab it lies on and fades in.
+        if (after != null && after !== before) {
+            val toTab = tabIndexOf(currentScreen)
+            val direction = if (fromTab < 0 || toTab < 0) 0 else Integer.signum(toTab - fromTab)
+            dev.xacnio.kciktv.mobile.ui.glass.ScreenMotion.enter(after, direction)
+        }
+        return handled
+    }
+
+    private fun tabIndexOf(screen: AppScreen): Int = when (screen) {
+        AppScreen.HOME -> 0
+        AppScreen.BROWSE, AppScreen.CATEGORY_DETAILS -> 1
+        AppScreen.FOLLOWING -> 2
+        AppScreen.CHATS -> 3
+        else -> -1
+    }
+
+    private fun visibleTabScreen(): View? = listOf(
+        binding.homeScreenContainer.root,
+        binding.browseScreenContainer.root,
+        binding.followingScreenContainer.root,
+        binding.chatsScreenContainer.root,
+    ).firstOrNull { it.visibility == View.VISIBLE }
+
+    private fun navigateTo(itemId: Int): Boolean {
         return when (itemId) {
             R.id.nav_home -> {
                 showHomeScreen()
@@ -3620,6 +3590,11 @@ class MobilePlayerActivity : FragmentActivity() {
             R.id.nav_following -> {
                 if (isHomeScreenVisible) homeScreenManager.onHomeHidden()
                 followingManager.showFollowingScreen()
+                true
+            }
+            R.id.nav_chats -> {
+                if (isHomeScreenVisible) homeScreenManager.onHomeHidden()
+                chatsScreenManager.show()
                 true
             }
             R.id.nav_search -> {
@@ -3679,8 +3654,7 @@ class MobilePlayerActivity : FragmentActivity() {
                     binding.pinnedGiftsBlur.height.takeIf { it > 0 } ?: 0
                 } else 0
                 
-                // NOTE: infoPanelHeight + actionBarHeight are NOT included here because
-                // chatContainer.paddingTop already pushes all children (including overlay) down.
+                // infoPanelHeight + actionBarHeight are left out: chatContainer.paddingTop already pushes children down.
                 val params = binding.chatOverlayContainer.layoutParams as? ViewGroup.MarginLayoutParams
                 if (params != null) {
                     val newMargin = giftsHeight + (8 * density).toInt()
@@ -3700,59 +3674,132 @@ class MobilePlayerActivity : FragmentActivity() {
             dev.xacnio.kciktv.R.id.nav_home -> 0
             dev.xacnio.kciktv.R.id.nav_browse -> 1
             dev.xacnio.kciktv.R.id.nav_following -> 2
-            dev.xacnio.kciktv.R.id.nav_search -> 3
+            dev.xacnio.kciktv.R.id.nav_chats -> 3
+            dev.xacnio.kciktv.R.id.nav_search -> 4
             else -> 0
         }
         updateNavVisuals(index)
     }
 
+    /** Glass on or off (settings): the bars redraw at once, sheets follow from the next one opened. */
+    internal fun applyGlassPreference() {
+        dev.xacnio.kciktv.mobile.ui.glass.GlassBackdrop.userEnabled = prefs.glassEffectsEnabled
+        if (::binding.isInitialized) {
+            binding.mobileHeader.invalidate()
+            binding.navGlassPill.invalidate()
+            binding.btnNavSearch.invalidate()
+            binding.searchPanel.invalidate()
+        }
+    }
+
+    /** Visible screens, in drawing order, for a glass overlay outside this layout to blur; glass bars excluded. */
+    internal fun glassBackdropSources(): List<View> {
+        val root = binding.root
+        val skip = setOf<View>(binding.mobileHeader, binding.bottomNavContainer, binding.searchContainer)
+        return (0 until root.childCount).map { root.getChildAt(it) }
+            .filter { it.visibility == View.VISIBLE && it !in skip && it.width > 0 }
+            .sortedBy { it.z }
+    }
+
+    private var underHeaderInset = -1
+    private var homeShimmerTop = -1
+
+    private fun applyUnderHeaderInset(height: Int) {
+        val home = binding.homeScreenContainer
+        home.homeScrollView.clipToPadding = false
+        home.homeScrollView.setPadding(home.homeScrollView.paddingLeft, height, home.homeScrollView.paddingRight, home.homeScrollView.paddingBottom)
+        val shimmer = home.homeShimmerLayout.root
+        if (homeShimmerTop < 0) homeShimmerTop = shimmer.paddingTop
+        shimmer.setPadding(shimmer.paddingLeft, homeShimmerTop + height, shimmer.paddingRight, shimmer.paddingBottom)
+
+        val following = binding.followingScreenContainer
+        following.followingScrollView.clipToPadding = false
+        following.followingScrollView.setPadding(following.followingScrollView.paddingLeft, height, following.followingScrollView.paddingRight, following.followingScrollView.paddingBottom)
+
+        val browse = binding.browseScreenContainer.root
+        browse.setPadding(browse.paddingLeft, height, browse.paddingRight, browse.paddingBottom)
+
+        chatsScreenManager.setTopInset(height)
+
+        // The glass refresh button comes out from under the header, not behind it.
+        home.homeSwipeRefresh.topInset = height
+        following.followingSwipeRefresh.topInset = height
+    }
+
+    internal val chatDock by lazy { dev.xacnio.kciktv.mobile.ui.chat.ChatDock(binding) }
+    internal val chatsScreenManager by lazy { dev.xacnio.kciktv.mobile.ui.chats.ChatsScreenManager(this) }
+    /** A Chats-tab chat on its own screen; the mini player keeps playing above it. */
+    internal val chatRoomScreen by lazy { dev.xacnio.kciktv.mobile.ui.chats.ChatRoomScreen(this) }
+    internal val secureChatScreen by lazy { dev.xacnio.kciktv.mobile.ui.chats.SecureChatScreen(this) }
+
+
+    /** Shrinks the tabs on narrow phones so four tabs plus search fit; based on the shortest side, so rotation doesn't change it. */
+    private fun fitNavTabs() {
+        val d = resources.displayMetrics.density
+        // Margins, paddings, the pill's inset and the search button beside it.
+        val fixed = 6 + 10 + 5 + 5 + 10 + 56 + 10 + 6 + 4
+        val avail = resources.configuration.smallestScreenWidthDp - fixed
+        // Icons only, so a compact tab is enough.
+        val tabDp = (avail / 4f).coerceIn(54f, 66f)
+        val w = (tabDp * d).toInt()
+        listOf(binding.btnNavHome, binding.btnNavBrowse, binding.btnNavFollowing, binding.btnNavChats).forEach { tab ->
+            if (tab.layoutParams.width != w) tab.layoutParams = tab.layoutParams.also { it.width = w }
+        }
+        if (binding.navIndicator.layoutParams.width != w) {
+            binding.navIndicator.layoutParams = binding.navIndicator.layoutParams.also { it.width = w }
+        }
+    }
+    internal val infoPanelExpander by lazy { dev.xacnio.kciktv.mobile.ui.player.InfoPanelExpander(this) }
+
+    private val glassNav by lazy {
+        val tabs = listOf(binding.btnNavHome, binding.btnNavBrowse, binding.btnNavFollowing, binding.btnNavChats)
+        dev.xacnio.kciktv.mobile.ui.glass.GlassNavBar(
+            lens = binding.navIndicator,
+            tabs = tabs,
+            icons = listOf(binding.iconNavHome, binding.iconNavBrowse, binding.iconNavFollowing, binding.iconNavChats),
+            labels = listOf(binding.textNavHome, binding.textNavBrowse, binding.textNavFollowing, binding.textNavChats),
+            search = binding.iconNavSearch,
+            accent = { prefs.themeColor },
+            backdrop = {
+                listOf(
+                    binding.homeScreenContainer.root,
+                    binding.browseScreenContainer.root,
+                    binding.followingScreenContainer.root,
+                    binding.chatsScreenContainer.root,
+                    binding.navGlassPill,
+                    binding.customBottomNav,
+                )
+            },
+            onPick = { tabs[it].performClick() },
+        )
+    }
+    private var navVisualsReady = false
+
     private fun updateNavVisuals(selectedIndex: Int) {
         try {
             if (!::binding.isInitialized) return
-            
-            val indicators = listOf(binding.indicatorNavHome, binding.indicatorNavBrowse, binding.indicatorNavFollowing, binding.indicatorNavSearch)
-            val icons = listOf(binding.iconNavHome, binding.iconNavBrowse, binding.iconNavFollowing, binding.iconNavSearch)
-            val texts = listOf(binding.textNavHome, binding.textNavBrowse, binding.textNavFollowing, binding.textNavSearch)
-
-            for (i in indicators.indices) {
-                val isSelected = (i == selectedIndex)
-                
-                if (isSelected) {
-                     // indicators[i].setBackgroundResource(dev.xacnio.kciktv.R.drawable.bg_nav_indicator_custom)
-                     indicators[i].background = null // Ensure no background
-                     val color = android.graphics.Color.parseColor("#53FC18")
-                     icons[i].setColorFilter(color)
-                     texts[i].setTextColor(color)
-                } else {
-                     indicators[i].background = null
-                     val color = android.graphics.Color.parseColor("#808080")
-                     icons[i].setColorFilter(color)
-                     texts[i].setTextColor(color)
-                }
-            }
+            // The first call places the lens without a slide.
+            glassNav.select(selectedIndex, animated = navVisualsReady)
+            navVisualsReady = true
         } catch (e: Exception) {
             e.printStackTrace()
         }
     }
 
-    /**
-     * Sets up the window insets listener for the chat container.
-     * This ensures the chat input moves up when the keyboard is shown.
-     * Made public to allow FullscreenToggleManager to restore it after theatre mode changes.
-     */
+    /** Public so FullscreenToggleManager can reinstall it after theatre mode changes. */
     fun setupChatContainerInsetsListener() {
         if (!::binding.isInitialized) return
         
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.chatContainer) { view, windowInsets ->
             val imeInsets = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
-            // Only apply padding when keyboard is visible using IME insets 
-            // In standard mode, playerScreenContainer handles nav bar padding via systemBars()
-            val bottomPadding = if (imeInsets.bottom > 0) imeInsets.bottom else 0
+            // The IME inset includes the nav bar the player container already pads for; subtract it
+            // or a nav-bar-tall gap opens above the keyboard.
+            val navPadding = binding.playerScreenContainer.paddingBottom
+            val bottomPadding = if (imeInsets.bottom > 0) maxOf(0, imeInsets.bottom - navPadding) else 0
             
-            // Apply padding
             view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, bottomPadding)
+            if (::chatUiManager.isInitialized) view.post { chatUiManager.updateComposeMode() }
             
-            // Return insets to allow propagation if needed
             windowInsets
         }
     }

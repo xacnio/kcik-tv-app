@@ -1,13 +1,3 @@
-/**
- * File: DailyRewardManager.kt
- *
- * Description: Shows the "Daily Reward" modal — fetches the user's current gamification
- * challenge, plays a slot-style spin reveal the first time a reward is seen, and shows the
- * reward rarity breakdown popup.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.reward
 
 import android.annotation.SuppressLint
@@ -61,19 +51,16 @@ class DailyRewardManager(
     private companion object {
         const val TAG = "DailyRewardManager"
 
-        // Rarest-to-most-common, matches the order Kick shows in its own rarity breakdown.
+        // Rarest first, the order Kick uses in its rarity breakdown.
         val RARITY_ORDER = listOf("mythic", "legendary", "epic", "rare", "uncommon", "common")
 
-        // Per-tick delay for the spin reveal; increasing values read as a slot machine settling.
         val SPIN_DELAYS_MS = listOf(50L, 50L, 60L, 60L, 70L, 80L, 90L, 110L, 130L, 160L, 200L, 260L)
 
-        // Cards drawn for the locked-state marquee; rendered twice for a seamless loop.
         const val MARQUEE_CARD_COUNT = 40
 
-        // Ceiling on marquee card size, since the reward area is now as tall as the screen.
         const val MARQUEE_MAX_ITEM_HEIGHT_DP = 250
 
-        // Width-to-height of a collectible card, used to size the marquee items.
+        // Collectible card width / height.
         const val CARD_ASPECT = 0.75f
 
         // Must match rewardCardShine's rotation in the layout; sweep distance is derived from it.
@@ -83,7 +70,6 @@ class DailyRewardManager(
         const val CARD_SHINE_RETRY_MS = 120L
         const val CARD_SHINE_MAX_ATTEMPTS = 12
 
-        // Zoomed card: sits at a slight 3D tilt, drifts, and can be turned with a drag.
         const val CARD_REST_ROTATION_Y = -14f
         const val CARD_REST_ROTATION_X = 7f
         // Turn limits: past ~90° the flat card would show edge-on / mirrored art.
@@ -91,7 +77,7 @@ class DailyRewardManager(
         const val CARD_MAX_PITCH = 50f
         const val CARD_FLOAT_DP = 10
         const val CARD_DRAG_DEGREES_PER_DP = 0.55f
-        // Delay before the hold-hover appears (so taps/drags don't trigger it), then time to cover the card.
+        // Hold delay keeps taps and drags from triggering the hover.
         const val CARD_HOLD_DELAY_MS = 220L
         const val CARD_HOLD_MS = 1150L
         const val CARD_HOLD_RELEASE_MS = 240L
@@ -99,7 +85,6 @@ class DailyRewardManager(
         // Low values exaggerate the perspective into a fisheye; this keeps the turn natural.
         const val CARD_CAMERA_DISTANCE = 12000f
 
-        // Animated chest for the header button when a reward is claimable.
         // In assets, not res/drawable — aapt crunching would strip the APNG animation chunks.
         const val CTA_ASSET = "reward_available.png"
     }
@@ -119,7 +104,7 @@ class DailyRewardManager(
     private val spinHandler = Handler(Looper.getMainLooper())
     private val rouletteOverlay by lazy { RouletteOverlay(activity, spinHandler) }
 
-    // Cached across dialog opens for this activity session; the catalog is large and rarely changes.
+    // Cached per activity; the catalog is large and rarely changes.
     private var cachedCollectibles: List<dev.xacnio.kciktv.shared.data.model.CollectibleCard>? = null
 
     private var availabilityJob: kotlinx.coroutines.Job? = null
@@ -128,14 +113,7 @@ class DailyRewardManager(
 
     private fun dpToPx(dp: Int): Int = (dp * activity.resources.displayMetrics.density).toInt()
 
-    // ------------------------------------------------------------------
-    // Header button state
-    // ------------------------------------------------------------------
-
-    /**
-     * Checks whether today's reward is sitting there unclaimed and, if so, turns the header
-     * button into the animated chest. Safe to call often; in-flight checks are replaced.
-     */
+    /** Lights the header chest when any case is claimable; in-flight checks are replaced. */
     fun refreshRewardAvailability() {
         val token = prefs.authToken
         if (token == null) {
@@ -146,8 +124,7 @@ class DailyRewardManager(
         availabilityJob?.cancel()
         availabilityJob = lifecycleScope.launch {
             repository.getChallenges(token).onSuccess { challenges ->
-                val challenge = challenges.firstOrNull { it.recurrence == "daily" } ?: challenges.firstOrNull()
-                val available = challenge != null && challenge.isUnlocked && !challenge.isClaimed
+                val available = challenges.any { it.isUnlocked && !it.isClaimed }
                 activity.runOnUiThread { setRewardAvailable(available) }
             }.onFailure {
                 Log.e(TAG, "Failed to check daily reward availability", it)
@@ -162,11 +139,9 @@ class DailyRewardManager(
         if (available) {
             val drawable = buildCtaDrawable()
             if (drawable == null) {
-                // Fall back to the plain icon rather than showing nothing.
                 setRewardAvailable(false)
                 return
             }
-            // The chest art is its own artwork, so give it the whole button.
             button.setPadding(dpToPx(4), dpToPx(4), dpToPx(4), dpToPx(4))
             button.clearColorFilter()
             button.setImageDrawable(drawable)
@@ -195,16 +170,19 @@ class DailyRewardManager(
         }
     }
 
-    fun showDailyRewardDialog() {
+    /** The case shown first (else one waiting to be claimed, else the daily one). */
+    private var requestedCaseId: String? = null
+
+    fun showDailyRewardDialog(caseId: String? = null, onClosed: (() -> Unit)? = null) {
         if (currentDialog?.isShowing == true) return
         val token = prefs.authToken ?: return
+        requestedCaseId = caseId
 
         val previousNavigationBarColor = activity.window.navigationBarColor
         activity.window.navigationBarColor = Color.BLACK
 
         val dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_daily_reward, null)
-        // Plain Dialog, not MaterialAlertDialogBuilder — its content wrapper won't reliably
-        // stretch to fill the screen, which a full-bleed scrim needs.
+        // Plain Dialog: MaterialAlertDialogBuilder's content wrapper won't stretch to full screen.
         val dialog = android.app.Dialog(activity, R.style.Theme_KcikTV_Dialog)
         dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         dialog.setContentView(dialogView)
@@ -213,8 +191,7 @@ class DailyRewardManager(
             setBackgroundDrawableResource(android.R.color.transparent)
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setGravity(Gravity.CENTER)
-            // The layout paints its own scrim, so the window must not dim on top of it and must
-            // extend under the system bars for that scrim to reach the screen edges.
+            // The layout paints its own scrim: no window dim, and draw under the system bars.
             clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(this, false)
         }
@@ -248,7 +225,9 @@ class DailyRewardManager(
             rouletteOverlay.dismiss()
             marqueeAnimator?.cancel()
             marqueeAnimator = null
+            claimInFlight = false
             currentDialog = null
+            onClosed?.invoke()
         }
 
         dialog.show()
@@ -258,13 +237,18 @@ class DailyRewardManager(
     private fun loadChallenge(dialogView: View, token: String) {
         lifecycleScope.launch {
             val result = repository.getChallenges(token)
-            if (currentDialog == null) return@launch // Dialog was dismissed while loading.
+            if (currentDialog == null) return@launch
 
             result.onSuccess { challenges ->
-                val challenge = challenges.firstOrNull { it.recurrence == "daily" } ?: challenges.firstOrNull()
+                caseList = challenges.toMutableList()
+                val challenge = challenges.firstOrNull { it.id == requestedCaseId }
+                    ?: challenges.firstOrNull { it.isUnlocked && !it.isClaimed }
+                    ?: challenges.firstOrNull { it.recurrence == "daily" } ?: challenges.firstOrNull()
                 if (challenge == null) {
                     showError(dialogView)
                 } else {
+                    selectedCaseId = challenge.id
+                    buildCaseTabs(dialogView)
                     populateChallenge(dialogView, challenge)
                 }
             }.onFailure {
@@ -274,7 +258,79 @@ class DailyRewardManager(
         }
     }
 
-    /** Hides every mutually-exclusive card-frame view; each state function then shows only what it needs. */
+    // Kick can offer several cases at once (daily, weekly, seasonal).
+
+    private var caseList: MutableList<DailyChallenge> = mutableListOf()
+    private var oddsExpanded = false
+    private val revealedCases = mutableSetOf<String>()
+    private var selectedCaseId: String? = null
+    /** A claim is playing out: switching case now would tear its reel down. */
+    private var claimInFlight = false
+
+    private fun caseTitle(c: DailyChallenge): String = RewardText.caseTitle(activity, c)
+
+    private fun buildCaseTabs(dialogView: View) {
+        val scroll = dialogView.findViewById<View>(R.id.rewardCaseTabs)
+        val row = dialogView.findViewById<LinearLayout>(R.id.rewardCaseTabsRow)
+        row.removeAllViews()
+        dialogView.findViewById<TextView>(R.id.rewardTitleText).text =
+            caseList.firstOrNull { it.id == selectedCaseId }?.let { caseTitle(it) }
+                ?: activity.getString(R.string.daily_reward_title)
+        if (caseList.size < 2) {
+            scroll.visibility = View.GONE
+            return
+        }
+        scroll.visibility = View.VISIBLE
+        caseList.forEachIndexed { i, c ->
+            val ready = c.isUnlocked && !c.isClaimed
+            val chip = TextView(activity).apply {
+                text = (if (c.featured) "★ " else "") + caseTitle(c)
+                textSize = 13.5f
+                setTextColor(Color.WHITE)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                gravity = Gravity.CENTER_VERTICAL
+                maxLines = 1
+                setBackgroundResource(R.drawable.bg_glass_chip)
+                isSelected = c.id == selectedCaseId
+                setPadding(dpToPx(14), 0, dpToPx(14), 0)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpToPx(34)).apply {
+                    if (i > 0) marginStart = dpToPx(8)
+                }
+                if (ready) {
+                    val dot = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#53FC18"))
+                        setSize(dpToPx(7), dpToPx(7))
+                    }
+                    setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
+                    compoundDrawablePadding = dpToPx(7)
+                }
+                alpha = if (c.isClaimed && c.id != selectedCaseId) 0.7f else 1f
+                setOnClickListener {
+                    if (claimInFlight || c.id == selectedCaseId) return@setOnClickListener
+                    // A reveal still spinning belongs to the case being left.
+                    spinRunnable?.let { spinHandler.removeCallbacks(it) }
+                    spinRunnable = null
+                    selectedCaseId = c.id
+                    buildCaseTabs(dialogView)
+                    dialogView.findViewById<View>(R.id.rewardCardFrame).let { frame ->
+                        frame.alpha = 0.3f
+                        frame.animate().alpha(1f).setDuration(180).start()
+                    }
+                    populateChallenge(dialogView, c)
+                }
+            }
+            row.addView(chip)
+        }
+    }
+
+    private fun markCaseClaimed(dialogView: View, updated: DailyChallenge) {
+        val i = caseList.indexOfFirst { it.id == updated.id }
+        if (i >= 0) caseList[i] = updated
+        buildCaseTabs(dialogView)
+        setRewardAvailable(caseList.any { it.isUnlocked && !it.isClaimed })
+    }
+
     private fun resetCardStateViews(dialogView: View) {
         dialogView.findViewById<View>(R.id.rewardErrorText).visibility = View.GONE
         dialogView.findViewById<View>(R.id.rewardSpinSquare).visibility = View.GONE
@@ -300,13 +356,14 @@ class DailyRewardManager(
     private fun populateChallenge(dialogView: View, challenge: DailyChallenge) {
         dialogView.findViewById<View>(R.id.rewardLoadingProgress).visibility = View.GONE
 
-        setupDescription(dialogView)
+        setupDescription(dialogView, challenge)
         buildRarityChips(dialogView, challenge.dropTable)
         setupResetsAt(dialogView, challenge.window.endsAt)
 
         when {
             challenge.isClaimed -> {
-                if (prefs.lastAnimatedDailyRewardId == challenge.id) {
+                // Each case's reveal plays once; switching back between cases doesn't replay it.
+                if (prefs.lastAnimatedDailyRewardId == challenge.id || !revealedCases.add(challenge.id)) {
                     populateResolvedCard(dialogView, challenge, animate = false)
                 } else {
                     runSpinThenReveal(dialogView, challenge)
@@ -316,10 +373,6 @@ class DailyRewardManager(
             else -> showLockedState(dialogView, challenge)
         }
     }
-
-    // ------------------------------------------------------------------
-    // Spin reveal
-    // ------------------------------------------------------------------
 
     private fun runSpinThenReveal(dialogView: View, challenge: DailyChallenge) {
         resetCardStateViews(dialogView)
@@ -360,6 +413,7 @@ class DailyRewardManager(
     }
 
     private fun populateResolvedCard(dialogView: View, challenge: DailyChallenge, animate: Boolean) {
+        claimInFlight = false
         val cardImage = dialogView.findViewById<ImageView>(R.id.rewardCardImage)
         val resultOverlay = dialogView.findViewById<View>(R.id.rewardResultOverlay)
         val resultTitle = dialogView.findViewById<TextView>(R.id.rewardResultTitleText)
@@ -368,16 +422,47 @@ class DailyRewardManager(
         val consolationBadge = dialogView.findViewById<ImageView>(R.id.rewardConsolationBadge)
         val duplicateNote = dialogView.findViewById<View>(R.id.rewardDuplicateNoteText)
 
+        val wonCard = RewardText.wonCard(challenge)
+        val rarityText = dialogView.findViewById<TextView>(R.id.rewardResultRarityText)
         challenge.winner?.cardUrl?.let { Glide.with(activity).load(it).into(cardImage) }
         cardImage.visibility = View.VISIBLE
-        cardImage.setOnClickListener { showEnlargedCard(challenge) }
+        val pad = if (wonCard) dpToPx(12) else dpToPx(72)
+        cardImage.setPadding(pad, pad, pad, pad)
+        if (wonCard) cardImage.setOnClickListener { showEnlargedCard(challenge) } else cardImage.setOnClickListener(null)
+        val rarity = challenge.winner?.rarity.orEmpty()
+        if (wonCard) {
+            rarityText.text = activity.getString(R.string.rewards_card_rarity, activity.getString(rarityNameRes(rarity)))
+            rarityText.setTextColor(rarityColor(rarity))
+            rarityText.visibility = View.VISIBLE
+        } else {
+            rarityText.visibility = View.GONE
+        }
 
         val consolation = challenge.consolation
-        if (consolation != null) {
+        if (!wonCard) {
+            resultTitle.text = activity.getString(R.string.daily_reward_better_luck)
+            val minutes = RewardText.bonusMinutes(challenge)
+            if (minutes > 0) {
+                consolationRow.visibility = View.VISIBLE
+                consolationText.text = if (minutes >= 60) {
+                    activity.getString(R.string.daily_reward_consolation_hours_minutes, minutes / 60, minutes % 60)
+                } else {
+                    activity.getString(R.string.daily_reward_consolation_minutes, minutes)
+                }
+                val badgeUrl = RewardText.bonusBadgeUrl(challenge)
+                consolationBadge.visibility = if (badgeUrl.isNullOrEmpty()) View.GONE else View.VISIBLE
+                if (!badgeUrl.isNullOrEmpty()) Glide.with(activity).load(badgeUrl).into(consolationBadge)
+            } else {
+                consolationRow.visibility = View.GONE
+            }
+            (duplicateNote as? TextView)?.text = activity.getString(R.string.daily_reward_xp_note)
+            duplicateNote.visibility = View.VISIBLE
+        } else if (consolation != null) {
             resultTitle.text = activity.getString(R.string.daily_reward_already_have)
+            (duplicateNote as? TextView)?.text = activity.getString(R.string.daily_reward_duplicate_note)
             consolationRow.visibility = View.VISIBLE
 
-            // Level number is baked into the badge image next to this text, so only show watch-time.
+            // Level number is baked into the badge image, so only show watch-time.
             val minutes = consolation.watchTimeMinutes
             consolationText.text = if (minutes >= 60) {
                 activity.getString(R.string.daily_reward_consolation_hours_minutes, minutes / 60, minutes % 60)
@@ -400,7 +485,6 @@ class DailyRewardManager(
         }
 
         if (animate) {
-            // The winner flips into place, then the light sweep starts riding across it.
             cardImage.alpha = 0f
             cardImage.scaleX = 0.8f
             cardImage.scaleY = 0.8f
@@ -428,14 +512,13 @@ class DailyRewardManager(
 
         dialogView.findViewById<Button>(R.id.btnClaimDailyReward).apply {
             text = activity.getString(R.string.daily_reward_claimed_button)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#3A3A3A"))
-            setTextColor(Color.parseColor("#AAAAAA"))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#1AFFFFFF"))
+            setTextColor(Color.parseColor("#8C9099"))
             isEnabled = false
             setOnClickListener(null)
         }
     }
 
-    /** Starts (or restarts) the looping light sweep across the revealed card. */
     private fun startCardShine(dialogView: View, attempt: Int = 0) {
         cardShineRunnable?.let { spinHandler.removeCallbacks(it) }
         cardShineRunnable = null
@@ -448,11 +531,10 @@ class DailyRewardManager(
         val availHeight = image.height - image.paddingTop - image.paddingBottom
         if (availWidth <= 0 || availHeight <= 0) return
 
-        // Measure the real drawable rather than assuming a fixed card size — a card off the usual
-        // aspect would get a clip box bigger than its art, letting the light spill past its edges.
+        // Measure the real drawable: an off-aspect card would let the light spill past its art.
         val drawable = image.drawable
         if (drawable == null || drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) {
-            // Glide may still be decoding; the art can't be measured until it lands.
+            // Glide may still be decoding.
             if (attempt < CARD_SHINE_MAX_ATTEMPTS) {
                 val retry = Runnable { startCardShine(dialogView, attempt + 1) }
                 cardShineRunnable = retry
@@ -499,32 +581,23 @@ class DailyRewardManager(
             .start()
     }
 
-    /**
-     * How far the light travels each way: exactly corner to corner (half-width + half-height·tan
-     * of the rotation), no further. The bar's own width isn't added — its edges are the
-     * transparent ends of the gradient, so including them just leaves the light sitting off the card.
-     */
+    /** Corner to corner: half-width + half-height * tan(rotation); the bar's transparent ends aren't added. */
     private fun shineTravel(clipWidth: Int, clipHeight: Int): Float {
         val radians = Math.toRadians(SHINE_ROTATION_DEG.toDouble())
         val tiltReach = clipHeight / 2f * kotlin.math.tan(radians).toFloat()
         return clipWidth / 2f + tiltReach
     }
 
-    // ------------------------------------------------------------------
-    // Tap-to-zoom card reveal
-    // ------------------------------------------------------------------
-
     private fun showEnlargedCard(challenge: DailyChallenge) {
         showCardZoom(challenge.winner?.cardUrl ?: return)
     }
 
-    /** Opens a card full-screen with the flip-in + looping shine effect. Shared with the Collectibles page. */
+    /** Also used by the Collectibles page. */
     fun showCardZoom(cardUrl: String) {
         if (zoomDialog?.isShowing == true) return
 
         val zoomView = LayoutInflater.from(activity).inflate(R.layout.dialog_daily_reward_card_zoom, null)
-        // Plain Dialog, not MaterialAlertDialogBuilder — its content wrapper won't reliably
-        // stretch to fill the screen.
+        // Plain Dialog: MaterialAlertDialogBuilder's content wrapper won't stretch to full screen.
         val dialog = android.app.Dialog(activity, R.style.Theme_KcikTV_Dialog)
         dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         dialog.setContentView(zoomView)
@@ -562,8 +635,6 @@ class DailyRewardManager(
         }
         zoomView.findViewById<View>(R.id.zoomScrimRoot).setOnClickListener { close() }
 
-        // Entrance: flips open while scaling/fading in, settling at a slight 3D tilt. Once it
-        // lands the light sweep and idle drift start, and it becomes draggable.
         cardFrame.alpha = 0f
         cardFrame.scaleX = 0.6f
         cardFrame.scaleY = 0.6f
@@ -588,11 +659,7 @@ class DailyRewardManager(
             .start()
     }
 
-    /**
-     * Slow vertical drift so the card reads as floating. Driven by a sine wave rather than a
-     * REVERSE animator between -amplitude/+amplitude — that form starts at one extreme and would
-     * snap the card the instant the entrance animation finished; sin(0) picks up at 0 instead.
-     */
+    /** Sine-driven so it starts at 0; a REVERSE animator would snap to an extreme after the entrance. */
     private fun startCardFloat(card: View) {
         floatAnimator?.cancel()
         val amplitude = dpToPx(CARD_FLOAT_DP).toFloat()
@@ -607,10 +674,6 @@ class DailyRewardManager(
         }
     }
 
-    /**
-     * Grows the hold hover out from where the finger landed. Once it has covered the card the
-     * hold is complete and the card breaks; letting go before that calls [releaseHoldBubble].
-     */
     private fun startHoldBubble(
         zoomView: View,
         card: View,
@@ -641,8 +704,7 @@ class DailyRewardManager(
                 }
 
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    // onAnimationEnd fires on cancel too, so only a run that actually reached full
-                    // coverage may break the card — otherwise letting go would destroy it.
+                    // onAnimationEnd fires on cancel too; only a run that reached full coverage may break the card.
                     if (!cancelled) shatterCard(zoomView, card, shine, bubble, dialog)
                 }
             })
@@ -650,9 +712,8 @@ class DailyRewardManager(
         }
     }
 
-    /** Let go before the hover filled the card: it shrinks away and the card is left alone. */
     private fun releaseHoldBubble(zoomView: View) {
-        if (shatterView != null) return // already breaking; too late to call it off
+        if (shatterView != null) return
         val bubble = zoomView.findViewById<dev.xacnio.kciktv.shared.ui.widget.HoldBubbleView>(
             R.id.zoomHoldBubble
         ) ?: return
@@ -679,7 +740,6 @@ class DailyRewardManager(
         }
     }
 
-    /** The hover covered the card: tear it apart and close. */
     private fun shatterCard(
         zoomView: View,
         card: View,
@@ -690,7 +750,7 @@ class DailyRewardManager(
         floatAnimator?.cancel()
         floatAnimator = null
 
-        // Otherwise these get baked into the snapshot the shards are cut from.
+        // Stop the shine first, or it gets baked into the snapshot the shards are cut from.
         shineRunnable?.let { spinHandler.removeCallbacks(it) }
         shineRunnable = null
         shine.visibility = View.INVISIBLE
@@ -735,7 +795,6 @@ class DailyRewardManager(
         }
     }
 
-    /** Renders a view exactly as drawn, for the shatter to break into pieces. */
     private fun snapshotView(view: View): android.graphics.Bitmap? {
         if (view.width <= 0 || view.height <= 0) return null
         return try {
@@ -782,7 +841,7 @@ class DailyRewardManager(
                     dragging = false
                     holding = false
                     view.animate().cancel()
-                    floatAnimator?.pause() // don't bob around under the finger
+                    floatAnimator?.pause()
 
                     // Delay avoids flashing the bubble on a tap. Local coords since the bubble lives inside the card.
                     val localX = event.x
@@ -797,16 +856,14 @@ class DailyRewardManager(
                     true
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
-                    // Once the hover is filling, the gesture is committed — no turning it midway.
                     if (holding) return@setOnTouchListener true
                     val dx = event.rawX - downX
                     val dy = event.rawY - downY
                     if (!dragging && kotlin.math.hypot(dx, dy) > touchSlop) {
                         dragging = true
-                        cancelPendingHold() // moving means they're turning it, not holding it
+                        cancelPendingHold()
                     }
                     if (dragging) {
-                        // Clamped so the card never turns far enough to show its back.
                         view.rotationY = (startRotationY + dx * degreesPerPx)
                             .coerceIn(-CARD_MAX_YAW, CARD_MAX_YAW)
                         view.rotationX = (startRotationX - dy * degreesPerPx)
@@ -868,6 +925,12 @@ class DailyRewardManager(
         val progress = challenge.condition.progress.coerceIn(0, threshold)
         val remaining = threshold - progress
 
+        dialogView.findViewById<TextView>(R.id.rewardLockedProgressText).let { t ->
+            t.compoundDrawablesRelative[0]?.let { d ->
+                d.setBounds(0, 0, dpToPx(16), dpToPx(16))
+                t.setCompoundDrawablesRelative(d, null, null, null)
+            }
+        }
         dialogView.findViewById<TextView>(R.id.rewardLockedProgressText).text = if (remaining >= 60) {
             activity.getString(R.string.daily_reward_locked_progress_hours_minutes, remaining / 60, remaining % 60)
         } else {
@@ -878,8 +941,8 @@ class DailyRewardManager(
 
         dialogView.findViewById<Button>(R.id.btnClaimDailyReward).apply {
             text = activity.getString(R.string.daily_reward_locked_button)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#3A3A3A"))
-            setTextColor(Color.parseColor("#AAAAAA"))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#1AFFFFFF"))
+            setTextColor(Color.parseColor("#8C9099"))
             isEnabled = false
             setOnClickListener(null)
         }
@@ -887,14 +950,6 @@ class DailyRewardManager(
         showCardsMarquee(dialogView, aboveProgressBar = true)
     }
 
-    // ------------------------------------------------------------------
-    // Collectible cards marquee — shows what's up for grabs before you've claimed
-    // ------------------------------------------------------------------
-
-    /**
-     * @param aboveProgressBar true in the locked state, where the cards ride along the countdown's
-     *        progress bar. When there's no countdown the cards just fill the frame instead.
-     */
     private fun showCardsMarquee(dialogView: View, aboveProgressBar: Boolean) {
         // Set up front so the async load below can check it wasn't superseded by a state change.
         dialogView.findViewById<View>(R.id.rewardLockedCardsViewport).visibility = View.VISIBLE
@@ -908,10 +963,9 @@ class DailyRewardManager(
         val token = prefs.authToken ?: return
         lifecycleScope.launch {
             val result = repository.getCollectibles(token)
-            if (currentDialog == null) return@launch // Dialog was dismissed while loading.
+            if (currentDialog == null) return@launch
             result.onSuccess { cards ->
                 cachedCollectibles = cards
-                // Only draw if the marquee is still what should be on screen after this slow fetch.
                 if (dialogView.findViewById<View>(R.id.rewardLockedCardsViewport).visibility == View.VISIBLE) {
                     buildCardsMarquee(dialogView, cards, aboveProgressBar)
                 }
@@ -926,8 +980,7 @@ class DailyRewardManager(
         cards: List<dev.xacnio.kciktv.shared.data.model.CollectibleCard>,
         aboveProgressBar: Boolean
     ) {
-        // Reshuffled on every build, and capped since every entry is a live ImageView the whole
-        // time — the full catalog is hundreds of cards.
+        // Capped: every entry is a live ImageView and the full catalog is hundreds of cards.
         val urls = cards.mapNotNull { it.cardUrl }
             .filter { it.isNotEmpty() }
             .shuffled()
@@ -949,9 +1002,7 @@ class DailyRewardManager(
             val topInset = dpToPx(10) // keep clear of the frame's rounded corners
             val gapAboveLine = dpToPx(6)
 
-            // With a countdown, cards ride the progress bar's line. Without one (it's GONE and
-            // never laid out) they just fill the frame. Capped either way, since the frame is
-            // now full-screen tall.
+            // With a countdown, cards ride the progress bar's line; without one (GONE) they fill the frame.
             val maxItemHeight = dpToPx(MARQUEE_MAX_ITEM_HEIGHT_DP)
             val itemHeight: Int
             val desiredCenterY: Float
@@ -985,8 +1036,7 @@ class DailyRewardManager(
 
             val singlePassWidth = urls.size * pitch
             if (singlePassWidth <= 0) return@post
-            // A wrap_content child of a FrameLayout is measured AT_MOST, so without pinning its
-            // true width the strip gets clamped to the viewport and clips away most cards.
+            // A wrap_content child of a FrameLayout is measured AT_MOST; pin the width or the strip gets clipped.
             strip.layoutParams = strip.layoutParams.apply { width = singlePassWidth * 2 }
             strip.requestLayout()
 
@@ -1008,10 +1058,6 @@ class DailyRewardManager(
         }
     }
 
-    // ------------------------------------------------------------------
-    // Claim & roulette reel
-    // ------------------------------------------------------------------
-
     private fun showReadyToClaimState(dialogView: View, challenge: DailyChallenge) {
         resetCardStateViews(dialogView)
 
@@ -1023,7 +1069,6 @@ class DailyRewardManager(
             setOnClickListener { performClaim(dialogView, challenge) }
         }
 
-        // No countdown in this state, so the cards get the whole frame to parade through.
         showCardsMarquee(dialogView, aboveProgressBar = false)
     }
 
@@ -1032,6 +1077,7 @@ class DailyRewardManager(
         val claimButton = dialogView.findViewById<Button>(R.id.btnClaimDailyReward)
         claimButton.isEnabled = false
         claimButton.text = activity.getString(R.string.daily_reward_claiming_button)
+        claimInFlight = true
 
         resetCardStateViews(dialogView)
         val loadingProgress = dialogView.findViewById<View>(R.id.rewardLoadingProgress)
@@ -1039,14 +1085,11 @@ class DailyRewardManager(
 
         lifecycleScope.launch {
             val result = repository.claimChallenge(challenge.id, token)
-            if (currentDialog == null) return@launch // Dialog was dismissed while claiming.
-            // The spinner stays up until runRouletteReel has warmed the image cache and the overlay is ready to spin.
+            if (currentDialog == null) return@launch
 
             result.onSuccess { claimData ->
-                // Claimed — the header button goes back to its plain icon.
-                setRewardAvailable(false)
+                markCaseClaimed(dialogView, challenge.copy(winner = claimData.winner, consolation = claimData.consolation))
                 if (claimData.roulette.isEmpty()) {
-                    // No reel to animate (shouldn't normally happen) — go straight to the result.
                     loadingProgress.visibility = View.GONE
                     prefs.lastAnimatedDailyRewardId = challenge.id
                     populateResolvedCard(
@@ -1059,16 +1102,13 @@ class DailyRewardManager(
                 }
             }.onFailure {
                 Log.e(TAG, "Failed to claim daily challenge", it)
+                claimInFlight = false
                 loadingProgress.visibility = View.GONE
                 showReadyToClaimState(dialogView, challenge)
             }
         }
     }
 
-    /**
-     * Hands the reel to the full-screen overlay, which spins over a dark scrim and flies the
-     * winner into this modal's card slot — the reveal here doesn't re-animate.
-     */
     private fun runRouletteReel(
         dialogView: View,
         challenge: DailyChallenge,
@@ -1086,7 +1126,7 @@ class DailyRewardManager(
         // Pull every reel image down first, or cards pop in blank as they scroll into view.
         loadingProgress.visibility = View.VISIBLE
         rouletteOverlay.preloadReel(claimData.roulette, claimData.winner) {
-            if (currentDialog == null) return@preloadReel // Dismissed while images were loading.
+            if (currentDialog == null) return@preloadReel
             loadingProgress.visibility = View.GONE
 
             rouletteOverlay.show(
@@ -1094,14 +1134,12 @@ class DailyRewardManager(
                 winner = claimData.winner,
                 targetView = cardImage
             ) {
-                // Only reveal once the flyer has landed here — any earlier and it glimpses
-                // through before the overlay's scrim has actually painted a frame.
+                // Reveal only once the flyer has landed, or it shows through before the scrim paints.
                 cardBox.visibility = View.VISIBLE
                 resultOverlay.visibility = View.VISIBLE
             }
 
-            // Populated but kept invisible (not gone, so it still measures for the flyer's
-            // landing target) until the overlay's callback above reveals it.
+            // INVISIBLE, not GONE, so it still measures as the flyer's landing target.
             prefs.lastAnimatedDailyRewardId = challenge.id
             populateResolvedCard(dialogView, resolved, animate = false)
             cardBox.visibility = View.INVISIBLE
@@ -1109,13 +1147,11 @@ class DailyRewardManager(
         }
     }
 
-    // ------------------------------------------------------------------
-    // Description link, rarity chips & popup
-    // ------------------------------------------------------------------
-
-    private fun setupDescription(dialogView: View) {
+    private fun setupDescription(dialogView: View, challenge: DailyChallenge? = null) {
         val descText = dialogView.findViewById<TextView>(R.id.rewardDescriptionText)
-        val base = activity.getString(R.string.daily_reward_description)
+        // Other cases carry their own blurb; the daily one's is ours, translated.
+        val base = challenge?.description?.takeIf { challenge.recurrence != "daily" && it.isNotBlank() }
+            ?: activity.getString(R.string.daily_reward_description)
         val link = activity.getString(R.string.daily_reward_view_rewards_link)
         val full = "$base $link"
         val linkStart = full.length - link.length
@@ -1123,7 +1159,6 @@ class DailyRewardManager(
         val spannable = SpannableString(full)
         spannable.setSpan(object : ClickableSpan() {
             override fun onClick(widget: View) {
-                // The full catalog lives on its own page; the rarity odds stay on the chips row.
                 currentDialog?.dismiss()
                 activity.showCollectiblesScreen()
             }
@@ -1141,21 +1176,111 @@ class DailyRewardManager(
     }
 
     private fun buildRarityChips(dialogView: View, dropTable: List<ChallengeDropTableEntry>) {
-        val row = dialogView.findViewById<LinearLayout>(R.id.rewardRarityChipsRow)
-        row.visibility = View.VISIBLE
-        row.removeAllViews()
-        val size = dpToPx(12)
-        val margin = dpToPx(4)
-        RARITY_ORDER.forEach { rarity ->
-            val chip = View(activity)
-            chip.layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                marginStart = margin
-                marginEnd = margin
-            }
-            applyRarityBackground(chip, rarity)
-            row.addView(chip)
+        val box = dialogView.findViewById<LinearLayout>(R.id.rewardRarityChipsRow)
+        box.removeAllViews()
+        box.setOnClickListener(null)
+        val byRarity = dropTable.associateBy { it.rarity.lowercase(Locale.US) }
+        val entries = RARITY_ORDER.reversed().mapNotNull { r -> byRarity[r]?.takeIf { it.weighting > 0 }?.let { r to it } }
+        if (entries.isEmpty()) {
+            box.visibility = View.GONE
+            return
         }
-        row.setOnClickListener { showRarityPopup(row, dropTable) }
+        box.visibility = View.VISIBLE
+
+        val head = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(TextView(activity).apply {
+            text = activity.getString(R.string.daily_reward_rarity_title)
+            setTextColor(Color.parseColor("#8C9099"))
+            textSize = 12.5f
+            maxLines = 1
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        })
+
+        // Tiny shares (mythic is a fraction of a percent) still get a visible sliver.
+        val bar = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(0, dpToPx(6), 1f).apply {
+                marginStart = dpToPx(12)
+                marginEnd = dpToPx(8)
+            }
+            background = GradientDrawable().apply {
+                cornerRadius = dpToPx(3).toFloat()
+                setColor(Color.parseColor("#1AFFFFFF"))
+            }
+            clipToOutline = true
+        }
+        entries.forEachIndexed { i, (rarity, entry) ->
+            bar.addView(View(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, maxOf(RewardText.percentOf(entry, dropTable).toFloat(), 2.5f)).apply {
+                    if (i < entries.lastIndex) marginEnd = dpToPx(2)
+                }
+                setBackgroundColor(rarityColor(rarity))
+            })
+        }
+        head.addView(bar)
+        val chevron = ImageView(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(dpToPx(16), dpToPx(16))
+            setImageResource(R.drawable.ic_chevron_down)
+            imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#8C9099"))
+            rotation = if (oddsExpanded) 180f else 0f
+        }
+        head.addView(chevron)
+        box.addView(head)
+
+        val legend = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (oddsExpanded) View.VISIBLE else View.GONE
+        }
+        box.addView(legend)
+        box.setOnClickListener {
+            oddsExpanded = !oddsExpanded
+            (dialogView as? ViewGroup)?.let { android.transition.TransitionManager.beginDelayedTransition(it) }
+            legend.visibility = if (oddsExpanded) View.VISIBLE else View.GONE
+            chevron.animate().rotation(if (oddsExpanded) 180f else 0f).setDuration(180).start()
+        }
+
+        fun cell(rarity: String, entry: ChallengeDropTableEntry): View = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(View(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(dpToPx(7), dpToPx(7)).apply { marginEnd = dpToPx(7) }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(rarityColor(rarity))
+                }
+            })
+            addView(TextView(activity).apply {
+                text = activity.getString(rarityNameRes(rarity))
+                setTextColor(Color.parseColor("#D9FFFFFF"))
+                textSize = 12.5f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(TextView(activity).apply {
+                text = formatPercent(RewardText.percentOf(entry, dropTable))
+                setTextColor(Color.parseColor("#8C9099"))
+                textSize = 12f
+                fontFeatureSettings = "tnum"
+            })
+        }
+
+        entries.chunked(2).forEach { pair ->
+            legend.addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dpToPx(8)
+                }
+                addView(cell(pair[0].first, pair[0].second))
+                addView(View(activity).apply { layoutParams = LinearLayout.LayoutParams(dpToPx(18), 1) })
+                if (pair.size > 1) addView(cell(pair[1].first, pair[1].second))
+                else addView(View(activity).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+            })
+        }
     }
 
     private fun showRarityPopup(anchor: View, dropTable: List<ChallengeDropTableEntry>) {
@@ -1192,7 +1317,7 @@ class DailyRewardManager(
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
             val percentText = TextView(activity).apply {
-                text = formatPercent(entry.percent)
+                text = formatPercent(RewardText.percentOf(entry, dropTable))
                 setTextColor(Color.parseColor("#AAAAAA"))
                 textSize = 12f
             }
@@ -1209,8 +1334,7 @@ class DailyRewardManager(
         popup.elevation = dpToPx(8).toFloat()
         rarityPopup = popup
 
-        // Open upward — a drop-down would run off the bottom of the full-screen modal. Needs the
-        // height measured first since it's WRAP_CONTENT.
+        // Open upward so it doesn't run off the modal; WRAP_CONTENT needs measuring first.
         popupView.measure(
             View.MeasureSpec.makeMeasureSpec(popupWidth, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -1219,14 +1343,18 @@ class DailyRewardManager(
         popup.showAsDropDown(anchor, 0, yOffset)
     }
 
-    // ------------------------------------------------------------------
-    // Formatting helpers
-    // ------------------------------------------------------------------
-
     private fun setupResetsAt(dialogView: View, endsAtIso: String?) {
         val text = dialogView.findViewById<TextView>(R.id.rewardResetsAtText)
-        val formatted = formatResetTime(endsAtIso)
-        text.text = if (formatted != null) activity.getString(R.string.daily_reward_resets_at, formatted) else ""
+        val left = RewardText.secondsUntil(endsAtIso)
+        text.visibility = View.VISIBLE
+        text.text = when {
+            left != null && left > 0 -> activity.getString(R.string.rewards_resets_in, RewardText.span(activity, left))
+            else -> formatResetTime(endsAtIso)?.let { activity.getString(R.string.daily_reward_resets_at, it) } ?: ""
+        }
+        text.compoundDrawablesRelative[0]?.let { d ->
+            d.setBounds(0, 0, dpToPx(14), dpToPx(14))
+            text.setCompoundDrawablesRelative(d, null, null, null)
+        }
     }
 
     private fun formatResetTime(iso: String?): String? {
@@ -1256,15 +1384,7 @@ class DailyRewardManager(
         }
     }
 
-    private fun rarityColor(rarity: String): Int = when (rarity.lowercase(Locale.US)) {
-        "common" -> Color.parseColor("#9E9E9E")
-        "uncommon" -> Color.parseColor("#4CAF50")
-        "rare" -> Color.parseColor("#2D9CDB")
-        "epic" -> Color.parseColor("#F5455C")
-        "legendary" -> Color.parseColor("#FF9800")
-        "mythic" -> Color.parseColor("#7B61FF")
-        else -> Color.parseColor("#9E9E9E")
-    }
+    private fun rarityColor(rarity: String): Int = dev.xacnio.kciktv.mobile.ui.collectibles.RarityColors.of(rarity)
 
     private fun rarityNameRes(rarity: String): Int = when (rarity.lowercase(Locale.US)) {
         "common" -> R.string.rarity_common

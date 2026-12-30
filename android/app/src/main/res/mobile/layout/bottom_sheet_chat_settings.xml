@@ -1,274 +1,360 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Chat settings: a glass card that rises from the bottom of the chat. It keeps one height on
+     every page (ChatSettingsSheetManager) and leaves the newest messages visible above it. -->
+<dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/chatSettingsPanelRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@drawable/bg_chat_settings_panel"
-    android:elevation="20dp">
+    app:glassCornerRadius="26dp"
+    app:glassTint="#D9101115"
+    app:glassFallbackTint="#FA121317"
+    app:glassBlur="26dp"
+    app:glassRim="true"
+    app:glassSheen="true">
 
-    <!-- ===== SHARED HEADER ===== -->
+    <!-- ===== SHARED HEADER (drag it down to close) ===== -->
     <LinearLayout
+        android:id="@+id/chatSettingsHeader"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="2dp"
-        android:paddingEnd="4dp">
-
-        <ImageButton
-            android:id="@+id/panelBackButton"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_arrow_back"
-            android:padding="10dp"
-            app:tint="#FFFFFF"
-            android:visibility="gone" />
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
 
         <View
-            android:id="@+id/panelBackSpacer"
-            android:layout_width="14dp"
-            android:layout_height="1dp" />
+            android:layout_width="36dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_sheet_handle" />
 
-        <TextView
-            android:id="@+id/panelTitleText"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="wrap_content"
-            android:text="@string/chat_settings_title"
-            android:textColor="#FFFFFF"
-            android:textSize="17sp"
-            android:textStyle="bold" />
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:paddingHorizontal="10dp">
 
-        <ImageButton
-            android:id="@+id/btnDismissSettings"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_close"
-            android:padding="11dp"
-            app:tint="#888888" />
+            <ImageButton
+                android:id="@+id/panelBackButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="start|center_vertical"
+                android:background="@drawable/bg_glass_circle"
+                android:contentDescription="@null"
+                android:padding="8dp"
+                android:src="@drawable/ic_arrow_back"
+                android:visibility="gone"
+                app:tint="#FFFFFF" />
+
+            <View
+                android:id="@+id/panelBackSpacer"
+                android:layout_width="36dp"
+                android:layout_height="1dp" />
+
+            <TextView
+                android:id="@+id/panelTitleText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_marginHorizontal="48dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="@string/chat_settings_title"
+                android:textColor="#FFFFFF"
+                android:textSize="17sp" />
+
+            <ImageButton
+                android:id="@+id/btnDismissSettings"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="end|center_vertical"
+                android:background="@drawable/bg_glass_circle"
+                android:contentDescription="@null"
+                android:padding="9dp"
+                android:src="@drawable/ic_close"
+                app:tint="#CCFFFFFF" />
+        </FrameLayout>
     </LinearLayout>
-
-    <!-- Separator -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="#18FFFFFF" />
 
     <!-- ===== CONTENT AREA (fills remaining space via weight) ===== -->
     <FrameLayout
+        android:id="@+id/chatSettingsPages"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
         <!-- ROOT MENU -->
-        <LinearLayout
+        <androidx.core.widget.NestedScrollView
             android:id="@+id/chatSettingsRootMenu"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="10dp">
+            android:layout_height="match_parent"
+            android:overScrollMode="never"
+            android:scrollbars="none">
 
-            <!-- Profile Identity -->
             <LinearLayout
-                android:id="@+id/btnMenuProfile"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_ripple_rounded"
-                android:paddingHorizontal="10dp">
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="14dp"
+                android:background="@drawable/bg_settings_group"
+                android:orientation="vertical">
 
-                <ImageView
-                    android:id="@+id/menuProfileAvatar"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:scaleType="centerCrop"
-                    android:src="@drawable/default_avatar"
-                    android:background="@drawable/bg_circle"
-                    android:visibility="gone"/>
-
-                <FrameLayout
-                    android:id="@+id/menuProfileIconFallback"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_settings_card">
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_person"
-                        app:tint="#AAAAAA" />
-                </FrameLayout>
-
+                <!-- Profile Identity -->
                 <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
+                    android:id="@+id/btnMenuProfile"
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp"
+                    android:background="@drawable/bg_item_ripple"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
+
+                    <ImageView
+                        android:id="@+id/menuProfileAvatar"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_circle"
+                        android:importantForAccessibility="no"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/default_avatar"
+                        android:visibility="gone" />
+
+                    <FrameLayout
+                        android:id="@+id/menuProfileIconFallback"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_settings_icon_tile"
+                        android:backgroundTint="#2E53FC18">
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_person"
+                            app:tint="#53FC18" />
+                    </FrameLayout>
+
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
                         android:text="@string/chat_identity_title"
                         android:textColor="#FFFFFF"
                         android:textSize="15sp" />
-                </LinearLayout>
 
-                <ImageButton
-                    android:id="@+id/btnMenuSwitchAccount"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="8dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_switch_account"
-                    android:padding="8dp"
-                    app:tint="#AAAAAA"
-                    android:visibility="gone" />
+                    <ImageButton
+                        android:id="@+id/btnMenuSwitchAccount"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_glass_circle"
+                        android:contentDescription="@null"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_switch_account"
+                        android:visibility="gone"
+                        app:tint="#FFFFFF" />
 
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_chevron_right"
-                    app:tint="#444444" />
-            </LinearLayout>
-
-            <!-- Chat Appearance -->
-            <LinearLayout
-                android:id="@+id/btnMenuChatSettings"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_ripple_rounded"
-                android:paddingHorizontal="10dp">
-
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_settings_card">
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_settings"
-                        app:tint="#AAAAAA" />
-                </FrameLayout>
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="#59FFFFFF" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginStart="60dp"
+                    android:background="#0FFFFFFF" />
 
                 <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
+                    android:id="@+id/btnMenuChatSettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:background="@drawable/bg_item_ripple"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
+
+                    <ImageView
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_settings_icon_tile"
+                        android:backgroundTint="#2EB79CFF"
+                        android:importantForAccessibility="no"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_settings"
+                        app:tint="#B79CFF" />
+
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
                         android:text="@string/chat_appearance_title"
                         android:textColor="#FFFFFF"
                         android:textSize="15sp" />
-                </LinearLayout>
 
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_chevron_right"
-                    app:tint="#444444" />
-            </LinearLayout>
-
-            <!-- Chat Rules -->
-            <LinearLayout
-                android:id="@+id/btnMenuChatRules"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_ripple_rounded"
-                android:paddingHorizontal="10dp">
-
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_settings_card">
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_info"
-                        app:tint="#AAAAAA" />
-                </FrameLayout>
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="#59FFFFFF" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginStart="60dp"
+                    android:background="#0FFFFFFF" />
 
                 <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
+                    android:id="@+id/btnMenuChatRules"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:background="@drawable/bg_item_ripple"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
+
+                    <ImageView
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_settings_icon_tile"
+                        android:backgroundTint="#2E5AB4FF"
+                        android:importantForAccessibility="no"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_info"
+                        app:tint="#5AB4FF" />
+
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
                         android:text="@string/chat_rules_title"
                         android:textColor="#FFFFFF"
                         android:textSize="15sp" />
-                </LinearLayout>
 
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_chevron_right"
-                    app:tint="#444444" />
-            </LinearLayout>
-
-            <!-- Battery Saver -->
-            <LinearLayout
-                android:id="@+id/btnMenuBattery"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/bg_ripple_rounded"
-                android:paddingHorizontal="10dp">
-
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_settings_card">
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_battery_saver"
-                        app:tint="#AAAAAA" />
-                </FrameLayout>
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="#59FFFFFF" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginStart="60dp"
+                    android:background="#0FFFFFFF" />
 
                 <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
+                    android:id="@+id/btnMenuLeaderboard"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:background="@drawable/bg_item_ripple"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
+
+                    <ImageView
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_settings_icon_tile"
+                        android:backgroundTint="#2EFFC83D"
+                        android:importantForAccessibility="no"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_trophy"
+                        app:tint="#FFC83D" />
+
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
+                        android:text="@string/leaderboard_title"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="#59FFFFFF" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginStart="60dp"
+                    android:background="#0FFFFFFF" />
+
+                <LinearLayout
+                    android:id="@+id/btnMenuBattery"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:background="@drawable/bg_item_ripple"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
+
+                    <ImageView
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_settings_icon_tile"
+                        android:backgroundTint="#2EFFB547"
+                        android:importantForAccessibility="no"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_battery_saver"
+                        app:tint="#FFB547" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
                         android:text="@string/battery_saver_settings"
                         android:textColor="#FFFFFF"
                         android:textSize="15sp" />
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="#59FFFFFF" />
                 </LinearLayout>
-
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_chevron_right"
-                    app:tint="#444444" />
             </LinearLayout>
-
-        </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
         <!-- PROFILE IDENTITY VIEW -->
         <FrameLayout
@@ -287,250 +373,358 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:paddingHorizontal="12dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="16dp">
 
-                    <!-- Section label -->
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/chat_identity_preview"
-                        android:textColor="#666666"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:textAllCaps="true"
-                        android:letterSpacing="0.08"
-                        android:paddingStart="2dp" />
-
-                    <!-- Preview row -->
+                    <!-- Hero: who you are, your level, and how your messages look -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginTop="8dp"
-                        android:background="@drawable/bg_settings_card"
-                        android:padding="14dp"
-                        android:gravity="center_vertical">
+                        android:background="@drawable/bg_settings_group"
+                        android:orientation="vertical"
+                        android:padding="14dp">
 
                         <LinearLayout
-                            android:id="@+id/previewBadgeLayout"
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
 
-                        <TextView
-                            android:id="@+id/previewUsername"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/user_default_name"
-                            android:textStyle="bold"
-                            android:textSize="14sp"
-                            android:layout_marginStart="4dp" />
+                            <ImageView
+                                android:id="@+id/profileHeroAvatar"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
+                                android:background="@drawable/bg_circle"
+                                android:importantForAccessibility="no"
+                                android:scaleType="centerCrop"
+                                android:src="@drawable/default_avatar" />
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="#CCCCCC"
-                            android:textSize="14sp"
-                            android:text=": Hello world!" />
-                    </LinearLayout>
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
 
-                    <!-- Level progress (hidden until data loads) -->
-                    <LinearLayout
-                        android:id="@+id/profileLevelCard"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginTop="12dp"
-                        android:background="@drawable/bg_settings_card"
-                        android:padding="10dp"
-                        android:gravity="center_vertical"
-                        android:visibility="gone">
+                                <TextView
+                                    android:id="@+id/profileHeroName"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:maxLines="1"
+                                    android:text="@string/user_default_name"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="17sp" />
 
-                        <ImageView
-                            android:id="@+id/profileLevelBadge"
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
-                            android:scaleType="fitCenter"/>
+                                <TextView
+                                    android:id="@+id/profileHeroChannel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="1dp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp"
+                                    tools:text="channel" />
+                            </LinearLayout>
 
+                            <ImageView
+                                android:id="@+id/profileLevelBadge"
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:importantForAccessibility="no"
+                                android:scaleType="fitCenter" />
+                        </LinearLayout>
+
+                        <!-- Level progress (hidden until data loads) -->
                         <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_weight="1"
+                            android:id="@+id/profileLevelCard"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
                             android:orientation="vertical"
-                            android:layout_marginStart="10dp">
+                            android:visibility="gone"
+                            tools:visibility="visible">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical">
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
 
                                 <TextView
                                     android:id="@+id/profileLevelText"
                                     android:layout_width="0dp"
-                                    android:layout_weight="1"
                                     android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:fontFamily="sans-serif-medium"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="12sp"
-                                    android:textStyle="bold"/>
+                                    android:textSize="13sp"
+                                    tools:text="Level 12" />
 
                                 <TextView
                                     android:id="@+id/profileLevelProgressText"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:textColor="#888888"
-                                    android:textSize="10sp"/>
-
+                                    android:fontFeatureSettings="tnum"
+                                    android:textColor="#8C9099"
+                                    android:textSize="11.5sp"
+                                    tools:text="120 / 400 XP" />
                             </LinearLayout>
 
                             <ProgressBar
                                 android:id="@+id/profileLevelProgress"
                                 style="?android:attr/progressBarStyleHorizontal"
                                 android:layout_width="match_parent"
-                                android:layout_height="3dp"
-                                android:progressTint="#53FC18"
+                                android:layout_height="6dp"
+                                android:layout_marginTop="8dp"
                                 android:max="100"
-                                android:layout_marginTop="5dp"/>
+                                android:progressDrawable="@drawable/bg_level_progress"
+                                tools:progress="40" />
 
                             <TextView
                                 android:id="@+id/profileWatchTimeText"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:textColor="#888888"
-                                android:textSize="10sp"
-                                android:layout_marginTop="5dp"/>
+                                android:layout_marginTop="6dp"
+                                android:textColor="#8C9099"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <!-- How a message of yours reads in chat -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:background="@drawable/bg_chat_preview_bubble"
+                            android:gravity="center_vertical"
+                            android:minHeight="44dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="10dp">
+
+                            <LinearLayout
+                                android:id="@+id/previewBadgeLayout"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal" />
+
+                            <TextView
+                                android:id="@+id/previewUsername"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="2dp"
+                                android:maxLines="1"
+                                android:text="@string/user_default_name"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text=": Hello world!"
+                                android:textColor="#E6FFFFFF"
+                                android:textSize="14sp" />
                         </LinearLayout>
                     </LinearLayout>
 
-                    <!-- Badges section header -->
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/chat_identity_badges_section"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:paddingStart="2dp"
-                        android:layout_marginTop="20dp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/chat_identity_badges_max"
-                        android:textColor="#888888"
-                        android:textSize="12sp"
-                        android:paddingStart="2dp"
-                        android:layout_marginTop="2dp" />
-
-                    <!-- Global badges sub-label + list (hidden until data loads) -->
-                    <TextView
-                        android:id="@+id/labelGlobalBadges"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/chat_identity_global_badges"
-                        android:textColor="#888888"
-                        android:textSize="12sp"
-                        android:paddingStart="2dp"
-                        android:layout_marginTop="12dp"
-                        android:visibility="gone"/>
-
-                    <LinearLayout
-                        android:id="@+id/globalBadgesContainer"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginTop="6dp"
-                        android:visibility="gone"/>
-
-                    <TextView
-                        android:id="@+id/emptyGlobalBadges"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/chat_identity_no_badges"
-                        android:textColor="#555555"
-                        android:textSize="12sp"
-                        android:paddingStart="2dp"
-                        android:layout_marginTop="6dp"
-                        android:visibility="gone"/>
-
-                    <!-- Channel badges sub-label -->
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/chat_identity_channel_badges"
-                        android:textColor="#888888"
-                        android:textSize="12sp"
-                        android:paddingStart="2dp"
-                        android:layout_marginTop="12dp" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/rvProfileBadges"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp" />
-
-                    <TextView
-                        android:id="@+id/emptyChannelBadges"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/chat_identity_no_badges"
-                        android:textColor="#555555"
-                        android:textSize="12sp"
-                        android:paddingStart="2dp"
-                        android:layout_marginTop="6dp"
-                        android:visibility="gone"/>
-
-                    <!-- Colors label -->
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/chat_identity_color"
-                        android:textColor="#666666"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:textAllCaps="true"
-                        android:letterSpacing="0.08"
-                        android:paddingStart="2dp"
-                        android:layout_marginTop="20dp" />
-
-                    <GridLayout
-                        android:id="@+id/gridNameColors"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:rowCount="2"
-                        android:columnCount="8"
-                        android:layout_marginTop="8dp"
-                        android:layout_marginBottom="8dp" />
-
+                    <!-- Badges -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:layout_marginBottom="8dp"
+                        android:gravity="bottom"
                         android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginTop="12dp">
-                        <LinearLayout
+                        android:paddingHorizontal="6dp">
+
+                        <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/chat_identity_random_color"
-                                android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="@string/chat_identity_random_color_subtitle"
-                                android:textColor="#5A5A5E"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-                        <androidx.appcompat.widget.SwitchCompat
-                            android:id="@+id/switchRandomNameColor"
+                            android:fontFamily="sans-serif-medium"
+                            android:letterSpacing="0.08"
+                            android:text="@string/chat_identity_badges_section"
+                            android:textAllCaps="true"
+                            android:textColor="#8C9099"
+                            android:textSize="11.5sp" />
+
+                        <TextView
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
+                            android:layout_height="wrap_content"
+                            android:text="@string/chat_identity_badges_max"
+                            android:textColor="#66FFFFFF"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_settings_group"
+                        android:orientation="vertical"
+                        android:paddingVertical="12dp">
+
+                        <!-- Global badges sub-label + list (hidden until data loads) -->
+                        <TextView
+                            android:id="@+id/labelGlobalBadges"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:paddingHorizontal="14dp"
+                            android:text="@string/chat_identity_global_badges"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13.5sp"
+                            android:visibility="gone" />
+
+                        <HorizontalScrollView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:overScrollMode="never"
+                            android:paddingHorizontal="14dp"
+                            android:scrollbars="none">
+
+                            <LinearLayout
+                                android:id="@+id/globalBadgesContainer"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:visibility="gone" />
+                        </HorizontalScrollView>
+
+                        <TextView
+                            android:id="@+id/emptyGlobalBadges"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="14dp"
+                            android:text="@string/chat_identity_no_badges"
+                            android:textColor="#66FFFFFF"
+                            android:textSize="12.5sp"
+                            android:visibility="gone" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginVertical="12dp"
+                            android:background="#0FFFFFFF" />
+
+                        <!-- Channel badges -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:paddingHorizontal="14dp"
+                            android:text="@string/chat_identity_channel_badges"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13.5sp" />
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rvProfileBadges"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:overScrollMode="never"
+                            android:paddingHorizontal="14dp" />
+
+                        <TextView
+                            android:id="@+id/emptyChannelBadges"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="14dp"
+                            android:text="@string/chat_identity_no_badges"
+                            android:textColor="#66FFFFFF"
+                            android:textSize="12.5sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:layout_marginBottom="8dp"
+                        android:paddingStart="6dp"
+                        android:text="@string/chat_identity_color"
+                        android:textAllCaps="true"
+                        android:letterSpacing="0.08"
+                        android:textColor="#8C9099"
+                        android:textSize="11.5sp"
+                        android:fontFamily="sans-serif-medium" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_settings_group"
+                        android:orientation="vertical">
+
+                        <GridLayout
+                            android:id="@+id/gridNameColors"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:columnCount="8"
+                            android:paddingHorizontal="8dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="8dp"
+                            android:useDefaultMargins="false" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="#0FFFFFFF" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:background="@drawable/bg_settings_icon_tile"
+                                android:backgroundTint="#2EFF55B3"
+                                android:importantForAccessibility="no"
+                                android:padding="8dp"
+                                android:src="@drawable/ic_palette"
+                                app:tint="#FF55B3" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/chat_identity_random_color"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/chat_identity_random_color_subtitle"
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/switchRandomNameColor"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
                     </LinearLayout>
 
                 </LinearLayout>
@@ -556,7 +750,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:paddingHorizontal="16dp"
+                    android:paddingHorizontal="12dp"
                     android:paddingTop="4dp"
                     android:paddingBottom="20dp">
 
@@ -573,13 +767,13 @@
                             android:layout_width="13dp"
                             android:layout_height="13dp"
                             android:src="@drawable/ic_palette"
-                            app:tint="#606060" />
+                            app:tint="#8C9099" />
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:text="@string/chat_section_sizes"
-                            android:textColor="#606060"
+                            android:textColor="#8C9099"
                             android:textSize="11sp"
                             android:textStyle="bold"
                             android:textAllCaps="true"
@@ -591,7 +785,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:background="@drawable/bg_settings_card"
+                        android:background="@drawable/bg_settings_group"
                         android:paddingHorizontal="16dp"
                         android:paddingTop="10dp"
                         android:paddingBottom="10dp">
@@ -613,7 +807,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/chat_font_size"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <TextView
                                     android:id="@+id/textValueMessageSize"
                                     android:layout_width="wrap_content"
@@ -621,6 +815,9 @@
                                     tools:text="14sp"
                                     android:textColor="#53FC18"
                                     android:textSize="12sp"
+                                    android:background="@drawable/bg_points_pill"
+                                    android:paddingHorizontal="10dp"
+                                    android:paddingVertical="3dp"
                                     android:textStyle="bold" />
                             </LinearLayout>
                             <SeekBar
@@ -628,13 +825,18 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:paddingHorizontal="0dp" />
+                                android:paddingHorizontal="10dp"
+                                android:progressDrawable="@drawable/bg_seek_track"
+                                android:thumb="@drawable/seek_thumb"
+                                android:splitTrack="false"
+                                android:minHeight="28dp"
+                                android:maxHeight="28dp" />
                         </LinearLayout>
 
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:background="#2C2C2E" />
+                            android:background="@color/glass_hairline" />
 
                         <!-- Emote Size -->
                         <LinearLayout
@@ -653,7 +855,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/chat_emote_size"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <TextView
                                     android:id="@+id/textValueEmoteSize"
                                     android:layout_width="wrap_content"
@@ -661,6 +863,9 @@
                                     tools:text="1.0x"
                                     android:textColor="#53FC18"
                                     android:textSize="12sp"
+                                    android:background="@drawable/bg_points_pill"
+                                    android:paddingHorizontal="10dp"
+                                    android:paddingVertical="3dp"
                                     android:textStyle="bold" />
                             </LinearLayout>
                             <SeekBar
@@ -668,7 +873,12 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:paddingHorizontal="0dp" />
+                                android:paddingHorizontal="10dp"
+                                android:progressDrawable="@drawable/bg_seek_track"
+                                android:thumb="@drawable/seek_thumb"
+                                android:splitTrack="false"
+                                android:minHeight="28dp"
+                                android:maxHeight="28dp" />
                         </LinearLayout>
                     </LinearLayout>
 
@@ -685,13 +895,13 @@
                             android:layout_width="13dp"
                             android:layout_height="13dp"
                             android:src="@drawable/ic_sparkle"
-                            app:tint="#606060" />
+                            app:tint="#8C9099" />
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:text="@string/chat_section_features"
-                            android:textColor="#606060"
+                            android:textColor="#8C9099"
                             android:textSize="11sp"
                             android:textStyle="bold"
                             android:textAllCaps="true"
@@ -703,13 +913,15 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:background="@drawable/bg_settings_card"
+                        android:background="@drawable/bg_settings_group"
                         android:paddingHorizontal="16dp">
 
                         <!-- Timestamps -->
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="52dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingVertical="8dp"
                             android:orientation="horizontal"
                             android:gravity="center_vertical">
                             <LinearLayout
@@ -723,14 +935,14 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/chat_timestamps"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:text="@string/chat_timestamps_subtitle"
-                                    android:textColor="#5A5A5E"
-                                    android:textSize="12sp" />
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp" />
                             </LinearLayout>
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchTimestamps"
@@ -750,7 +962,7 @@
                             <View
                                 android:layout_width="2dp"
                                 android:layout_height="16dp"
-                                android:background="#3A3A3C"
+                                android:background="#26FFFFFF"
                                 android:layout_marginEnd="12dp" />
                             <TextView
                                 android:id="@+id/textSeconds"
@@ -766,12 +978,14 @@
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <!-- Pinned Gifts -->
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="52dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingVertical="8dp"
                             android:orientation="horizontal"
                             android:gravity="center_vertical">
                             <LinearLayout
@@ -785,14 +999,14 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/show_pinned_gifts"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:text="@string/chat_pinned_gifts_subtitle"
-                                    android:textColor="#5A5A5E"
-                                    android:textSize="12sp" />
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp" />
                             </LinearLayout>
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchPinnedGifts"
@@ -800,12 +1014,86 @@
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
+
+                        <!-- Leaderboard chips -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingVertical="8dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:layout_marginEnd="12dp">
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/leaderboard_title"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="15sp" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/leaderboard_strip_subtitle"
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/switchChatLeaderboard"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
+
+                        <!-- Fold the input away -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingVertical="8dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:layout_marginEnd="12dp">
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/setting_chat_auto_fold"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="15sp" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/setting_chat_auto_fold_subtitle"
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/switchChatAutoFold"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <!-- Emote Combo -->
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="52dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingVertical="8dp"
                             android:orientation="horizontal"
                             android:gravity="center_vertical">
                             <LinearLayout
@@ -819,14 +1107,14 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/chat_emote_combo"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:text="@string/chat_emote_combo_subtitle"
-                                    android:textColor="#5A5A5E"
-                                    android:textSize="12sp" />
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp" />
                             </LinearLayout>
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchEmoteCombo"
@@ -834,12 +1122,14 @@
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <!-- Floating Emotes -->
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="52dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingVertical="8dp"
                             android:orientation="horizontal"
                             android:gravity="center_vertical">
                             <LinearLayout
@@ -853,14 +1143,14 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/chat_settings_floating_emotes"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:text="@string/chat_floating_emotes_subtitle"
-                                    android:textColor="#5A5A5E"
-                                    android:textSize="12sp" />
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp" />
                             </LinearLayout>
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchFloatingEmotes"
@@ -883,13 +1173,13 @@
                             android:layout_width="13dp"
                             android:layout_height="13dp"
                             android:src="@drawable/ic_settings"
-                            app:tint="#606060" />
+                            app:tint="#8C9099" />
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:text="@string/chat_section_advanced"
-                            android:textColor="#606060"
+                            android:textColor="#8C9099"
                             android:textSize="11sp"
                             android:textStyle="bold"
                             android:textAllCaps="true"
@@ -901,14 +1191,16 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:background="@drawable/bg_settings_card"
+                        android:background="@drawable/bg_settings_group"
                         android:paddingHorizontal="16dp">
 
                         <!-- Chat Animation -->
                         <LinearLayout
                             android:id="@+id/btnChatAnimation"
                             android:layout_width="match_parent"
-                            android:layout_height="52dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingVertical="8dp"
                             android:orientation="horizontal"
                             android:gravity="center_vertical"
                             android:background="?attr/selectableItemBackground">
@@ -923,14 +1215,14 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/setting_chat_animation"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:text="@string/chat_anim_subtitle"
-                                    android:textColor="#5A5A5E"
-                                    android:textSize="12sp" />
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp" />
                             </LinearLayout>
                             <TextView
                                 android:id="@+id/textChatAnimationValue"
@@ -945,16 +1237,18 @@
                                 android:layout_width="16dp"
                                 android:layout_height="16dp"
                                 android:src="@drawable/ic_chevron_right"
-                                app:tint="#5A5A5E" />
+                                app:tint="#8C9099" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <!-- Highlighted Messages -->
                         <LinearLayout
                             android:id="@+id/btnHighlightedMessages"
                             android:layout_width="match_parent"
-                            android:layout_height="52dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingVertical="8dp"
                             android:orientation="horizontal"
                             android:gravity="center_vertical"
                             android:background="?attr/selectableItemBackground">
@@ -969,20 +1263,20 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/chat_setting_highlighted"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:text="@string/chat_setting_highlighted_subtitle"
-                                    android:textColor="#5A5A5E"
-                                    android:textSize="12sp" />
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp" />
                             </LinearLayout>
                             <ImageView
                                 android:layout_width="16dp"
                                 android:layout_height="16dp"
                                 android:src="@drawable/ic_chevron_right"
-                                app:tint="#5A5A5E" />
+                                app:tint="#8C9099" />
                         </LinearLayout>
 
                     </LinearLayout>
@@ -1008,7 +1302,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:paddingHorizontal="16dp"
+                        android:paddingHorizontal="12dp"
                         android:paddingVertical="12dp">
 
                         <LinearLayout
@@ -1022,14 +1316,14 @@
                                 android:layout_weight="1"
                                 android:text="@string/chat_setting_own_messages"
                                 android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchHighlightOwn"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -1042,14 +1336,14 @@
                                 android:layout_weight="1"
                                 android:text="@string/mentions_title"
                                 android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchHighlightMentions"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -1062,14 +1356,14 @@
                                 android:layout_weight="1"
                                 android:text="@string/chat_setting_mod_messages"
                                 android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchHighlightMods"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -1082,14 +1376,14 @@
                                 android:layout_weight="1"
                                 android:text="@string/chat_setting_vip_messages"
                                 android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchHighlightVips"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -1102,14 +1396,14 @@
                                 android:layout_weight="1"
                                 android:text="@string/chat_setting_og_messages"
                                 android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchHighlightOg"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -1122,14 +1416,14 @@
                                 android:layout_weight="1"
                                 android:text="@string/chat_setting_name_color"
                                 android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchHighlightUseNameColor"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -1142,14 +1436,14 @@
                                 android:layout_weight="1"
                                 android:text="@string/chat_setting_highlight_background"
                                 android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchHighlightBackground"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -1162,14 +1456,14 @@
                                 android:layout_weight="1"
                                 android:text="@string/chat_settings_vibrate_on_mention"
                                 android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchVibrateOnMentions"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -1182,14 +1476,14 @@
                                 android:layout_weight="1"
                                 android:text="@string/chat_settings_sound_on_mention"
                                 android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchSoundOnMentions"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -1202,14 +1496,14 @@
                                 android:layout_weight="1"
                                 android:text="@string/chat_settings_notify_on_mention"
                                 android:textColor="#FFFFFF"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchNotifyOnMentions"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
-                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                         <!-- Nick Detection -->
                         <LinearLayout
@@ -1230,14 +1524,14 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/chat_settings_nick_detection"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
                                     android:text="@string/chat_settings_nick_detection_subtitle"
-                                    android:textColor="#5A5A5E"
-                                    android:textSize="12sp" />
+                                    android:textColor="#8C9099"
+                                    android:textSize="12.5sp" />
                             </LinearLayout>
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/switchNickDetection"
@@ -1267,9 +1561,12 @@
                         android:id="@+id/animationOptionsContainer"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="12dp"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="16dp"
+                        android:background="@drawable/bg_settings_group"
                         android:orientation="vertical"
-                        android:paddingHorizontal="16dp"
-                        android:paddingBottom="16dp" />
+                        android:paddingVertical="4dp" />
                 </androidx.core.widget.NestedScrollView>
 
             </LinearLayout>
@@ -1292,7 +1589,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:paddingHorizontal="16dp"
+                        android:paddingHorizontal="12dp"
                         android:paddingVertical="12dp">
 
                         <!-- Master: Battery Saver (quality cap + slower timers) -->
@@ -1300,13 +1597,15 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:background="@drawable/bg_settings_card"
+                            android:background="@drawable/bg_settings_group"
                             android:paddingHorizontal="16dp"
                             android:layout_marginBottom="12dp">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="62dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="66dp"
+                                android:paddingVertical="8dp"
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical">
                                 <LinearLayout
@@ -1320,14 +1619,14 @@
                                         android:layout_height="wrap_content"
                                         android:text="@string/chat_low_battery_mode"
                                         android:textColor="#FFFFFF"
-                                        android:textSize="14sp" />
+                                        android:textSize="15sp" />
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
                                         android:text="@string/chat_battery_saver_subtitle"
-                                        android:textColor="#5A5A5E"
-                                        android:textSize="12sp" />
+                                        android:textColor="#8C9099"
+                                        android:textSize="12.5sp" />
                                 </LinearLayout>
                                 <androidx.appcompat.widget.SwitchCompat
                                     android:id="@+id/switchLowBatteryMode"
@@ -1342,8 +1641,8 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/battery_effects_header"
-                            android:textColor="#5A5A5E"
-                            android:textSize="12sp"
+                            android:textColor="#8C9099"
+                            android:textSize="12.5sp"
                             android:textAllCaps="true"
                             android:layout_marginStart="4dp"
                             android:layout_marginBottom="6dp" />
@@ -1352,14 +1651,16 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:background="@drawable/bg_settings_card"
+                            android:background="@drawable/bg_settings_group"
                             android:paddingHorizontal="16dp"
                             android:layout_marginBottom="12dp">
 
                             <!-- Limit quality to 720p -->
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="56dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="60dp"
+                                android:paddingVertical="8dp"
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical">
                                 <TextView
@@ -1369,19 +1670,21 @@
                                     android:layout_marginEnd="12dp"
                                     android:text="@string/battery_effect_limit_quality"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <androidx.appcompat.widget.SwitchCompat
                                     android:id="@+id/switchEffectLimitQuality"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content" />
                             </LinearLayout>
 
-                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                             <!-- Slow down timers -->
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="56dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="60dp"
+                                android:paddingVertical="8dp"
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical">
                                 <TextView
@@ -1391,19 +1694,21 @@
                                     android:layout_marginEnd="12dp"
                                     android:text="@string/battery_effect_slow_timers"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <androidx.appcompat.widget.SwitchCompat
                                     android:id="@+id/switchEffectSlowTimers"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content" />
                             </LinearLayout>
 
-                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                             <!-- Disable shimmer -->
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="56dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="60dp"
+                                android:paddingVertical="8dp"
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical">
                                 <TextView
@@ -1413,19 +1718,21 @@
                                     android:layout_marginEnd="12dp"
                                     android:text="@string/battery_effect_disable_shimmer"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <androidx.appcompat.widget.SwitchCompat
                                     android:id="@+id/switchEffectShimmer"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content" />
                             </LinearLayout>
 
-                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                             <!-- Pause chat in mini-player / PIP -->
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="56dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="60dp"
+                                android:paddingVertical="8dp"
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical">
                                 <TextView
@@ -1435,7 +1742,7 @@
                                     android:layout_marginEnd="12dp"
                                     android:text="@string/battery_effect_pause_chat_pip"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <androidx.appcompat.widget.SwitchCompat
                                     android:id="@+id/switchEffectPauseChatPip"
                                     android:layout_width="wrap_content"
@@ -1448,8 +1755,8 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/battery_animations_header"
-                            android:textColor="#5A5A5E"
-                            android:textSize="12sp"
+                            android:textColor="#8C9099"
+                            android:textSize="12.5sp"
                             android:textAllCaps="true"
                             android:layout_marginStart="4dp"
                             android:layout_marginBottom="6dp" />
@@ -1458,13 +1765,15 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:background="@drawable/bg_settings_card"
+                            android:background="@drawable/bg_settings_group"
                             android:paddingHorizontal="16dp">
 
                             <!-- Animated subscriber badges -->
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="56dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="60dp"
+                                android:paddingVertical="8dp"
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical">
                                 <TextView
@@ -1474,19 +1783,21 @@
                                     android:layout_marginEnd="12dp"
                                     android:text="@string/battery_animated_badges"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <androidx.appcompat.widget.SwitchCompat
                                     android:id="@+id/switchAnimatedBadges"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content" />
                             </LinearLayout>
 
-                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                             <!-- Animated chat emotes -->
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="56dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="60dp"
+                                android:paddingVertical="8dp"
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical">
                                 <TextView
@@ -1496,19 +1807,21 @@
                                     android:layout_marginEnd="12dp"
                                     android:text="@string/battery_animated_chat_emotes"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <androidx.appcompat.widget.SwitchCompat
                                     android:id="@+id/switchAnimatedChatEmotes"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content" />
                             </LinearLayout>
 
-                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                             <!-- Animated quick emoji panel -->
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="56dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="60dp"
+                                android:paddingVertical="8dp"
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical">
                                 <TextView
@@ -1518,7 +1831,7 @@
                                     android:layout_marginEnd="12dp"
                                     android:text="@string/battery_animated_quick_panel"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <androidx.appcompat.widget.SwitchCompat
                                     android:id="@+id/switchAnimatedQuickPanel"
                                     android:layout_width="wrap_content"
@@ -1532,8 +1845,8 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/battery_general_header"
-                            android:textColor="#5A5A5E"
-                            android:textSize="12sp"
+                            android:textColor="#8C9099"
+                            android:textSize="12.5sp"
                             android:textAllCaps="true"
                             android:layout_marginStart="4dp"
                             android:layout_marginTop="16dp"
@@ -1543,7 +1856,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:background="@drawable/bg_settings_card"
+                            android:background="@drawable/bg_settings_group"
                             android:paddingHorizontal="16dp">
 
                             <!-- Chat emote FPS -->
@@ -1557,7 +1870,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/battery_chat_emote_fps"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <LinearLayout
                                     android:id="@+id/batteryFpsOptions"
                                     android:layout_width="wrap_content"
@@ -1566,7 +1879,7 @@
                                     android:orientation="horizontal" />
                             </LinearLayout>
 
-                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2C2C2E" />
+                            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
                             <!-- Chat refresh rate -->
                             <LinearLayout
@@ -1579,7 +1892,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/battery_chat_refresh_rate"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="14sp" />
+                                    android:textSize="15sp" />
                                 <LinearLayout
                                     android:id="@+id/batteryRefreshOptions"
                                     android:layout_width="wrap_content"
@@ -1599,16 +1912,4 @@
 
     </FrameLayout>
 
-    <!-- Bottom drag handle -->
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="20dp">
-        <View
-            android:layout_width="40dp"
-            android:layout_height="4dp"
-            android:layout_gravity="center"
-            android:background="@drawable/bg_rounded_circle"
-            android:backgroundTint="#282828" />
-    </FrameLayout>
-
-</LinearLayout>
+</dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout>

@@ -23,7 +23,6 @@ object FontManager {
     )
 
     val googleFonts = listOf(
-        // Sans-serif
         FontOption("roboto",            "Roboto",            "Roboto",            false, "sans"),
         FontOption("inter",             "Inter",             "Inter",             false, "sans"),
         FontOption("poppins",           "Poppins",           "Poppins",           false, "sans"),
@@ -57,7 +56,6 @@ object FontManager {
         FontOption("exo_2",             "Exo 2",             "Exo 2",             false, "sans"),
         FontOption("titillium_web",     "Titillium Web",     "Titillium Web",     false, "sans"),
         FontOption("noto_sans",         "Noto Sans",         "Noto Sans",         false, "sans"),
-        // Serif
         FontOption("merriweather",      "Merriweather",      "Merriweather",      false, "serif"),
         FontOption("playfair_display",  "Playfair Display",  "Playfair Display",  false, "serif"),
         FontOption("roboto_slab",       "Roboto Slab",       "Roboto Slab",       false, "serif"),
@@ -66,7 +64,6 @@ object FontManager {
         FontOption("eb_garamond",       "EB Garamond",       "EB Garamond",       false, "serif"),
         FontOption("crimson_text",      "Crimson Text",      "Crimson Text",       false, "serif"),
         FontOption("cormorant",         "Cormorant",         "Cormorant",         false, "serif"),
-        // Display & Handwriting
         FontOption("lobster",           "Lobster",           "Lobster",           false, "display"),
         FontOption("pacifico",          "Pacifico",          "Pacifico",          false, "display"),
         FontOption("dancing_script",    "Dancing Script",    "Dancing Script",    false, "display"),
@@ -74,7 +71,6 @@ object FontManager {
         FontOption("abril_fatface",     "Abril Fatface",     "Abril Fatface",     false, "display"),
         FontOption("permanent_marker",  "Permanent Marker",  "Permanent Marker",  false, "display"),
         FontOption("indie_flower",      "Indie Flower",      "Indie Flower",      false, "display"),
-        // Monospace
         FontOption("fira_code",         "Fira Code",         "Fira Code",         false, "mono"),
         FontOption("jetbrains_mono",    "JetBrains Mono",    "JetBrains Mono",    false, "mono"),
         FontOption("source_code_pro",   "Source Code Pro",   "Source Code Pro",   false, "mono")
@@ -119,7 +115,7 @@ object FontManager {
         } catch (_: Exception) { null }
     }
 
-    // Downloads a character subset containing "Aa" + the font's display name — used purely for list previews.
+    /** Downloads only the glyphs of "Aa" + the display name, for list previews. */
     fun downloadGoogleFontPreview(
         context: Context,
         fontId: String,
@@ -137,7 +133,6 @@ object FontManager {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val client = OkHttpClient()
-                // Include all unique characters needed to display "Aa" + the font display name
                 val previewChars = ("Aa" + opt.displayName).toSet().sorted().joinToString("")
                 val textParam = java.net.URLEncoder.encode(previewChars, "UTF-8")
                 val cssUrl = "https://fonts.googleapis.com/css?family=${opt.family.replace(" ", "+")}&text=$textParam"
@@ -172,23 +167,20 @@ object FontManager {
             try {
                 val client = OkHttpClient()
 
-                // Fetch CSS — User-Agent without woff2 support forces TTF responses
+                // A User-Agent without woff2 support makes Google return TTF
                 val cssUrl = "https://fonts.googleapis.com/css?family=${opt.family.replace(" ", "+")}"
                 val cssResp = client.newCall(
                     Request.Builder().url(cssUrl).header("User-Agent", "Android").build()
                 ).execute()
                 val css = cssResp.body?.string() ?: throw Exception("Empty CSS response")
 
-                // Parse first TTF URL from the CSS src
                 val ttfUrl = Regex("""url\((https://fonts\.gstatic\.com/[^)]+\.(?:ttf|otf))\)""")
                     .find(css)?.groupValues?.get(1)
                     ?: throw Exception("No TTF URL found in CSS")
 
-                // Download the font binary
                 val fontResp = client.newCall(Request.Builder().url(ttfUrl).build()).execute()
                 val bytes = fontResp.body?.bytes() ?: throw Exception("Empty font response")
 
-                // Save to internal storage
                 val fontDir = File(context.filesDir, "fonts").also { it.mkdirs() }
                 val fontFile = File(fontDir, "$fontId.ttf").also { it.writeBytes(bytes) }
 

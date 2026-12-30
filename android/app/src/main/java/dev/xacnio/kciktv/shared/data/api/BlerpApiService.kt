@@ -1,11 +1,3 @@
-/**
- * File: BlerpApiService.kt
- *
- * Description: Background service handling Blerp Api tasks.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.api
 
 import retrofit2.Response
@@ -16,9 +8,6 @@ import retrofit2.http.POST
 import com.google.gson.annotations.SerializedName
 import dev.xacnio.kciktv.shared.data.api.BlerpApiService
 
-/**
- * Blerp GraphQL API Service
- */
 interface BlerpApiService {
 
     /** Channel's Blerp page. Needs the viewer's session for channelViewerEdge to be populated. */
@@ -168,6 +157,26 @@ data class BlerpChannelViewerEdge(
     val standardMS: Long?,
     // Manual reward cadence, ~1500000ms
     val manualMS: Long?
+)
+
+/** The core's `blerp_channel` answer (crates/kciktv-mobile api.rs). */
+data class CoreBlerpChannel(
+    val url: String?,
+    val ownerId: String?,
+    val pointsDisabled: Boolean?,
+    val points: Long?,
+    val showManualButton: Boolean?,
+    val standardMs: Long?
+)
+
+/** The core's `blerp_earn` / `blerp_claim` answer: kind is earned, tooEarly or failed. */
+data class CoreBlerpEarn(
+    val kind: String?,
+    val added: Long?,
+    val total: Long?,
+    val intervalMs: Long?,
+    val showManualButton: Boolean?,
+    val retryAfterMs: Long?
 )
 
 /** Outcome of one point tick. Blerp reports the wait left when a tick beats the cooldown. */

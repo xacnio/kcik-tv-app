@@ -1,161 +1,121 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- View and filters for clips: segmented view switch, sort and time range as filter chips. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:background="@color/background_card"
-    android:padding="16dp">
+    android:paddingHorizontal="20dp"
+    android:paddingBottom="24dp">
 
-    <!-- Title -->
+    <View
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_sheet_handle" />
+
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="20dp"
+        android:fontFamily="sans-serif-medium"
         android:text="@string/browse_clips_filter_title"
-        android:textColor="@color/text_primary"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="16dp"/>
+        android:textColor="#FFFFFF"
+        android:textSize="20sp" />
 
-    <!-- View Mode Section -->
     <TextView
         android:id="@+id/viewModeLabel"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/view_mode"
-        android:textColor="@color/text_secondary"
-        android:textSize="14sp"
-        android:layout_marginBottom="8dp"/>
+        style="@style/KCIKTV.SheetLabel"
+        android:text="@string/view_mode" />
 
     <RadioGroup
         android:id="@+id/viewModeGroup"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="46dp"
+        android:layout_marginBottom="24dp"
+        android:background="@drawable/bg_segment_track"
         android:orientation="horizontal"
-        android:layout_marginBottom="16dp">
+        android:padding="4dp">
 
         <RadioButton
             android:id="@+id/radioList"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="wrap_content"
-            android:text="@string/view_list"
-            android:textColor="@color/text_primary"
-            android:buttonTint="@color/brand_green"/>
+            style="@style/KCIKTV.SegmentButton"
+            android:text="@string/view_list" />
 
         <RadioButton
             android:id="@+id/radioGrid"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="wrap_content"
-            android:text="@string/view_grid"
-            android:textColor="@color/text_primary"
-            android:buttonTint="@color/brand_green"/>
+            style="@style/KCIKTV.SegmentButton"
+            android:text="@string/view_grid" />
     </RadioGroup>
 
-
-
-    <!-- Sort Section -->
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/sort_label"
-        android:textColor="@color/text_secondary"
-        android:textSize="14sp"
-        android:layout_marginBottom="8dp"/>
+        style="@style/KCIKTV.SheetLabel"
+        android:text="@string/sorting" />
 
     <com.google.android.material.chip.ChipGroup
         android:id="@+id/sortChipGroup"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:singleSelection="true"
+        android:layout_marginBottom="22dp"
+        app:chipSpacingHorizontal="8dp"
         app:selectionRequired="true"
-        android:layout_marginBottom="16dp">
-
-        <com.google.android.material.chip.Chip
-            android:id="@+id/chipSortDate"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/sort_date"
-            style="@style/Widget.MaterialComponents.Chip.Choice"
-            app:chipBackgroundColor="@color/chip_background_color"
-            android:textColor="@color/text_primary"
-            app:checkedIconVisible="true"
-            app:checkedIconTint="@color/brand_green"/>
+        app:singleSelection="true">
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chipSortViews"
+            style="@style/Widget.KCIKTV.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/sort_views"
-            style="@style/Widget.MaterialComponents.Chip.Choice"
-            app:chipBackgroundColor="@color/chip_background_color"
-            android:textColor="@color/text_primary"
-            app:checkedIconVisible="true"
-            app:checkedIconTint="@color/brand_green"/>
+            android:text="@string/clips_sort_popular" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipSortDate"
+            style="@style/Widget.KCIKTV.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/clips_sort_newest" />
 
     </com.google.android.material.chip.ChipGroup>
 
-    <!-- Time Section -->
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/time_label"
-        android:textColor="@color/text_secondary"
-        android:textSize="14sp"
-        android:layout_marginBottom="8dp"/>
+        style="@style/KCIKTV.SheetLabel"
+        android:text="@string/filter_time_range" />
 
     <com.google.android.material.chip.ChipGroup
         android:id="@+id/timeChipGroup"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:singleSelection="true"
+        app:chipSpacingHorizontal="8dp"
+        app:chipSpacingVertical="8dp"
         app:selectionRequired="true"
-        android:layout_marginBottom="8dp">
+        app:singleSelection="true">
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chipTimeDay"
+            style="@style/Widget.KCIKTV.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/time_24h"
-            style="@style/Widget.MaterialComponents.Chip.Choice"
-            app:chipBackgroundColor="@color/chip_background_color"
-            android:textColor="@color/text_primary"
-            app:checkedIconVisible="true"
-            app:checkedIconTint="@color/brand_green"/>
-
+            android:text="@string/time_24h" />
         <com.google.android.material.chip.Chip
             android:id="@+id/chipTimeWeek"
+            style="@style/Widget.KCIKTV.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/time_weekly"
-            style="@style/Widget.MaterialComponents.Chip.Choice"
-            app:chipBackgroundColor="@color/chip_background_color"
-            android:textColor="@color/text_primary"
-            app:checkedIconVisible="true"
-            app:checkedIconTint="@color/brand_green"/>
-
+            android:text="@string/time_weekly" />
         <com.google.android.material.chip.Chip
             android:id="@+id/chipTimeMonth"
+            style="@style/Widget.KCIKTV.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/time_monthly"
-            style="@style/Widget.MaterialComponents.Chip.Choice"
-            app:chipBackgroundColor="@color/chip_background_color"
-            android:textColor="@color/text_primary"
-            app:checkedIconVisible="true"
-            app:checkedIconTint="@color/brand_green"/>
-
+            android:text="@string/time_monthly" />
         <com.google.android.material.chip.Chip
             android:id="@+id/chipTimeAll"
+            style="@style/Widget.KCIKTV.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/time_all"
-            style="@style/Widget.MaterialComponents.Chip.Choice"
-            app:chipBackgroundColor="@color/chip_background_color"
-            android:textColor="@color/text_primary"
-            app:checkedIconVisible="true"
-            app:checkedIconTint="@color/brand_green"/>
+            android:text="@string/time_all" />
 
     </com.google.android.material.chip.ChipGroup>
 

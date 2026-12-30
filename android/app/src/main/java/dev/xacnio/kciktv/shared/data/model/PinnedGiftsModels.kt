@@ -1,11 +1,3 @@
-/**
- * File: PinnedGiftsModels.kt
- *
- * Description: Implementation of Pinned Gifts Models functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

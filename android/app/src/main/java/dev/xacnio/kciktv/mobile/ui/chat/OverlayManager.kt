@@ -1,13 +1,3 @@
-/**
- * File: OverlayManager.kt
- *
- * Description: Controls the interactive overlays displayed on top of the chat.
- * This includes managing the lifecycle and UI states for Pinned Messages, Polls, and Predictions,
- * ensuring they render correctly and handle user interactions like voting or betting.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.annotation.SuppressLint
@@ -63,8 +53,7 @@ class OverlayManager(
     private val lifecycleScope = activity.lifecycleScope
 
     private var pollTimer: Timer? = null
-    // Prediction countdown is scheduled on the main looper (1 Hz update for mm:ss text).
-    // Replaces a java.util.Timer that ran a background thread just to call runOnUiThread.
+    // Prediction countdown runs on the main looper (1 Hz mm:ss update).
     private val predictionHandler = Handler(Looper.getMainLooper())
     private var predictionTickRunnable: Runnable? = null
     private var predictionBottomSheet: BottomSheetDialog? = null
@@ -73,7 +62,6 @@ class OverlayManager(
     private var deleteConfirmDialog: Dialog? = null
     var viewerWebSocket: dev.xacnio.kciktv.shared.data.chat.KickViewerWebSocket? = null
     
-    // Gift Metadata Cache
     private val giftsMetadata = mutableMapOf<String, GiftMetadata>()
     private val pinnedGiftsTimerHandler = Handler(Looper.getMainLooper())
     private val pinnedGiftsTimerRunnable = object : Runnable {
@@ -82,9 +70,8 @@ class OverlayManager(
             // restartPinnedGiftsTimer() re-posts when a new gift arrives or overlay becomes visible.
             if (binding.pinnedGiftsBlur.visibility != View.VISIBLE) return
             updatePinnedGiftsTimers()
-            // Stop ticking when there are no gifts left to expire. restartPinnedGiftsTimer()
-            // re-posts this when a new gift arrives. Avoids a 1 Hz main-thread wakeup that
-            // would otherwise run forever even on channels that never receive gifts.
+            // Stop once no gifts are left to expire (restartPinnedGiftsTimer() re-posts),
+            // so gift-less channels don't keep a 1 Hz main-thread wakeup.
             if (pinnedGifts.isNotEmpty()) {
                 pinnedGiftsTimerHandler.postDelayed(this, 1000)
             }
@@ -116,6 +103,8 @@ class OverlayManager(
         pinnedGifts.clear()
         giftsMetadata.clear()
         binding.pinnedGiftsLayout.removeAllViews()
+        binding.leaderboardStrip.removeAllViews()
+        activity.leaderboardSheetManager.resetStrip()
         binding.pinnedGiftsBlur.visibility = View.GONE
 
         binding.pinnedMessageContainer.visibility = View.GONE
@@ -215,14 +204,13 @@ class OverlayManager(
 
         binding.chatOverlayContainer.visibility = if (activeItems.isNotEmpty()) View.VISIBLE else View.GONE
 
-        // If current primary is no longer active, pick first available
         if (!activeItems.contains(activity.chatStateManager.primaryOverlayItem) && activeItems.isNotEmpty()) {
             activity.chatStateManager.primaryOverlayItem = activeItems.first()
         }
 
         val primary = activity.chatStateManager.primaryOverlayItem
 
-        // Show only primary card, hide others — clean single-card view
+        // Single-card view: only the primary card is shown
         listOf("pinned", "poll", "prediction").forEach { key ->
             val view = viewForOverlay(key) ?: return@forEach
             val shouldBeVisible = key in activeItems && key == primary
@@ -237,7 +225,6 @@ class OverlayManager(
             }
         }
 
-        // Restore buttons
         binding.restorePinnedMessage.visibility = if (activity.chatStateManager.isPinnedMessageActive && activity.chatStateManager.isPinnedMessageHiddenByManual) View.VISIBLE else View.GONE
         binding.restorePoll.visibility = if (activity.chatStateManager.currentPoll != null && activity.chatStateManager.isPollHiddenManually) View.VISIBLE else View.GONE
         binding.restorePrediction.visibility = if (activity.chatStateManager.currentPrediction != null && activity.chatStateManager.isPredictionHiddenManually) View.VISIBLE else View.GONE
@@ -312,7 +299,6 @@ class OverlayManager(
 
         updateOverlayDots(activeItems, newKey)
 
-        // Restore button state
         binding.restorePinnedMessage.visibility = if (activity.chatStateManager.isPinnedMessageActive && activity.chatStateManager.isPinnedMessageHiddenByManual) View.VISIBLE else View.GONE
         binding.restorePoll.visibility = if (activity.chatStateManager.currentPoll != null && activity.chatStateManager.isPollHiddenManually) View.VISIBLE else View.GONE
         binding.restorePrediction.visibility = if (activity.chatStateManager.currentPrediction != null && activity.chatStateManager.isPredictionHiddenManually) View.VISIBLE else View.GONE
@@ -375,8 +361,7 @@ class OverlayManager(
                     binding.pinnedGiftsBlur.height.takeIf { it > 0 } ?: 0
                 } else 0
                 
-                // NOTE: infoPanelHeight + actionBarHeight are NOT included here because
-                // chatContainer.paddingTop already pushes all children (including overlay) down.
+                // infoPanelHeight + actionBarHeight not added: chatContainer.paddingTop already offsets the overlay.
                 val params = binding.chatOverlayContainer.layoutParams as? ViewGroup.MarginLayoutParams
                 if (params != null) {
                     val newMargin = giftsHeight + (8 * density).toInt()
@@ -446,8 +431,6 @@ class OverlayManager(
             }
         }
     }
-
-    // --- Poll Logic ---
 
     fun updatePollUIState() {
         if (activity.chatStateManager.isPollExpanded) {
@@ -628,15 +611,13 @@ class OverlayManager(
         pollTimer = null
         
         try {
-            // Cancel Active Timer (stored in progress view)
             val activeAnimator = binding.pollDurationProgress.tag as? android.animation.ValueAnimator
             if (activeAnimator != null) {
-                binding.pollDurationProgress.tag = null // Clear tag FIRST
-                activeAnimator.removeAllListeners() // Remove listeners to be extra safe
+                binding.pollDurationProgress.tag = null // Before cancel(), so the end listener's tag check fails
+                activeAnimator.removeAllListeners()
                 activeAnimator.cancel()
             }
             
-            // Also cancel completion runnable if exists
             val runnable = binding.pollContainer.tag as? Runnable
             if (runnable != null) {
                 binding.pollContainer.removeCallbacks(runnable)
@@ -656,7 +637,6 @@ class OverlayManager(
     private fun handlePollCompletion(poll: PollData) {
         if (activity.chatStateManager.isPollCompleting) return
         
-        // Stop Active Timer first
         (binding.pollDurationProgress.tag as? android.animation.ValueAnimator)?.cancel()
         binding.pollDurationProgress.tag = null
         
@@ -723,18 +703,15 @@ class OverlayManager(
         val stateStr = prediction.state?.lowercase()
         val isNewPrediction = activity.chatStateManager.currentPrediction == null || activity.chatStateManager.currentPrediction?.id != prediction.id
         
-        // If opening channel and prediction is already resolved or cancelled, don't show it
-        // (unless user is moderator/owner who might want to see cancelled predictions to create new ones)
+        // A prediction already resolved/cancelled when the channel opens isn't shown
         if (isNewPrediction && (stateStr == "resolved" || stateStr == "cancelled")) {
             binding.predictionContainer.visibility = View.GONE
             predictionBottomSheet?.dismiss()
             activity.chatStateManager.currentPrediction = null
-            // Close creation dialog if a prediction appeared
             createPredictionDialog?.dismiss()
             return
         }
 
-        // Close dialogs based on state changes
         if (isNewPrediction) {
             createPredictionDialog?.dismiss()
         }
@@ -748,7 +725,6 @@ class OverlayManager(
             }
             
             if (stateStr != "locked") {
-                // Keep create dialog open only if locked (maybe not needed), actually create dialog should close if ANY prediction exists
                 createPredictionDialog?.dismiss()
             }
         }
@@ -767,8 +743,6 @@ class OverlayManager(
         
         binding.predictionTitle.text = prediction.title ?: activity.getString(R.string.prediction_label)
         
-        // Update status text and state icon based on state
-        // Left icon (predictionIcon) stays as ic_loyalty always
         binding.predictionIcon.setImageResource(R.drawable.ic_loyalty)
         
         when (stateStr) {
@@ -807,7 +781,7 @@ class OverlayManager(
         
         // Only show prediction container if not manually hidden (but always show for resolved/cancelled)
         val shouldShow = when (stateStr) {
-            "resolved", "cancelled" -> true // Always show for resolved/cancelled
+            "resolved", "cancelled" -> true
             else -> !activity.chatStateManager.isPredictionHiddenManually
         }
         
@@ -843,7 +817,6 @@ class OverlayManager(
             binding.predictionRightName.text = right.title
             binding.predictionRightPoints.text = activity.getString(R.string.points_label, activity.formatViewerCount(rightPoints))
             
-            // Update overlay background balls
             if (prediction.state?.lowercase() == "resolved") {
                 if (left.id == prediction.winningOutcomeId) {
                     binding.predictionLeftName.text = "🏆 ${left.title}"
@@ -853,13 +826,11 @@ class OverlayManager(
                     binding.predictionRightStats.setBackgroundResource(R.drawable.bg_prediction_card_red_winner)
                 }
                 
-                // Show top users for winners and losers
                 val winningOutcome = if (left.id == prediction.winningOutcomeId) left else right
                 val losingOutcome = if (left.id == prediction.winningOutcomeId) right else left
                 
                 binding.predictionTopUsersContainer.visibility = View.VISIBLE
                 
-                // Winners
                 val winnerTopUsers = winningOutcome.topUsers
                 if (!winnerTopUsers.isNullOrEmpty()) {
                     binding.predictionWinnersRow.visibility = View.VISIBLE
@@ -872,7 +843,6 @@ class OverlayManager(
                     binding.predictionWinnersRow.visibility = View.GONE
                 }
                 
-                // Losers
                 val loserTopUsers = losingOutcome.topUsers
                 if (!loserTopUsers.isNullOrEmpty()) {
                     binding.predictionLosersRow.visibility = View.VISIBLE
@@ -885,7 +855,6 @@ class OverlayManager(
                     binding.predictionLosersRow.visibility = View.GONE
                 }
                 
-                // Hide container if both are empty
                 if (winnerTopUsers.isNullOrEmpty() && loserTopUsers.isNullOrEmpty()) {
                     binding.predictionTopUsersContainer.visibility = View.GONE
                 }
@@ -939,11 +908,10 @@ class OverlayManager(
               return
         }
         
-        // Calculate remaining time - API may not provide 'remaining', so calculate from createdAt + duration
+        // API may omit 'remaining'; derive it from createdAt + duration
         val remaining: Int = if (pred.remaining != null && pred.remaining > 0) {
             pred.remaining
         } else {
-            // Calculate from createdAt and duration
             val duration = pred.duration ?: 60
             val createdAt = pred.createdAt
             if (createdAt != null) {
@@ -978,7 +946,6 @@ class OverlayManager(
         val totalDuration = (pred.duration ?: remaining) * 1000
         binding.predictionDurationProgress.max = totalDuration
         
-        // Calculate initial remaining time
         val initialRemMillis = (endTime - System.currentTimeMillis()).coerceAtLeast(0).toInt()
         val initialMins = (initialRemMillis / 1000) / 60
         val initialSecs = (initialRemMillis / 1000) % 60
@@ -986,7 +953,6 @@ class OverlayManager(
         activity.runOnUiThread {
              binding.predictionTimerText.visibility = View.VISIBLE
              binding.predictionDurationProgress.visibility = View.VISIBLE
-             // Set initial values immediately
              binding.predictionTimerText.text = String.format(Locale.US, "%02d:%02d", initialMins, initialSecs)
              binding.predictionDurationProgress.progress = initialRemMillis
         }
@@ -1037,12 +1003,11 @@ class OverlayManager(
         activity.chatStateManager.shownBallCount = 0
         activity.chatStateManager.selectedOutcomeId = null 
 
-        predictionBottomSheet = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+        predictionBottomSheet = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_prediction, null)
         predictionBottomSheet?.setContentView(view)
         (view.parent as? View)?.background = null
         
-        // Setup ball visualizer
         val visualizerContainer = view.findViewById<android.widget.FrameLayout>(R.id.visualizerContainer)
         ballVisualizer = dev.xacnio.kciktv.shared.ui.view.BallVisualizerView(activity)
         visualizerContainer?.addView(ballVisualizer, android.widget.FrameLayout.LayoutParams(
@@ -1065,7 +1030,6 @@ class OverlayManager(
         val totalPoints = prediction.outcomes?.sumOf { it.totalVoteAmount ?: 0L } ?: 0L
         sheet.findViewById<TextView>(R.id.totalPointsInfo)?.text = activity.getString(R.string.points_contributed_format, NumberFormat.getIntegerInstance().format(totalPoints))
         
-        // Update percent display
         val outcomes = prediction.outcomes ?: emptyList()
         if (outcomes.size >= 2) {
             val leftPoints = outcomes[0].totalVoteAmount ?: 0L
@@ -1081,7 +1045,6 @@ class OverlayManager(
             sheet.findViewById<TextView>(R.id.percentLeft)?.text = leftPercentStr
             sheet.findViewById<TextView>(R.id.percentRight)?.text = rightPercentStr
             
-            // Show resolved winner or vs display
             val percentVsContainer = sheet.findViewById<LinearLayout>(R.id.percentVsContainer)
             val resolvedWinnerContainer = sheet.findViewById<LinearLayout>(R.id.resolvedWinnerContainer)
             val resolvedWinnerPercent = sheet.findViewById<TextView>(R.id.resolvedWinnerPercent)
@@ -1100,7 +1063,6 @@ class OverlayManager(
                 resolvedWinnerLabel?.text = activity.getString(R.string.winner_label)
                 resolvedWinnerLabel?.setTextColor(android.graphics.Color.parseColor(winnerColor))
             } else {
-                // For active, locked, and cancelled states - show normal percentage display
                 percentVsContainer?.visibility = View.VISIBLE
                 resolvedWinnerContainer?.visibility = View.GONE
             }
@@ -1111,20 +1073,17 @@ class OverlayManager(
             }
         }
         
-        // Options container - use item_prediction_option layout
         val container = sheet.findViewById<LinearLayout>(R.id.optionsContainer) ?: return
         container.removeAllViews()
         
         outcomes.forEachIndexed { index, outcome ->
             val itemView = activity.layoutInflater.inflate(R.layout.item_prediction_option, container, false)
             
-            // Set layout params for horizontal distribution (weight 1)
             val params = LinearLayout.LayoutParams(
                 0, 
                 LinearLayout.LayoutParams.WRAP_CONTENT, 
                 1f
             )
-            // Add margin between items
             if (index == 0) {
                 params.marginEnd = (4 * activity.resources.displayMetrics.density).toInt()
             } else {
@@ -1132,23 +1091,19 @@ class OverlayManager(
             }
             itemView.layoutParams = params
             
-            // Set option title
             val radioButton = itemView.findViewById<android.widget.RadioButton>(R.id.optionRadioButton)
             radioButton?.text = outcome.title
             radioButton?.isChecked = prediction.userVote?.outcomeId == outcome.id
             
-            // Set background color based on index
             if (index == 0) {
                 radioButton?.setBackgroundResource(R.drawable.bg_prediction_option_green)
             } else {
                 radioButton?.setBackgroundResource(R.drawable.bg_prediction_option_red)
             }
             
-            // Set total points for this option
             val totalPointsText = itemView.findViewById<TextView>(R.id.totalPointsText)
             totalPointsText?.text = NumberFormat.getIntegerInstance().format(outcome.totalVoteAmount ?: 0)
             
-            // Calculate and show ratio/multiplier
             val multiplierText = itemView.findViewById<TextView>(R.id.multiplierText)
             val returnRate = outcome.returnRate ?: 1.0
             if (multiplierText != null) {
@@ -1156,7 +1111,6 @@ class OverlayManager(
                 multiplierText.visibility = View.VISIBLE
             }
             
-            // User spent amount & potential win
             val userStatsContainer = itemView.findViewById<LinearLayout>(R.id.userStatsContainer)
             val userSpentText = itemView.findViewById<TextView>(R.id.userSpentText)
             val potentialWinText = itemView.findViewById<TextView>(R.id.potentialWinText)
@@ -1176,16 +1130,12 @@ class OverlayManager(
                 userStatsContainer?.visibility = View.GONE
             }
             
-            // Click listener - only allow voting if active
-            // If user voted on another option, disable this one
             if (state == "active") {
                 if (userVotedOnOther) {
-                    // User voted on different option - disable this one
                     itemView.setOnClickListener(null)
                     itemView.isClickable = false
                     itemView.alpha = 0.4f
                 } else {
-                    // User can vote on this option (either first vote or adding more)
                     itemView.setOnClickListener { showCustomBetDialog(outcome) }
                     itemView.isClickable = true
                     itemView.alpha = 1.0f
@@ -1193,17 +1143,14 @@ class OverlayManager(
             } else {
                 itemView.setOnClickListener(null)
                 itemView.isClickable = false
-                // If locked/resolved, keep user's choice visible
                 itemView.alpha = if (userVotedOnThis) 1.0f else 0.5f
             }
             
-            // Show winner indicator for resolved
             if (state == "resolved" && outcome.id == prediction.winningOutcomeId) {
                 radioButton?.text = "🏆 ${outcome.title}"
                 itemView.alpha = 1.0f
             }
             
-            // Top Users display
             val topUsersContainer = itemView.findViewById<LinearLayout>(R.id.topUsersContainer)
             val topUsersIcon = itemView.findViewById<ImageView>(R.id.topUsersIcon)
             val topUsersText = itemView.findViewById<TextView>(R.id.topUsersText)
@@ -1224,7 +1171,6 @@ class OverlayManager(
                         topUsersText.setTextColor(android.graphics.Color.parseColor("#FF4D4D"))
                     }
                 } else {
-                    // Locked state - neutral display
                     topUsersIcon.setImageResource(R.drawable.ic_loyalty)
                     topUsersIcon.imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
                     topUsersText.setTextColor(android.graphics.Color.WHITE)
@@ -1242,11 +1188,9 @@ class OverlayManager(
             container.addView(itemView)
         }
         
-        // Status text based on state - include timer for active
         val timerText = sheet.findViewById<TextView>(R.id.timerText)
         when (state) {
             "active" -> {
-                // Calculate remaining time
                 val endTime = activity.chatStateManager.currentPredictionEndTime
                 if (endTime > 0) {
                     val remSecs = ((endTime - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
@@ -1263,7 +1207,6 @@ class OverlayManager(
             else -> timerText?.text = ""
         }
         
-        // Moderator/Owner action buttons
         val modActionsContainer = sheet.findViewById<LinearLayout>(R.id.modActionsContainer)
         val btnDelete = sheet.findViewById<android.widget.Button>(R.id.btnDeletePrediction)
         val btnLock = sheet.findViewById<android.widget.Button>(R.id.btnLockPrediction)
@@ -1329,14 +1272,13 @@ class OverlayManager(
     private fun showCustomBetDialog(outcome: PredictionOutcome) {
         val prediction = activity.chatStateManager.currentPrediction ?: return
         
-        betDialog = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+        betDialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
         val view = activity.layoutInflater.inflate(R.layout.dialog_prediction_bet, null)
         betDialog?.setContentView(view)
         (view.parent as? View)?.background = null
         currentBetOutcomeId = outcome.id
         
-        // Make dialog resize when keyboard opens so button stays visible
-        // Deprecated SOFT_INPUT_ADJUST_RESIZE replaced by system handling or WindowInsets
+        // Resize with the keyboard so the confirm button stays visible (API 30+ handles this itself)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             @Suppress("DEPRECATION")
             betDialog?.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -1354,7 +1296,6 @@ class OverlayManager(
         dialogTitle.text = activity.getString(R.string.bet_on_format, outcome.title)
         balanceText.text = activity.getString(R.string.prediction_balance_label, NumberFormat.getIntegerInstance().format(activity.currentLoyaltyPoints))
         
-        // Show total spent if user already voted on this option
         val userVote = prediction.userVote
         val totalAmount = userVote?.totalVoteAmount ?: 0L
         if (userVote?.outcomeId == outcome.id && totalAmount > 0) {
@@ -1364,7 +1305,6 @@ class OverlayManager(
             totalSpentContainer?.visibility = View.GONE
         }
         
-        // Quick amount buttons
         val quickAmounts = listOf(100, 1000, 5000, 10000, 25000, 50000)
         quickContainer.removeAllViews()
         quickAmounts.forEach { amount ->
@@ -1388,7 +1328,6 @@ class OverlayManager(
                 setOnClickListener {
                     betInput.setText(amount.toString())
                     betInput.setSelection(betInput.text.length)
-                    // Hide keyboard
                     val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                     imm.hideSoftInputFromWindow(betInput.windowToken, 0)
                 }
@@ -1396,7 +1335,6 @@ class OverlayManager(
             quickContainer.addView(btn)
         }
         
-        // Max button
         maxButton.setOnClickListener {
             betInput.setText(activity.currentLoyaltyPoints.toString())
             betInput.setSelection(betInput.text.length)
@@ -1404,9 +1342,7 @@ class OverlayManager(
             imm.hideSoftInputFromWindow(betInput.windowToken, 0)
         }
         
-        // Confirm button - hide keyboard when clicked
         confirmButton.setOnClickListener {
-            // Hide keyboard first
             val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             imm.hideSoftInputFromWindow(betInput.windowToken, 0)
             
@@ -1433,10 +1369,8 @@ class OverlayManager(
                     Toast.makeText(activity, activity.getString(R.string.prediction_saved), Toast.LENGTH_SHORT).show()
                     activity.fetchLoyaltyPoints()
                     
-                    // Process API response to get updated userVote
                     val voteData = response.data
                     val updatedPrediction = if (voteData?.prediction != null) {
-                         // Merge userVote from response
                          val newPred = voteData.prediction
                          val userVote = voteData.userVote 
                          if (userVote != null) newPred.copy(userVote = userVote) else newPred
@@ -1456,7 +1390,6 @@ class OverlayManager(
                         activity.chatStateManager.currentPrediction = updatedPrediction
                     }
 
-                    // Update the dialog to show new total spent
                     if (dialogView != null) {
                         val totalSpentContainer = dialogView.findViewById<LinearLayout>(R.id.totalSpentContainer)
                         val totalSpentText = dialogView.findViewById<TextView>(R.id.totalSpentText)
@@ -1469,18 +1402,15 @@ class OverlayManager(
                         totalSpentContainer?.visibility = View.VISIBLE
                         totalSpentText?.text = activity.getString(R.string.bet_amount_total_format, NumberFormat.getIntegerInstance().format(currentSpent))
                         
-                        // Update balance
                         balanceText?.text = activity.getString(R.string.prediction_balance_label, NumberFormat.getIntegerInstance().format(activity.currentLoyaltyPoints))
                         
-                        // Clear input
                         betInput?.setText("")
                     }
                     
-                    // Update prediction bottom sheet and overlay
                     val prediction = activity.chatStateManager.currentPrediction
                     if (prediction != null) {
-                        updatePredictionUI(prediction) // Update overlay stats
-                        updatePredictionBottomSheetUI(prediction) // Update sheet stats
+                        updatePredictionUI(prediction)
+                        updatePredictionBottomSheetUI(prediction)
                     }
                 }
             }.onFailure {
@@ -1580,7 +1510,7 @@ class OverlayManager(
         val prediction = activity.chatStateManager.currentPrediction ?: return
         val outcomes = prediction.outcomes ?: return
         
-        val dialog = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
         resolveDialog = dialog
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_resolve_prediction, null)
         dialog.setContentView(view)
@@ -1662,13 +1592,11 @@ class OverlayManager(
              return
         }
         
-        // Show create dialog
-        val dialog = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
         createPredictionDialog = dialog
         val view = activity.layoutInflater.inflate(R.layout.dialog_create_prediction, null)
         dialog.setContentView(view)
         
-        // Close button
         view.findViewById<View>(R.id.btnClose)?.setOnClickListener { dialog.dismiss() }
         
         val editTitle = view.findViewById<EditText>(R.id.predictionTitleInput)
@@ -1677,7 +1605,6 @@ class OverlayManager(
         val durationSpinner = view.findViewById<Spinner>(R.id.durationSpinner)
         val recentSpinner = view.findViewById<Spinner>(R.id.recentPredictionsSpinner)
         
-        // Spinner Setup
         val durationValues = listOf(60, 300, 600, 1800)
         val durationLabels = durationValues.map { activity.getString(R.string.duration_minutes, it / 60) }
         val adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_item, durationLabels)
@@ -1685,7 +1612,6 @@ class OverlayManager(
         durationSpinner.adapter = adapter
         durationSpinner.setSelection(1) // Default 5 Minutes
         
-        // Load recent predictions
         val token = prefs.authToken
         if (token != null) {
             lifecycleScope.launch {
@@ -1693,7 +1619,7 @@ class OverlayManager(
                      if (!predictions.isNullOrEmpty()) {
                          activity.runOnUiThread {
                              val recentList = mutableListOf(activity.getString(R.string.make_selection))
-                             // Filter unique titles to avoid clutter users might have same prediction many times
+                             // The same prediction is often rerun; dedupe by title + outcomes
                              val uniquePreds = predictions.distinctBy { it.title + it.outcomes?.map { o -> o.title }?.joinToString() }
                              
                              recentList.addAll(uniquePreds.map { it.title ?: activity.getString(R.string.prediction_label) })
@@ -1713,7 +1639,6 @@ class OverlayManager(
                                              if (outlines.size > 1) editOutcome2.setText(outlines[1].title)
                                          }
                                          
-                                         // Set duration if valid
                                          val duration = selectedPred.duration ?: 300
                                          val durationIndex = durationValues.indexOf(duration)
                                          if (durationIndex != -1) {
@@ -1761,8 +1686,6 @@ class OverlayManager(
         }
     }
 
-    // --- Gift Logic ---
-
     fun updatePinnedGiftsTimers() {
         if (pinnedGifts.isEmpty()) return
         val now = System.currentTimeMillis()
@@ -1794,16 +1717,17 @@ class OverlayManager(
     }
 
     fun updatePinnedGiftsUI() {
-        // Don't show pinned gifts in mini player or PiP mode
         if (activity.miniPlayerManager.isMiniPlayerMode || activity.isInPictureInPictureMode) {
             binding.pinnedGiftsLayout.removeAllViews()
             binding.pinnedGiftsBlur.visibility = View.GONE
             return
         }
-        
+
+        // The leaderboard chips share the strip, so it stays while they're present.
+        val hasLeaderboard = binding.leaderboardStrip.childCount > 0
         if (!prefs.showPinnedGifts || pinnedGifts.isEmpty()) {
             binding.pinnedGiftsLayout.removeAllViews()
-            binding.pinnedGiftsBlur.visibility = View.GONE
+            binding.pinnedGiftsBlur.visibility = if (hasLeaderboard) View.VISIBLE else View.GONE
             updateChatOverlayMargin()
             return
         }
@@ -1953,11 +1877,8 @@ class OverlayManager(
         messageText.text = gift.message
         amountText.text = NumberFormat.getIntegerInstance().format(gift.gift?.amount ?: 0).replace(",", ".")
         
-        val giftId = gift.gift?.giftId
-        val formattedGiftId = giftId?.replace("_", "-")
-        val giftImageUrl = if (!formattedGiftId.isNullOrEmpty()) "https://files.kick.com/kicks/gifts/${formattedGiftId}.webp" else null
-        
-        Glide.with(activity).load(giftImageUrl).placeholder(R.drawable.ic_app_logo).into(giftImage)
+        // Kick has no per-gift image; use the KICKs coin.
+        giftImage.setImageResource(R.drawable.ic_kicks)
         
         var timerRunnableDelegate: Runnable? = null
         timerRunnableDelegate = Runnable {
@@ -1991,12 +1912,9 @@ class OverlayManager(
         activity.binding.viewerConnectionProgress.visibility = View.VISIBLE
         
         Log.d(TAG, "Connecting to viewer websocket for channel: $channelId")
-        // Reuse the shared OkHttp client (connection pool + dispatcher) instead of
-        // spinning up a fresh one per channel switch.
         viewerWebSocket = dev.xacnio.kciktv.shared.data.chat.KickViewerWebSocket(
             client = dev.xacnio.kciktv.shared.data.api.RetrofitClient.okHttpClient
         ).apply {
-            // Connection state callback for system messages
             onConnectionStateChanged = { connected, _ ->
                 activity.runOnUiThread {
                     if (connected) {
@@ -2009,7 +1927,7 @@ class OverlayManager(
                 }
             }
             
-            // Token refresh callback - get fresh token before each reconnect
+            // Fetch a fresh token before each reconnect
             onTokenRequest = { chId, _, callback ->
                 activity.fetchViewerToken(chId) { newToken ->
                     callback(newToken)
@@ -2073,7 +1991,6 @@ class OverlayManager(
         val view = activity.layoutInflater.inflate(R.layout.dialog_delete_prediction_confirm, null)
         dialog.setContentView(view)
         
-        // Update refund text with total points
         val prediction = activity.chatStateManager.currentPrediction
         var totalPoints = 0L
         prediction?.outcomes?.forEach { 
@@ -2094,7 +2011,6 @@ class OverlayManager(
         
         dialog.show()
         
-        // Resize dialog to be not full screen
         val width = (activity.resources.displayMetrics.widthPixels * 0.85).toInt()
         window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
     }
@@ -2164,19 +2080,14 @@ class OverlayManager(
             .start()
     }
 
-    /**
-     * Cleanup all resources - call this in Activity onDestroy
-     */
+    /** Call from the activity's onDestroy. */
     fun cleanup() {
-        // Stop all timers
         stopPollTimer()
         stopPredictionTimer()
         pinnedGiftsTimerHandler.removeCallbacks(pinnedGiftsTimerRunnable)
         
-        // Disconnect viewer websocket
         disconnectViewerWebSocket()
         
-        // Dismiss any open dialogs
         try {
             betDialog?.dismiss()
             resolveDialog?.dismiss()
@@ -2187,7 +2098,6 @@ class OverlayManager(
         }
     }
 
-    // Pinned Message Logic
     private var currentPinnedMessageId = 0
     private val pinnedEmoteTargets = mutableListOf<com.bumptech.glide.request.target.Target<*>>()
 
@@ -2228,27 +2138,23 @@ class OverlayManager(
         val textView = binding.pinnedMsgText
         textView.textSize = prefs.chatTextSize
         val emoteSize = (textView.textSize * prefs.chatEmoteSize).toInt()
-        val EMOTE_PATTERN = java.util.regex.Pattern.compile("\\[emote:(\\d+):([^\\]]+)\\]")
         
         val builder = android.text.SpannableStringBuilder()
-        val matcher = EMOTE_PATTERN.matcher(content)
         val emotePlaceholders = mutableListOf<Pair<Int, String>>()
         var lastEnd = 0
         
-        while (matcher.find()) {
-            builder.append(content.substring(lastEnd, matcher.start()))
-            val emoteId = matcher.group(1) ?: continue
+        for (tag in dev.xacnio.kciktv.shared.util.EmoteTags.find(content)) {
+            builder.append(content.substring(lastEnd, tag.start))
             val pos = builder.length
             builder.append(" ") 
-            emotePlaceholders.add(pos to emoteId)
-            lastEnd = matcher.end()
+            emotePlaceholders.add(pos to tag.idText)
+            lastEnd = tag.end
         }
         builder.append(content.substring(lastEnd))
         
         textView.setText(builder, android.widget.TextView.BufferType.SPANNABLE)
         
-        // Detect and apply non-underlined links
-        // Use shared pattern from ChatAdapter to support trailing slashes and consistent behavior
+        // Shared ChatAdapter pattern, so trailing slashes are handled the same way
         val urlMatcher = dev.xacnio.kciktv.shared.ui.adapter.ChatAdapter.URL_PATTERN.matcher(builder)
         while (urlMatcher.find()) {
             var start = urlMatcher.start()

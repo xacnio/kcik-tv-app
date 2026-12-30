@@ -1,13 +1,3 @@
-/**
- * File: RewardQueueManager.kt
- *
- * Description: Moderator-facing reward queue sheet.
- *   Panel 0: vertical reward list with counts from /redemption-metadata.
- *   Panel 1: redemptions for the selected reward, with cursor-based pagination and item selection.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.util.Log
@@ -48,7 +38,7 @@ class RewardQueueManager(
         const val TAG = "RewardQueueManager"
     }
 
-    // --- Persistent state (survives sheet close/reopen within same channel) ------------------
+    // Survives sheet close/reopen within the same channel
 
     private val rewards = mutableListOf<ChannelReward>()
     /** rewardId -> pending count from metadata; null key = total */
@@ -58,7 +48,7 @@ class RewardQueueManager(
     /** null = show all */
     private var activeFilter: String? = null
 
-    // --- Pagination state (reset on each navigateToRedemptions call) -------------------------
+    // Pagination state, reset on each navigateToRedemptions call
 
     /** Token history: tokenHistory[i] is the token used to fetch page (i+1). Index 0 = null (first page). */
     private val tokenHistory = mutableListOf<String?>()
@@ -68,7 +58,7 @@ class RewardQueueManager(
     /** Items returned on the first page; used to estimate total page count. */
     private var pageSize: Int = 0
 
-    // --- Sheet-scoped views (null when sheet is closed) ---------------------------------------
+    // Sheet-scoped views, null while the sheet is closed
 
     private var dialog: BottomSheetDialog? = null
     private var chipAdapter: RewardChipAdapter? = null
@@ -86,8 +76,6 @@ class RewardQueueManager(
     private var pauseRow: View? = null
     private var pauseDivider: View? = null
     private var pauseSwitchUpdating = false
-
-    // --- Public API --------------------------------------------------------------------------
 
     fun resetForChannel(slug: String = "") {
         channelSlug = slug
@@ -128,10 +116,8 @@ class RewardQueueManager(
         }
     }
 
-    // --- Sheet -------------------------------------------------------------------------------
-
     fun showSheet() {
-        val dialog = BottomSheetDialog(activity, R.style.Theme_KcikTV_Dialog)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.Theme_KcikTV_Dialog)
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_reward_queue, null)
         dialog.setContentView(view)
 
@@ -198,16 +184,14 @@ class RewardQueueManager(
         redemptionsRecycler.layoutManager = LinearLayoutManager(activity)
         redemptionsRecycler.adapter = redemptionAdapter
 
-        // Pagination buttons
         prevButton?.setOnClickListener { navigatePage(forward = false) }
         nextButton?.setOnClickListener { navigatePage(forward = true) }
 
-        // Select all checkbox
         selectAllCheckbox?.setOnCheckedChangeListener { _, checked ->
             if (checked) redemptionAdapter?.selectAll() else redemptionAdapter?.clearSelection()
         }
 
-        // Action buttons — work on selection (or all if none selected)
+        // Act on the selection, or on all if nothing is selected
         completeAllButton?.setOnClickListener { handleCompleteAction() }
         rejectAllButton?.setOnClickListener { handleRejectAction() }
 
@@ -284,8 +268,6 @@ class RewardQueueManager(
         }
     }
 
-    // --- Navigation --------------------------------------------------------------------------
-
     private fun navigateToRedemptions(rewardId: String?, view: View) {
         activeFilter = rewardId
         resetPagination()
@@ -360,8 +342,6 @@ class RewardQueueManager(
         }
     }
 
-    // --- Selection ---------------------------------------------------------------------------
-
     private fun onSelectionChanged(selectedCount: Int, totalCount: Int) {
         val allChecked = selectedCount > 0 && selectedCount == totalCount
         selectAllCheckbox?.setOnCheckedChangeListener(null)
@@ -381,8 +361,6 @@ class RewardQueueManager(
             rejectAllButton?.text = activity.getString(R.string.reward_queue_reject_all)
         }
     }
-
-    // --- Internals ---------------------------------------------------------------------------
 
     private fun refresh() {
         showLoading(true)
@@ -578,8 +556,6 @@ class RewardQueueManager(
             else -> res.getQuantityString(R.plurals.reward_queue_days_ago, days.toInt(), days.toInt())
         }
     }
-
-    // --- API calls ---------------------------------------------------------------------------
 
     private suspend fun fetchRewards(): List<ChannelReward>? {
         val slug = channelSlug.takeIf { it.isNotEmpty() } ?: return null

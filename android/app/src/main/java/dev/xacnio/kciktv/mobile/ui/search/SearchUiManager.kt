@@ -1,11 +1,3 @@
-/**
- * File: SearchUiManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Search Ui.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.search
 
 import android.util.Log
@@ -23,6 +15,7 @@ import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import androidx.lifecycle.lifecycleScope
 import dev.xacnio.kciktv.shared.ui.adapter.SearchHistoryAdapter
 
@@ -37,17 +30,15 @@ class SearchUiManager(private val activity: MobilePlayerActivity) {
     private val TAG = "SearchUiManager"
 
     fun setupSearchListeners() {
-        // Tapping the transparent scrim area dismisses the overlay
         binding.searchContainer.setOnClickListener { closeSearch() }
 
-        // Panel rides above the keyboard: update paddingBottom as IME animates in/out
+        // Panel rides above the keyboard.
         ViewCompat.setOnApplyWindowInsetsListener(binding.searchContainer) { view, insets ->
             val imeHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             view.setPadding(0, 0, 0, imeHeight)
             insets
         }
 
-        // Live search as user types (with debounce)
         binding.searchInput.addTextChangedListener(object : android.text.TextWatcher {
             private var searchRunnable: Runnable? = null
             
@@ -56,6 +47,7 @@ class SearchUiManager(private val activity: MobilePlayerActivity) {
             
             override fun afterTextChanged(s: android.text.Editable?) {
                 searchRunnable?.let { activity.mainHandler.removeCallbacks(it) }
+                binding.searchClearButton.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
                 
                 val query = s?.toString()?.trim() ?: ""
                 if (query.length >= 2) {
@@ -70,12 +62,17 @@ class SearchUiManager(private val activity: MobilePlayerActivity) {
             }
         })
 
+        binding.searchClearButton.setOnClickListener {
+            binding.searchInput.setText("")
+            binding.searchInput.requestFocus()
+        }
+
         binding.clearSearchHistoryButton.setOnClickListener {
             prefs.clearSearchHistory()
             updateSearchHistoryUI()
         }
 
-        updateSearchHistoryUI() // Initial load
+        updateSearchHistoryUI()
 
         binding.searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
@@ -93,7 +90,6 @@ class SearchUiManager(private val activity: MobilePlayerActivity) {
         binding.searchContainer.visibility = View.VISIBLE
         updateSearchHistoryUI()
 
-        // Focus and show keyboard
         binding.searchInput.requestFocus()
         val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
         imm.showSoftInput(binding.searchInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
@@ -112,7 +108,10 @@ class SearchUiManager(private val activity: MobilePlayerActivity) {
         } else {
             binding.searchHistoryContainer.visibility = View.VISIBLE
             binding.searchHistoryRecyclerView.layoutManager = LinearLayoutManager(activity)
-            binding.searchHistoryRecyclerView.adapter = dev.xacnio.kciktv.shared.ui.adapter.SearchHistoryAdapter(history) { item ->
+            binding.searchHistoryRecyclerView.adapter = dev.xacnio.kciktv.shared.ui.adapter.SearchHistoryAdapter(history, onRemove = { entry ->
+                prefs.removeSearchHistoryEntry(entry)
+                updateSearchHistoryUI()
+            }) { item ->
                 when (item.type) {
                     "query" -> {
                         val query = item.query ?: ""
@@ -137,7 +136,6 @@ class SearchUiManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Initial visibility states for other containers
         if (binding.searchLoading.visibility != View.VISIBLE) {
             binding.searchInitialState.visibility = if (history.isEmpty()) View.VISIBLE else View.GONE
         }
@@ -158,11 +156,10 @@ class SearchUiManager(private val activity: MobilePlayerActivity) {
         binding.searchResultsRecyclerView.visibility = View.GONE
         binding.searchEmptyState.visibility = View.GONE
 
-        // Cancel previous search
         searchJob?.cancel()
         
         searchJob = lifecycleScope.launch {
-            // Log analytics event (anonymous - no search terms)
+            // Anonymous: no search terms.
             activity.analytics.logSearchPerformed()
             
             val result = repository.searchChannels(query)
@@ -175,7 +172,7 @@ class SearchUiManager(private val activity: MobilePlayerActivity) {
                     } else {
                         binding.searchResultsRecyclerView.visibility = View.VISIBLE
                         binding.searchResultsRecyclerView.layoutManager = LinearLayoutManager(activity)
-                        binding.searchResultsRecyclerView.adapter = dev.xacnio.kciktv.shared.ui.adapter.SearchResultAdapter(searchResults, activity.prefs.themeColor) { item ->
+                        binding.searchResultsRecyclerView.adapter = dev.xacnio.kciktv.shared.ui.adapter.SearchResultAdapter(searchResults, activity.prefs.themeColor, ::fetchAvatar) { item ->
                             hideKeyboard()
                             when (item) {
                                 is SearchResultItem.ChannelResult -> {
@@ -204,6 +201,18 @@ class SearchUiManager(private val activity: MobilePlayerActivity) {
             }
         }
     }
+    /** A channel's picture (the hits often carry none); a few lookups at a time. */
+    private fun fetchAvatar(slug: String, done: (String?) -> Unit) {
+        lifecycleScope.launch {
+            val url = avatarTurns.withPermit {
+                repository.getChannelDetails(slug).getOrNull()?.user?.profilePic?.takeIf { it.isNotEmpty() }
+            }
+            done(url)
+        }
+    }
+
+    private val avatarTurns = kotlinx.coroutines.sync.Semaphore(3)
+
     fun closeSearch() {
         binding.searchContainer.visibility = View.GONE
         binding.searchInput.setText("")

@@ -1,13 +1,3 @@
-/**
- * File: ProxyConfig.kt
- *
- * Description: Live, process-wide proxy configuration consumed by RetrofitClient's
- * proxied OkHttpClient. Only traffic to kick.com, web.kick.com and search.kick.com
- * is ever routed through this proxy.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.api
 
 import dev.xacnio.kciktv.shared.data.prefs.AppPreferences
@@ -15,6 +5,8 @@ import dev.xacnio.kciktv.shared.data.prefs.AppPreferences
 object ProxyConfig {
     const val TYPE_HTTP = "http"
     const val TYPE_SOCKS5 = "socks5"
+    /** A WireGuard `.conf` run inside the app ([WireGuardProxy]): a local SOCKS5 proxy. */
+    const val TYPE_WIREGUARD = "wireguard"
 
     const val SCOPE_CRITICAL = "critical"
     const val SCOPE_ALL = "all"
@@ -40,8 +32,15 @@ object ProxyConfig {
     @Volatile
     var password: String? = null
 
+    /** The WireGuard configuration's text (it holds a private key: never logged). */
+    @Volatile
+    var wireGuardConf: String? = null
+
+    val isWireGuard: Boolean
+        get() = type == TYPE_WIREGUARD
+
     val isConfigured: Boolean
-        get() = enabled && host.isNotBlank() && port in 1..65535
+        get() = enabled && if (isWireGuard) !wireGuardConf.isNullOrBlank() else host.isNotBlank() && port in 1..65535
 
     /** Refreshes this config from persisted settings. Call on app start and after edits. */
     fun syncFrom(prefs: AppPreferences) {
@@ -52,5 +51,6 @@ object ProxyConfig {
         port = prefs.proxyPort
         username = prefs.proxyUsername
         password = prefs.proxyPassword
+        wireGuardConf = prefs.wireGuardConf
     }
 }

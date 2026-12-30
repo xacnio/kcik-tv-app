@@ -1,11 +1,3 @@
-/**
- * File: CategoryUtils.kt
- *
- * Description: Utility helper class providing static methods for Category.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.util
 
 import android.content.Context
@@ -15,7 +7,6 @@ object CategoryUtils {
     fun getLocalizedCategoryName(context: Context, inputName: String?, inputSlug: String?): String {
         if (inputName == null) return ""
         
-        // Use slug if available, otherwise normalize the name
         val lookupKey = inputSlug ?: inputName.lowercase().replace(" ", "-").replace("&", "").replace(",", "").replace("--", "-")
         
         val resId = when (lookupKey) {

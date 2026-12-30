@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A banned user's status on their card: a quiet red panel. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#1AFF4D4D" />
+    <stroke android:width="1dp" android:color="#33FF4D4D" />
+    <corners android:radius="16dp" />
+</shape>

@@ -1,13 +1,3 @@
-/**
- * File: ChatInputStateManager.kt
- *
- * Description: Controls the state and availability of the chat input interface.
- * It manages restrictions such as slow mode timers, follower-only duration requirements,
- * and ban status, creating a valid context for when a user can send messages.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.view.View
@@ -38,7 +28,6 @@ class ChatInputStateManager(private val activity: MobilePlayerActivity) {
                 }
             }
             activity.binding.chatSlowModeCountdown.visibility = View.GONE
-            // Re-sync input state immediately when countdown finished
             updateInputState()
         }
     }
@@ -75,15 +64,12 @@ class ChatInputStateManager(private val activity: MobilePlayerActivity) {
             }
             
             if (followDurationMinutes < followersMinDuration) {
-                // Still waiting - update hint and schedule next check
                 val remainingMinutes = (followersMinDuration - followDurationMinutes).coerceAtLeast(1)
                 activity.runOnUiThread {
                     activity.binding.chatInput.hint = activity.getString(R.string.chat_hint_follower_remaining, remainingMinutes.toInt())
                 }
-                // Check every 30 seconds for more accurate updates
                 mainHandler.postDelayed(this, 30_000)
             } else {
-                // Requirement met - update hint to default
                 activity.runOnUiThread {
                     activity.updateChatroomHint(activity.currentChatroom)
                 }
@@ -125,14 +111,14 @@ class ChatInputStateManager(private val activity: MobilePlayerActivity) {
     }
 
     fun updateInputState() {
-        // Check celebration mode status first to ensure it's not overridden by other states
+        // Celebration mode first so other states can't override it
         var isCelebration = false
         try {
              isCelebration = activity.chatUiManager.isCelebrationMode
         } catch (e: Exception) {}
 
         if (!activity.prefs.isLoggedIn) {
-            activity.binding.chatInput.isEnabled = isCelebration // Allow input in celebration even if logged out? Probably not possible to be in celeb mode if not logged in, but safe.
+            activity.binding.chatInput.isEnabled = isCelebration
             activity.binding.chatSendButton.isEnabled = isCelebration
             if (!isCelebration) {
                 activity.binding.chatInput.hint = activity.getString(R.string.chat_hint_login_required)
@@ -143,7 +129,6 @@ class ChatInputStateManager(private val activity: MobilePlayerActivity) {
         val isLocked = activity.isUserLockedByChatMode()
         val hasText = !activity.binding.chatInput.text.isNullOrEmpty()
         
-        // Handle Slow Mode overlap
         var isSlowModeActive = false
         val chatroom = activity.currentChatroom
         val slowModeEnabled = chatroom?.slowMode == true
@@ -159,7 +144,6 @@ class ChatInputStateManager(private val activity: MobilePlayerActivity) {
         if ((activity.isBannedFromCurrentChannel || activity.isCheckingBanStatus) && !isCelebration) {
             activity.binding.chatInput.isEnabled = false
             activity.binding.chatSendButton.isEnabled = false
-            // But we still want to ensure button visibility is consistent
             activity.binding.chatSendContainer.visibility = if (hasText) View.VISIBLE else View.GONE
             activity.binding.chatSendButton.visibility = if (hasText) View.VISIBLE else View.GONE
             activity.binding.chatSettingsButton.visibility = if (hasText) View.GONE else View.VISIBLE

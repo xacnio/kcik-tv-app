@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window behind sheets is blurred on Android 12+ (ui/glass/GlassSheet): panels let it through. -->
+    <color name="glass_sheet_fill">#D9141519</color>
+    <color name="glass_popup_fill">#C7181A1E</color>
+</resources>

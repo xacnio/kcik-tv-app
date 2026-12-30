@@ -1,11 +1,3 @@
-/**
- * File: SettingsPanelManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Settings Panel.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.settings
 
 import android.content.Intent
@@ -44,9 +36,6 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 
-/**
- * Manages the settings panel UI as a bottom sheet with category navigation.
- */
 class SettingsPanelManager(
     private val activity: MobilePlayerActivity,
     private val binding: ActivityMobilePlayerBinding,
@@ -57,129 +46,293 @@ class SettingsPanelManager(
         private set
     
     private var currentDialog: BottomSheetDialog? = null
-    private var detailDialog: BottomSheetDialog? = null
 
-    /**
-     * Shows the settings bottom sheet with categories.
-     */
+    /** One page of the settings sheet: its title and how to fill it. */
+    private class Page(val title: String, val build: (LinearLayout) -> Unit, val plain: Boolean = false)
+
+    private val pages = ArrayList<Page>()
+    private var pagesFrame: FrameLayout? = null
+    private var pageView: View? = null
+    private var titleView: TextView? = null
+    private var backButton: View? = null
+    private var heightAnim: android.animation.ValueAnimator? = null
+
+    /** Categories and details are pages of this one sheet; back (button or gesture) pops a page. */
     fun showSettingsPanel() {
-        val dialog = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+        if (currentDialog?.isShowing == true) return
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity)
         currentDialog = dialog
-        
-        val view = LayoutInflater.from(activity).inflate(R.layout.bottom_sheet_settings_categories, null)
+
+        val view = LayoutInflater.from(activity).inflate(R.layout.bottom_sheet_settings_host, null)
         dialog.setContentView(view)
-        
-        // Configure bottom sheet behavior
-        val bottomSheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-        bottomSheet?.let {
-            val behavior = BottomSheetBehavior.from(it)
-            behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            behavior.skipCollapsed = true
-            it.setBackgroundResource(R.drawable.bg_bottom_sheet)
-        }
-        
-        // Setup category click listeners
-        view.findViewById<View>(R.id.categoryPlayer)?.setOnClickListener {
-            showPlayerSettings()
-        }
-        
-        view.findViewById<View>(R.id.categoryAppearance)?.setOnClickListener {
-            showAppearanceSettings()
-        }
-        
-        view.findViewById<View>(R.id.categoryThirdParty)?.setOnClickListener {
-            showThirdPartySettings()
-        }
-        
-        view.findViewById<View>(R.id.categoryApp)?.setOnClickListener {
-            showAppSettings()
-        }
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        dialog.behavior.skipCollapsed = true
 
-        view.findViewById<View>(R.id.categoryAdvanced)?.setOnClickListener {
-            showAdvancedSettings()
+        pagesFrame = view.findViewById(R.id.settingsPages)
+        titleView = view.findViewById(R.id.settingsTitle)
+        backButton = view.findViewById<View>(R.id.settingsBack).apply {
+            setOnClickListener { popPage() }
         }
+        pageView = null
+        pages.clear()
+        pages.add(Page(activity.getString(R.string.settings), { buildCategories(it) }, plain = true))
+        showPage(pages.last(), direction = 0)
 
-        if (dev.xacnio.kciktv.BuildConfig.DEBUG) {
-            view.findViewById<View>(R.id.categoryDeveloper)?.visibility = View.VISIBLE
-            view.findViewById<View>(R.id.categoryDeveloper)?.setOnClickListener {
-                showDeveloperSettings()
+        dialog.onBackPressedDispatcher.addCallback(dialog, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (pages.size > 1) popPage() else dialog.dismiss()
             }
-        }
+        })
 
         dialog.setOnDismissListener {
             isSettingsVisible = false
             currentDialog = null
+            heightAnim?.cancel()
+            pages.clear()
+            pagesFrame = null
+            pageView = null
         }
-        
+
         dialog.show()
         isSettingsVisible = true
     }
-    
-    /**
-     * Hides the settings panel.
-     */
+
+    private fun buildCategories(container: LinearLayout) {
+        val view = LayoutInflater.from(activity).inflate(R.layout.bottom_sheet_settings_categories, container, false)
+        container.addView(view)
+        view.findViewById<View>(R.id.categoryPlayer)?.setOnClickListener { showPlayerSettings() }
+        view.findViewById<View>(R.id.categoryAppearance)?.setOnClickListener { showAppearanceSettings() }
+        view.findViewById<View>(R.id.categoryThirdParty)?.setOnClickListener { showThirdPartySettings() }
+        view.findViewById<View>(R.id.categoryNotifications)?.setOnClickListener { showNotificationSettings() }
+        view.findViewById<View>(R.id.categoryApp)?.setOnClickListener { showAppSettings() }
+        view.findViewById<View>(R.id.categoryAdvanced)?.setOnClickListener { showAdvancedSettings() }
+        // Rows ripple inside the cards' rounded corners.
+        view.findViewById<View>(R.id.settingsGroup)?.clipToOutline = true
+        view.findViewById<View>(R.id.settingsGroupApp)?.clipToOutline = true
+        view.findViewById<TextView>(R.id.settingsAppVersion)?.text = "v${getVersionName()}"
+        view.findViewById<View>(R.id.settingsCheckUpdate)?.setOnClickListener { checkForUpdates() }
+        if (dev.xacnio.kciktv.BuildConfig.DEBUG) {
+            view.findViewById<View>(R.id.dividerDeveloper)?.visibility = View.VISIBLE
+            view.findViewById<View>(R.id.categoryDeveloper)?.visibility = View.VISIBLE
+            view.findViewById<View>(R.id.categoryDeveloper)?.setOnClickListener { showDeveloperSettings() }
+        }
+    }
+
     fun hideSettingsPanel() {
         currentDialog?.dismiss()
-        detailDialog?.dismiss()
         isSettingsVisible = false
     }
-    
-    // === Category Detail Screens ===
-    
+
+    private fun pushPage(page: Page) {
+        if (pagesFrame == null) {
+            // Opened on its own (no sheet yet): the sheet comes up on the categories first.
+            showSettingsPanel()
+        }
+        pages.add(page)
+        showPage(page, direction = 1)
+    }
+
+    /** Back one page; the page shown again is built afresh, so it shows changed values. */
+    private fun popPage() {
+        if (pages.size <= 1) return
+        pages.removeAt(pages.size - 1)
+        showPage(pages.last(), direction = -1)
+    }
+
+    /** Fills the current page again (after a value on it changed), keeping its scroll. */
+    private fun rebuildTop() {
+        val page = pages.lastOrNull() ?: return
+        val scroll = (pageView as? androidx.core.widget.NestedScrollView)?.scrollY ?: 0
+        showPage(page, direction = 0, keepScroll = scroll)
+    }
+
+    private fun createPageView(page: Page): androidx.core.widget.NestedScrollView {
+        val density = activity.resources.displayMetrics.density
+        val scroll = androidx.core.widget.NestedScrollView(activity).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+        }
+        val outer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
+        }
+        scroll.addView(outer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        if (page.plain) {
+            page.build(outer)
+        } else {
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.bg_settings_group)
+                clipToOutline = true
+            }
+            outer.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = (16 * density).toInt()
+                marginEnd = (16 * density).toInt()
+            })
+            page.build(card)
+        }
+        return scroll
+    }
+
+    /** [direction]: 1 slides in from the end, -1 back from the start, 0 in place. */
+    private fun showPage(page: Page, direction: Int, keepScroll: Int = 0) {
+        val frame = pagesFrame ?: return
+        val old = pageView
+        val new = createPageView(page)
+        pageView = new
+        frame.addView(new, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+
+        val dm = activity.resources.displayMetrics
+        val width = (frame.width.takeIf { it > 0 } ?: dm.widthPixels)
+        // One fixed height for every page, so the sheet never changes size; long pages scroll.
+        val target = (dm.heightPixels * 0.68f).toInt()
+        new.layoutParams = new.layoutParams.apply { height = target }
+        if (keepScroll > 0) new.post { new.scrollTo(0, keepScroll) }
+
+        titleView?.let { t ->
+            if (t.text != page.title) {
+                if (direction == 0 && old == null) {
+                    t.text = page.title
+                } else {
+                    t.animate().alpha(0f).setDuration(90L).withEndAction {
+                        t.text = page.title
+                        t.animate().alpha(1f).setDuration(160L).start()
+                    }.start()
+                }
+            }
+        }
+        backButton?.let { b ->
+            val show = pages.size > 1
+            if (show && b.visibility != View.VISIBLE) {
+                b.visibility = View.VISIBLE
+                b.animate().alpha(1f).setDuration(180L).start()
+            } else if (!show && b.visibility == View.VISIBLE) {
+                b.animate().alpha(0f).setDuration(150L).withEndAction { b.visibility = View.INVISIBLE }.start()
+            }
+        }
+
+        if (frame.layoutParams.height != target) {
+            frame.layoutParams = frame.layoutParams.apply { height = target }
+        }
+        if (old == null) return
+
+        val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+        val slide = width * 0.28f
+        if (direction == 0) {
+            new.alpha = 0f
+            new.animate().alpha(1f).setDuration(160L).setInterpolator(ease).start()
+            old.animate().alpha(0f).setDuration(120L).withEndAction { frame.removeView(old) }.start()
+        } else {
+            new.translationX = slide * direction
+            new.alpha = 0f
+            new.animate().translationX(0f).alpha(1f).setDuration(300L).setInterpolator(ease).start()
+            old.animate().translationX(-slide * direction).alpha(0f).setDuration(240L).setInterpolator(ease)
+                .withEndAction { frame.removeView(old) }.start()
+        }
+
+    }
+
+    /** Picking runs [onPick] and returns to the previous page, rebuilt with the new value. */
+    private fun pushChoicePage(title: String, options: Array<String>, currentIndex: Int, onPick: (Int) -> Unit) {
+        pushPage(Page(title, { container ->
+            options.forEachIndexed { index, label ->
+                separate(container, insetDp = 18)
+                val row = android.widget.CheckedTextView(activity).apply {
+                    tag = ROW_TAG
+                    text = label
+                    textSize = 15f
+                    setTextColor(android.graphics.Color.WHITE)
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    val d = activity.resources.displayMetrics.density
+                    setPadding((18 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
+                    minimumHeight = (56 * d).toInt()
+                    minHeight = (56 * d).toInt()
+                    setBackgroundResource(R.drawable.bg_item_ripple)
+                    checkMarkDrawable = androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.ic_check_checked)
+                    isChecked = index == currentIndex
+                    setOnClickListener {
+                        onPick(index)
+                        if (currentDialog?.isShowing == true) popPage()
+                    }
+                }
+                container.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+        }))
+    }
+
     private fun showPlayerSettings() {
-        showDetailSheet(activity.getString(R.string.settings_category_player)) { container ->
-            // Quality Setting
+        showDetailSheet(activity.getString(R.string.settings_category_player), accent = 0xFF53FC18.toInt()) { container ->
             addSettingItem(container, R.drawable.ic_hd, 
                 activity.getString(R.string.setting_mobile_quality),
                 getQualityLimitValue()) {
                 showQualityLimitDialog()
             }
             
-            // Dynamic Quality Toggle
-            addToggleSetting(container, R.drawable.ic_settings,
+            addToggleSetting(container, R.drawable.ic_tune,
                 activity.getString(R.string.setting_dynamic_quality),
                 activity.getString(R.string.dynamic_quality_desc),
                 prefs.dynamicQualityEnabled) { isEnabled ->
                 prefs.dynamicQualityEnabled = isEnabled
             }
             
-            // Background Audio Toggle
             addToggleSetting(container, R.drawable.ic_headphones,
                 activity.getString(R.string.setting_background_audio),
                 if (prefs.backgroundAudioEnabled) activity.getString(R.string.on) else activity.getString(R.string.off),
                 prefs.backgroundAudioEnabled) { isEnabled ->
                 prefs.backgroundAudioEnabled = isEnabled
             }
+
+            // Also in the chat's own settings
+            addToggleSetting(container, R.drawable.ic_nav_chats,
+                activity.getString(R.string.setting_chat_auto_fold),
+                activity.getString(R.string.setting_chat_auto_fold_subtitle),
+                prefs.chatAutoFoldInput) { isEnabled ->
+                prefs.chatAutoFoldInput = isEnabled
+                activity.chatDock.autoFold = isEnabled
+            }
         }
     }
     
     private fun showAppearanceSettings() {
-        showDetailSheet(activity.getString(R.string.settings_category_appearance)) { container ->
-            // App Language
+        showDetailSheet(activity.getString(R.string.settings_category_appearance), accent = 0xFFB79CFF.toInt()) { container ->
             addSettingItem(container, R.drawable.ic_language,
                 activity.getString(R.string.setting_app_language),
                 getAppLanguageValue()) {
                 showAppLanguageDialog()
             }
 
-            // App Font
             addSettingItem(container, R.drawable.ic_text_fields,
                 activity.getString(R.string.setting_app_font),
                 getAppFontValue()) {
                 showFontPickerSheet()
             }
+
+            addToggleSetting(container, R.drawable.ic_set_layers,
+                activity.getString(R.string.setting_glass_effects),
+                activity.getString(R.string.setting_glass_effects_desc),
+                prefs.glassEffectsEnabled) { isEnabled ->
+                prefs.glassEffectsEnabled = isEnabled
+                activity.applyGlassPreference()
+            }
+
+            addToggleSetting(container, R.drawable.ic_tune,
+                activity.getString(R.string.setting_reduce_animations),
+                activity.getString(R.string.setting_reduce_animations_desc),
+                prefs.reduceAnimations) { isEnabled ->
+                prefs.reduceAnimations = isEnabled
+                dev.xacnio.kciktv.mobile.ui.motion.Motion.userReduced = isEnabled
+            }
         }
     }
     
     private fun showThirdPartySettings() {
-        showDetailSheet(activity.getString(R.string.settings_category_third_party)) { container ->
-            // Blerp Toggle
+        showDetailSheet(activity.getString(R.string.settings_category_third_party), accent = 0xFFFFB547.toInt()) { container ->
             addToggleSetting(container, R.drawable.ic_blerp,
                 activity.getString(R.string.blerp_title),
                 activity.getString(R.string.blerp_desc),
                 prefs.blerpEnabled) { isEnabled ->
                 prefs.blerpEnabled = isEnabled
-                // Update button visibility immediately
                 if (isEnabled && !activity.currentBlerpUrl.isNullOrEmpty()) {
                     binding.blerpButtonContainer.visibility = View.VISIBLE
                     activity.ensureBlerpEarnTicker()
@@ -191,9 +344,104 @@ class SettingsPanelManager(
         }
     }
     
+    /** Background connection, mention and go-live notifications, and the battery optimization they need. */
+    private fun showNotificationSettings() {
+        showDetailSheet(activity.getString(R.string.settings_category_notifications), accent = 0xFFFFB547.toInt()) { container ->
+            addToggleSetting(container, R.drawable.ic_nav_chats,
+                activity.getString(R.string.setting_background_chats),
+                activity.getString(R.string.setting_background_chats_desc),
+                prefs.backgroundChats) { on ->
+                prefs.backgroundChats = on
+                if (on) {
+                    askNotificationPermission()
+                    if (batteryOptimized()) showBatteryOptimizationDialog()
+                }
+                dev.xacnio.kciktv.shared.chats.ChatsHub.onSettingsChanged()
+            }
+
+            addToggleSetting(container, R.drawable.ic_live,
+                activity.getString(R.string.setting_notify_go_live),
+                activity.getString(R.string.setting_notify_go_live_desc),
+                prefs.notifyGoLive) { on ->
+                prefs.notifyGoLive = on
+                if (on) askNotificationPermission()
+                dev.xacnio.kciktv.shared.chats.ChatsHub.onSettingsChanged()
+            }
+
+            addToggleSetting(container, R.drawable.ic_mentions,
+                activity.getString(R.string.setting_notify_mentions),
+                activity.getString(R.string.setting_notify_mentions_desc),
+                prefs.notifyOnMentions) { on ->
+                prefs.notifyOnMentions = on
+                if (on) askNotificationPermission()
+            }
+
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                addSettingItem(container, R.drawable.ic_battery_saver,
+                    activity.getString(R.string.setting_battery_opt), batteryStatusText()) {
+                    if (batteryOptimized()) showBatteryOptimizationDialog() else openBatterySettings()
+                }
+                // Back from the system's dialog: the row tells the new state.
+                val row = container.getChildAt(container.childCount - 1)
+                val status = row?.findViewById<TextView>(R.id.settingSubtitle)
+                row?.viewTreeObserver?.addOnWindowFocusChangeListener { focused ->
+                    if (focused) status?.text = batteryStatusText()
+                }
+            }
+        }
+    }
+
+    private fun batteryOptimized(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return false
+        val pm = activity.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+        return !pm.isIgnoringBatteryOptimizations(activity.packageName)
+    }
+
+    private fun batteryStatusText(): String = activity.getString(
+        if (batteryOptimized()) R.string.setting_battery_opt_on else R.string.setting_battery_opt_off
+    )
+
+    private fun askNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+        } else if (!androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled()) {
+            android.widget.Toast.makeText(activity, R.string.notif_permission_off, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Says why first, then asks Android to let the app off battery optimization. */
+    private fun showBatteryOptimizationDialog() {
+        androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setTitle(R.string.battery_opt_dialog_title)
+            .setMessage(R.string.battery_opt_dialog_body)
+            .setPositiveButton(R.string.battery_opt_continue) { _, _ -> requestIgnoreBatteryOptimizations() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun requestIgnoreBatteryOptimizations() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return
+        try {
+            activity.startActivity(
+                Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(android.net.Uri.parse("package:${activity.packageName}"))
+            )
+        } catch (_: Exception) {
+            openBatterySettings()
+        }
+    }
+
+    private fun openBatterySettings() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return
+        runCatching {
+            activity.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+
     private fun showAppSettings() {
-        showDetailSheet(activity.getString(R.string.settings_category_app)) { container ->
-            // Switch to TV UI
+        showDetailSheet(activity.getString(R.string.settings_category_app), accent = 0xFF5AB4FF.toInt()) { container ->
             addSettingItem(container, R.drawable.ic_tv,
                 activity.getString(R.string.switch_to_tv_ui), null) {
                 prefs.uiMode = "tv"
@@ -202,7 +450,13 @@ class SettingsPanelManager(
                 activity.finish()
             }
       
-            // Auto-update Toggle
+            addToggleSetting(container, R.drawable.ic_app_logo,
+                activity.getString(R.string.setting_splash),
+                activity.getString(R.string.setting_splash_desc),
+                prefs.splashEnabled) { isEnabled ->
+                prefs.splashEnabled = isEnabled
+            }
+
             addToggleSetting(container, R.drawable.ic_update,
                 activity.getString(R.string.setting_auto_update),
                 activity.getString(R.string.setting_auto_update_desc),
@@ -210,32 +464,27 @@ class SettingsPanelManager(
                 prefs.autoUpdateEnabled = isEnabled
             }
 
-            // Update Channel
             val channelSubtitle = if (prefs.updateChannel == "beta") 
                 activity.getString(R.string.beta) 
             else 
                 activity.getString(R.string.stable)
                 
-            addSettingItem(container, R.drawable.ic_settings,
+            addSettingItem(container, R.drawable.ic_set_branch,
                 activity.getString(R.string.setting_update_channel),
                 channelSubtitle) {
                 showUpdateChannelDialog()
             }
 
-            // Check for Updates
             addSettingItem(container, R.drawable.ic_update,
                 activity.getString(R.string.check_update), null) {
                 checkForUpdates()
             }
             
-            // What's New
-            addSettingItem(container, null,
-                activity.getString(R.string.setting_whats_new), null,
-                emojiIcon = "🎉") {
+            addSettingItem(container, R.drawable.ic_sparkle,
+                activity.getString(R.string.setting_whats_new), null) {
                 WhatsNewSheetManager(activity, updateRepository).show()
             }
             
-            // Privacy Policy
             addSettingItem(container, R.drawable.ic_security,
                 activity.getString(R.string.privacy_policy), null) {
                 val policyUrl = "https://github.com/xacnio/kcik-tv-app/blob/master/privacy_policy.md"
@@ -243,7 +492,6 @@ class SettingsPanelManager(
                 hideSettingsPanel()
             }
             
-            // About
             addSettingItem(container, R.drawable.ic_info,
                 activity.getString(R.string.setting_about),
                 "v${getVersionName()}") {
@@ -253,53 +501,49 @@ class SettingsPanelManager(
     }
 
     private fun showAdvancedSettings() {
-        showDetailSheet(activity.getString(R.string.settings_category_advanced)) { container ->
-            // Kick WebView
-            addSettingItem(container, null,
+        showDetailSheet(activity.getString(R.string.settings_category_advanced), accent = 0xFFC7CBD3.toInt()) { container ->
+            addSettingItem(container, R.drawable.ic_globe,
                 activity.getString(R.string.settings_kick_webview),
-                activity.getString(R.string.settings_kick_webview_desc),
-                emojiIcon = "🌐") {
+                activity.getString(R.string.settings_kick_webview_desc)) {
                 
                 val sheet = dev.xacnio.kciktv.mobile.InternalBrowserSheet.newInstance()
                 sheet.show(activity.supportFragmentManager, "InternalBrowserSheet")
                 hideSettingsPanel()
             }
 
-            // Trusted Domains
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_link,
                 activity.getString(R.string.settings_trusted_domains),
-                activity.getString(R.string.trusted_domains_count, prefs.trustedDomains.size),
-                emojiIcon = "🔗") {
+                activity.getString(R.string.trusted_domains_count, prefs.trustedDomains.size)) {
                 showTrustedDomainsSheet()
             }
             
-            // Clear Cache
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_delete,
                 activity.getString(R.string.settings_clear_cache),
-                activity.getString(R.string.settings_clear_cache_desc),
-                emojiIcon = "🗑️") {
+                activity.getString(R.string.settings_clear_cache_desc)) {
                 clearAppCache()
             }
             
-            // Clear Blerp Auth
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_logout,
                 activity.getString(R.string.settings_clear_blerp_auth),
-                activity.getString(R.string.settings_clear_blerp_auth_desc),
-                emojiIcon = "🔐") {
+                activity.getString(R.string.settings_clear_blerp_auth_desc)) {
                 clearBlerpAuth()
             }
 
-            // Proxy
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_security,
                 activity.getString(R.string.settings_proxy),
-                getProxyStatusValue(),
-                emojiIcon = "🛡️") {
+                getProxyStatusValue()) {
                 showProxySettingsSheet()
             }
         }
     }
 
     private fun getProxyStatusValue(): String {
+        if (prefs.proxyType == dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_WIREGUARD) {
+            val conf = prefs.wireGuardConf
+            if (!prefs.proxyEnabled || conf.isNullOrBlank()) return activity.getString(R.string.proxy_status_disabled)
+            val endpoint = dev.xacnio.kciktv.shared.data.api.WireGuardProxy.check(conf).getOrNull()?.endpoint
+            return listOfNotNull("WireGuard", endpoint).joinToString(" · ")
+        }
         return if (prefs.proxyEnabled && prefs.proxyHost.isNotBlank() && prefs.proxyPort in 1..65535) {
             val typeLabel = if (prefs.proxyType == dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_SOCKS5) "SOCKS5" else "HTTP"
             activity.getString(R.string.proxy_status_enabled, typeLabel, prefs.proxyHost, prefs.proxyPort)
@@ -309,13 +553,11 @@ class SettingsPanelManager(
     }
 
     private fun refreshProxySheet() {
-        detailDialog?.dismiss()
-        showProxySettingsSheet()
+        rebuildTop()
     }
 
     private fun showProxySettingsSheet() {
-        showDetailSheet(activity.getString(R.string.settings_proxy)) { container ->
-            // Enable Toggle
+        showDetailSheet(activity.getString(R.string.settings_proxy), accent = 0xFFC7CBD3.toInt()) { container ->
             addToggleSetting(container, R.drawable.ic_security,
                 activity.getString(R.string.proxy_enable),
                 activity.getString(R.string.proxy_enable_desc),
@@ -324,46 +566,46 @@ class SettingsPanelManager(
                 dev.xacnio.kciktv.shared.data.api.RetrofitClient.refreshProxy(prefs)
             }
 
-            // Protocol
-            val typeLabel = if (prefs.proxyType == dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_SOCKS5)
-                activity.getString(R.string.proxy_protocol_socks5)
-            else
-                activity.getString(R.string.proxy_protocol_http)
+            val isWireGuard = prefs.proxyType == dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_WIREGUARD
+            val typeLabel = when (prefs.proxyType) {
+                dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_SOCKS5 -> activity.getString(R.string.proxy_protocol_socks5)
+                dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_WIREGUARD -> "WireGuard"
+                else -> activity.getString(R.string.proxy_protocol_http)
+            }
 
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_set_swap,
                 activity.getString(R.string.proxy_protocol),
-                typeLabel,
-                emojiIcon = "🔀") {
+                typeLabel) {
                 showProxyProtocolDialog()
             }
 
-            // Scope
             val scopeLabel = if (prefs.proxyScope == dev.xacnio.kciktv.shared.data.api.ProxyConfig.SCOPE_ALL)
                 activity.getString(R.string.proxy_scope_all)
             else
                 activity.getString(R.string.proxy_scope_critical)
 
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_set_filter,
                 activity.getString(R.string.proxy_scope),
-                scopeLabel,
-                emojiIcon = "🎯") {
+                scopeLabel) {
                 showProxyScopeDialog()
             }
 
             TextView(activity).apply {
                 text = activity.getString(R.string.proxy_scope_desc)
                 textSize = 12f
-                setTextColor(0xFF888888.toInt())
+                setTextColor(0xFF8C9099.toInt())
+                setLineSpacing(1.5f * activity.resources.displayMetrics.density, 1f)
                 val density = activity.resources.displayMetrics.density
-                setPadding((20 * density).toInt(), (2 * density).toInt(), (20 * density).toInt(), (12 * density).toInt())
+                setPadding((64 * density).toInt(), 0, (16 * density).toInt(), (12 * density).toInt())
                 container.addView(this)
             }
 
-            // Host
-            addSettingItem(container, null,
+            if (isWireGuard) {
+                addWireGuardRows(container)
+            } else {
+            addSettingItem(container, R.drawable.ic_set_dns,
                 activity.getString(R.string.proxy_host),
-                prefs.proxyHost.ifBlank { activity.getString(R.string.proxy_not_set) },
-                emojiIcon = "🌐") {
+                prefs.proxyHost.ifBlank { activity.getString(R.string.proxy_not_set) }) {
                 showProxyTextInputDialog(
                     title = activity.getString(R.string.proxy_host),
                     hint = activity.getString(R.string.proxy_host_hint),
@@ -385,11 +627,9 @@ class SettingsPanelManager(
                 }
             }
 
-            // Port
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_set_tag,
                 activity.getString(R.string.proxy_port),
-                if (prefs.proxyPort in 1..65535) prefs.proxyPort.toString() else activity.getString(R.string.proxy_not_set),
-                emojiIcon = "🔢") {
+                if (prefs.proxyPort in 1..65535) prefs.proxyPort.toString() else activity.getString(R.string.proxy_not_set)) {
                 showProxyTextInputDialog(
                     title = activity.getString(R.string.proxy_port),
                     hint = activity.getString(R.string.proxy_port_hint),
@@ -408,11 +648,9 @@ class SettingsPanelManager(
                 }
             }
 
-            // Username (optional)
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_person,
                 activity.getString(R.string.proxy_username),
-                prefs.proxyUsername?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.proxy_username_desc),
-                emojiIcon = "👤") {
+                prefs.proxyUsername?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.proxy_username_desc)) {
                 showProxyTextInputDialog(
                     title = activity.getString(R.string.proxy_username),
                     hint = activity.getString(R.string.proxy_username),
@@ -425,11 +663,9 @@ class SettingsPanelManager(
                 }
             }
 
-            // Password (optional)
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_set_key,
                 activity.getString(R.string.proxy_password),
-                if (!prefs.proxyPassword.isNullOrBlank()) activity.getString(R.string.proxy_password_set) else activity.getString(R.string.proxy_password_desc),
-                emojiIcon = "🔑") {
+                if (!prefs.proxyPassword.isNullOrBlank()) activity.getString(R.string.proxy_password_set) else activity.getString(R.string.proxy_password_desc)) {
                 showProxyTextInputDialog(
                     title = activity.getString(R.string.proxy_password),
                     hint = activity.getString(R.string.proxy_password),
@@ -441,18 +677,159 @@ class SettingsPanelManager(
                     refreshProxySheet()
                 }
             }
+            }
 
-            // Test connection
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_set_speed,
                 activity.getString(R.string.proxy_test),
-                null,
-                emojiIcon = "🧪") {
+                null) {
                 testProxyConnection()
             }
         }
     }
 
+    /** WireGuard's rows in the proxy sheet: its configuration (pick, paste, remove) and its state. */
+    private fun addWireGuardRows(container: LinearLayout) {
+        val conf = prefs.wireGuardConf
+        val summary = conf?.let { dev.xacnio.kciktv.shared.data.api.WireGuardProxy.check(it).getOrNull() }
+        val confLabel = if (summary == null) {
+            activity.getString(R.string.wireguard_none)
+        } else {
+            listOfNotNull(prefs.wireGuardName, summary.endpoint).joinToString(" · ")
+        }
+        addSettingItem(container, R.drawable.ic_lock, activity.getString(R.string.wireguard_conf), confLabel) {
+            val options = mutableListOf(activity.getString(R.string.wireguard_pick), activity.getString(R.string.wireguard_paste))
+            if (conf != null) options += activity.getString(R.string.wireguard_remove)
+            pushChoicePage(activity.getString(R.string.wireguard_conf), options.toTypedArray(), -1) { which ->
+                when (which) {
+                    0 -> {
+                        activity.onWireGuardConfPicked = { uri -> uri?.let { importWireGuardConf(it) } }
+                        runCatching { activity.wireGuardConfPicker.launch(arrayOf("*/*")) }
+                    }
+                    1 -> showWireGuardPasteDialog()
+                    2 -> {
+                        prefs.wireGuardConf = null
+                        prefs.wireGuardName = null
+                        dev.xacnio.kciktv.shared.data.api.RetrofitClient.refreshProxy(prefs)
+                    }
+                }
+            }
+        }
+
+        TextView(activity).apply {
+            text = activity.getString(R.string.wireguard_conf_hint)
+            textSize = 12f
+            setTextColor(0xFF8C9099.toInt())
+            setLineSpacing(1.5f * activity.resources.displayMetrics.density, 1f)
+            val density = activity.resources.displayMetrics.density
+            setPadding((64 * density).toInt(), 0, (16 * density).toInt(), (12 * density).toInt())
+            container.addView(this)
+        }
+
+        // State (tap: read again).
+        addSettingItem(container, R.drawable.ic_set_wifi, activity.getString(R.string.wireguard_status), wireGuardStatusText()) {
+            refreshProxySheet()
+        }
+    }
+
+    private fun wireGuardStatusText(): String {
+        if (!prefs.proxyEnabled || prefs.wireGuardConf.isNullOrBlank()) return activity.getString(R.string.wireguard_off)
+        val st = dev.xacnio.kciktv.shared.data.api.WireGuardProxy.status()
+        val failed = dev.xacnio.kciktv.shared.data.api.WireGuardProxy.error ?: (if (st != null && !st.running) st.error else null)
+        return when {
+            st == null || !st.running -> failed?.let { activity.getString(R.string.wireguard_failed, it) }
+                ?: activity.getString(R.string.wireguard_connecting)
+            st.handshakeDone -> {
+                val parts = mutableListOf(activity.getString(R.string.wireguard_connected))
+                st.sinceHandshakeSecs?.let { parts += activity.getString(R.string.wireguard_handshake_ago, it.toInt()) }
+                val down = android.text.format.Formatter.formatShortFileSize(activity, st.rxBytes.toLong())
+                val up = android.text.format.Formatter.formatShortFileSize(activity, st.txBytes.toLong())
+                parts += "↓ $down  ↑ $up"
+                parts.joinToString(" · ")
+            }
+            else -> activity.getString(R.string.wireguard_connecting)
+        }
+    }
+
+    /** Keeps a `.conf` text (encrypted) once it reads as a usable configuration. */
+    private fun saveWireGuardConf(text: String, name: String?) {
+        val check = dev.xacnio.kciktv.shared.data.api.WireGuardProxy.check(text)
+        val err = check.exceptionOrNull()
+        if (err != null) {
+            Toast.makeText(activity, activity.getString(R.string.wireguard_bad_conf, err.message ?: ""), Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.wireGuardConf = text
+        prefs.wireGuardName = name
+        dev.xacnio.kciktv.shared.data.api.RetrofitClient.refreshProxy(prefs)
+        Toast.makeText(activity, R.string.wireguard_imported, Toast.LENGTH_SHORT).show()
+        refreshProxySheet()
+    }
+
+    private fun importWireGuardConf(uri: android.net.Uri) {
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            // A real one is well under 1 KB.
+            val text = runCatching {
+                activity.contentResolver.openInputStream(uri)?.use { input ->
+                    val bytes = ByteArray(64 * 1024)
+                    var n = 0
+                    while (n < bytes.size) {
+                        val r = input.read(bytes, n, bytes.size - n)
+                        if (r < 0) break
+                        n += r
+                    }
+                    String(bytes, 0, n, Charsets.UTF_8)
+                }
+            }.getOrNull()
+            val name = runCatching {
+                activity.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (text.isNullOrBlank()) {
+                    Toast.makeText(activity, activity.getString(R.string.wireguard_bad_conf, ""), Toast.LENGTH_LONG).show()
+                } else {
+                    saveWireGuardConf(text, name)
+                }
+            }
+        }
+    }
+
+    private fun showWireGuardPasteDialog() {
+        val density = activity.resources.displayMetrics.density
+        val frame = FrameLayout(activity).apply {
+            setPadding((24 * density).toInt(), (16 * density).toInt(), (24 * density).toInt(), 0)
+        }
+        val edit = android.widget.EditText(activity).apply {
+            hint = "[Interface]\nPrivateKey = …\n\n[Peer]\n…"
+            minLines = 6
+            maxLines = 12
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 12f
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            isHorizontalScrollBarEnabled = true
+            setHorizontallyScrolling(false)
+        }
+        frame.addView(edit)
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.wireguard_paste)
+            .setView(frame)
+            .setPositiveButton(R.string.confirm) { dialog, _ ->
+                val text = edit.text.toString()
+                dialog.dismiss()
+                if (text.isNotBlank()) saveWireGuardConf(text, null)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun testProxyConnection() {
+        if (prefs.proxyType == dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_WIREGUARD) {
+            testWireGuardConnection()
+            return
+        }
         val host = prefs.proxyHost.trim()
         val port = prefs.proxyPort
         if (host.isBlank() || port !in 1..65535) {
@@ -498,27 +875,65 @@ class SettingsPanelManager(
         }
     }
 
+    /** Starts the tunnel (also before the proxy is turned on) and reaches kick.com through it. */
+    private fun testWireGuardConnection() {
+        val conf = prefs.wireGuardConf
+        if (conf.isNullOrBlank()) {
+            Toast.makeText(activity, R.string.wireguard_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(activity, R.string.proxy_testing, Toast.LENGTH_SHORT).show()
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            val started = System.currentTimeMillis()
+            val result = runCatching {
+                val port = uniffi.kciktv_mobile.wireguardStart(conf).toInt()
+                val proxy = java.net.Proxy(
+                    java.net.Proxy.Type.SOCKS,
+                    java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), port),
+                )
+                val client = dev.xacnio.kciktv.shared.data.api.RetrofitClient.buildProxyTestClient(proxy)
+                try {
+                    client.newCall(Request.Builder().url("https://kick.com/").head().build()).execute().use { it.code }
+                } finally {
+                    client.connectionPool.evictAll()
+                    client.dispatcher.executorService.shutdown()
+                }
+            }
+            // A tunnel started only for the test doesn't stay up.
+            if (!(prefs.proxyEnabled && prefs.proxyType == dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_WIREGUARD)) {
+                runCatching { uniffi.kciktv_mobile.wireguardStop() }
+            }
+            val elapsedMs = System.currentTimeMillis() - started
+            withContext(Dispatchers.Main) {
+                val code = result.getOrNull()
+                val msg = when {
+                    code != null && code in 200..499 -> activity.getString(R.string.proxy_test_success, elapsedMs)
+                    code != null -> activity.getString(R.string.proxy_test_failed, "HTTP $code")
+                    else -> activity.getString(R.string.proxy_test_failed, result.exceptionOrNull()?.message ?: "?")
+                }
+                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+                refreshProxySheet()
+            }
+        }
+    }
+
     private fun showProxyProtocolDialog() {
         val options = arrayOf(
             activity.getString(R.string.proxy_protocol_socks5),
-            activity.getString(R.string.proxy_protocol_http)
+            activity.getString(R.string.proxy_protocol_http),
+            "WireGuard"
         )
         val values = arrayOf(
             dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_SOCKS5,
-            dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_HTTP
+            dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_HTTP,
+            dev.xacnio.kciktv.shared.data.api.ProxyConfig.TYPE_WIREGUARD
         )
         val currentIndex = values.indexOf(prefs.proxyType).takeIf { it >= 0 } ?: 0
 
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.proxy_protocol)
-            .setSingleChoiceItems(options, currentIndex) { dialog, which ->
+        pushChoicePage(activity.getString(R.string.proxy_protocol), options, currentIndex) { which ->
                 prefs.proxyType = values[which]
                 dev.xacnio.kciktv.shared.data.api.RetrofitClient.refreshProxy(prefs)
-                dialog.dismiss()
-                refreshProxySheet()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
     }
 
     private fun showProxyScopeDialog() {
@@ -532,16 +947,10 @@ class SettingsPanelManager(
         )
         val currentIndex = values.indexOf(prefs.proxyScope).takeIf { it >= 0 } ?: 0
 
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.proxy_scope)
-            .setSingleChoiceItems(options, currentIndex) { dialog, which ->
+        pushChoicePage(activity.getString(R.string.proxy_scope), options, currentIndex) { which ->
                 prefs.proxyScope = values[which]
                 dev.xacnio.kciktv.shared.data.api.RetrofitClient.refreshProxy(prefs)
-                dialog.dismiss()
-                refreshProxySheet()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
     }
 
     private fun showProxyTextInputDialog(
@@ -585,22 +994,18 @@ class SettingsPanelManager(
     }
 
     private fun showTrustedDomainsSheet() {
-        showDetailSheet(activity.getString(R.string.settings_trusted_domains)) { container ->
+        showDetailSheet(activity.getString(R.string.settings_trusted_domains), accent = 0xFFC7CBD3.toInt()) { container ->
             val domains = prefs.trustedDomains.toSortedSet()
 
-            // Add Domain button
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_plus,
                 activity.getString(R.string.trusted_domain_add_title),
-                activity.getString(R.string.settings_trusted_domains_desc),
-                emojiIcon = "➕") {
+                activity.getString(R.string.settings_trusted_domains_desc)) {
                 showAddDomainDialog()
             }
 
-            // Reset to Defaults button
-            addSettingItem(container, null,
+            addSettingItem(container, R.drawable.ic_restore,
                 activity.getString(R.string.trusted_domains_reset),
-                null,
-                emojiIcon = "🔄") {
+                null) {
                 AlertDialog.Builder(activity)
                     .setTitle(R.string.trusted_domains_reset)
                     .setMessage(R.string.trusted_domains_reset_confirm)
@@ -608,15 +1013,12 @@ class SettingsPanelManager(
                         prefs.resetTrustedDomains()
                         Toast.makeText(activity, R.string.trusted_domains_reset_done, Toast.LENGTH_SHORT).show()
                         dialog.dismiss()
-                        // Refresh the sheet
-                        detailDialog?.dismiss()
-                        showTrustedDomainsSheet()
+                        rebuildTop()
                     }
                     .setNegativeButton(R.string.cancel, null)
                     .show()
             }
 
-            // Separator-like spacing via a divider view
             val divider = android.view.View(activity).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -629,14 +1031,11 @@ class SettingsPanelManager(
                 }
                 setBackgroundColor(0x33FFFFFF)
             }
-            container.addView(divider)
 
-            // List each domain
             for (domain in domains) {
-                addSettingItem(container, null,
+                addSettingItem(container, R.drawable.ic_globe,
                     domain,
-                    null,
-                    emojiIcon = "🌐") {
+                    null) {
                     AlertDialog.Builder(activity)
                         .setTitle(R.string.remove)
                         .setMessage(activity.getString(R.string.trusted_domain_remove_confirm, domain))
@@ -648,9 +1047,7 @@ class SettingsPanelManager(
                                 Toast.LENGTH_SHORT
                             ).show()
                             dialog.dismiss()
-                            // Refresh the sheet
-                            detailDialog?.dismiss()
-                            showTrustedDomainsSheet()
+                            rebuildTop()
                         }
                         .setNegativeButton(R.string.cancel, null)
                         .show()
@@ -660,7 +1057,7 @@ class SettingsPanelManager(
     }
 
     private fun showDeveloperSettings() {
-        showDetailSheet("Developer") { container ->
+        showDetailSheet("Developer", accent = 0xFFFF6B4A.toInt()) { container ->
             val isMockEnabled = prefs.mockModeEnabled
             addToggleSetting(
                 container,
@@ -723,9 +1120,7 @@ class SettingsPanelManager(
                     Toast.LENGTH_SHORT
                 ).show()
                 dialog.dismiss()
-                // Refresh the sheet
-                detailDialog?.dismiss()
-                showTrustedDomainsSheet()
+                rebuildTop()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -733,7 +1128,6 @@ class SettingsPanelManager(
     
     private fun clearAppCache() {
         try {
-            // Clear app cache directory
             activity.cacheDir.deleteRecursively()
 
             // Clear emote and mention caches stored in filesDir
@@ -743,7 +1137,6 @@ class SettingsPanelManager(
                 }
             }
 
-            // Clear WebView cache
             android.webkit.WebView(activity).apply {
                 clearCache(true)
                 destroy()
@@ -761,14 +1154,12 @@ class SettingsPanelManager(
     
     private fun clearBlerpAuth() {
         try {
-            // Clear Blerp cookies
             val cookieManager = android.webkit.CookieManager.getInstance()
             cookieManager.removeAllCookies { success ->
                 android.util.Log.d("SettingsPanelManager", "Cookies cleared: $success")
             }
             cookieManager.flush()
             
-            // Dismiss cached Blerp fragment
             activity.cachedBlerpFragment?.let {
                 if (it.isAdded) it.dismissAllowingStateLoss()
             }
@@ -784,42 +1175,37 @@ class SettingsPanelManager(
         }
     }
     
-    private fun showDetailSheet(title: String, setupContent: (LinearLayout) -> Unit) {
-        val dialog = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
-        detailDialog = dialog
-        
-        val view = LayoutInflater.from(activity).inflate(R.layout.bottom_sheet_settings_detail, null)
-        dialog.setContentView(view)
-        
-        // Configure bottom sheet behavior
-        val bottomSheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-        bottomSheet?.let {
-            val behavior = BottomSheetBehavior.from(it)
-            behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            behavior.skipCollapsed = true
-            it.setBackgroundResource(R.drawable.bg_bottom_sheet)
-        }
-        
-        // Set title
-        view.findViewById<TextView>(R.id.settingsDetailTitle)?.text = title
-        
-        // Back button
-        view.findViewById<View>(R.id.settingsDetailBackButton)?.setOnClickListener {
-            dialog.dismiss()
-        }
-        
-        // Setup content
-        val container = view.findViewById<LinearLayout>(R.id.settingsDetailContainer)
-        setupContent(container)
-        
-        dialog.setOnDismissListener {
-            detailDialog = null
-        }
-        
-        dialog.show()
+    /** The icon colour of the rows being built (the page's category colour; 0: plain white). */
+    private var rowAccent: Int = 0
+
+    private fun showDetailSheet(title: String, accent: Int = 0, setupContent: (LinearLayout) -> Unit) {
+        pushPage(Page(title, { container ->
+            rowAccent = accent
+            setupContent(container)
+            rowAccent = 0
+        }))
+    }
+
+    /** The category's colour on a row's icon and its tile (as on the categories page). */
+    private fun tintIcon(icon: android.widget.ImageView?) {
+        val accent = rowAccent
+        if (icon == null || accent == 0) return
+        icon.backgroundTintList = android.content.res.ColorStateList.valueOf((accent and 0x00FFFFFF) or 0x2E000000)
+        icon.imageTintList = android.content.res.ColorStateList.valueOf(accent)
     }
     
-    // === Helper Methods for Building Settings Items ===
+    /** A hairline between two rows of a settings card (aligned with the text, past the icon). */
+    private fun separate(container: LinearLayout, insetDp: Int = 62) {
+        val last = container.getChildAt(container.childCount - 1) ?: return
+        if (last.tag != ROW_TAG) return
+        val density = activity.resources.displayMetrics.density
+        container.addView(View(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply {
+                marginStart = (insetDp * density).toInt()
+            }
+            setBackgroundResource(R.color.glass_hairline)
+        })
+    }
     
     private fun addSettingItem(
         container: LinearLayout,
@@ -829,7 +1215,9 @@ class SettingsPanelManager(
         emojiIcon: String? = null,
         onClick: () -> Unit
     ) {
+        separate(container)
         val itemView = LayoutInflater.from(activity).inflate(R.layout.item_settings_row, container, false)
+        itemView.tag = ROW_TAG
         
         val iconView = itemView.findViewById<android.widget.ImageView>(R.id.settingIcon)
         val emojiView = itemView.findViewById<TextView>(R.id.settingEmojiIcon)
@@ -845,6 +1233,7 @@ class SettingsPanelManager(
             iconView?.setImageResource(iconRes)
             iconView?.visibility = View.VISIBLE
             emojiView?.visibility = View.GONE
+            tintIcon(iconView)
         } else {
             iconView?.visibility = View.GONE
             emojiView?.visibility = View.GONE
@@ -873,7 +1262,9 @@ class SettingsPanelManager(
         initialState: Boolean,
         onToggle: (Boolean) -> Unit
     ) {
+        separate(container)
         val itemView = LayoutInflater.from(activity).inflate(R.layout.item_settings_toggle, container, false)
+        itemView.tag = ROW_TAG
         
         val iconView = itemView.findViewById<android.widget.ImageView>(R.id.settingIcon)
         val titleView = itemView.findViewById<TextView>(R.id.settingTitle)
@@ -882,8 +1273,10 @@ class SettingsPanelManager(
         val toggleThumb = itemView.findViewById<View>(R.id.toggleThumb)
         
         iconView?.setImageResource(iconRes)
+        tintIcon(iconView)
         titleView?.text = title
         subtitleView?.text = subtitle
+        subtitleView?.visibility = if (subtitle.isBlank()) View.GONE else View.VISIBLE
         
         var isEnabled = initialState
         
@@ -918,8 +1311,6 @@ class SettingsPanelManager(
         
         container.addView(itemView)
     }
-    
-    // === Value Getters ===
     
     private fun getQualityLimitValue(): String {
         return when (prefs.mobileQualityLimit) {
@@ -967,25 +1358,15 @@ class SettingsPanelManager(
         }
     }
     
-    // === Dialogs ===
-    
     private fun showQualityLimitDialog() {
         val qualities = arrayOf(activity.getString(R.string.quality_unlimited), "1080p", "720p", "480p", "360p")
         val qualityValues = arrayOf("none", "1080p", "720p", "480p", "360p")
         val currentIndex = qualityValues.indexOf(prefs.mobileQualityLimit).takeIf { it >= 0 } ?: 0
         
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.setting_mobile_quality)
-            .setSingleChoiceItems(qualities, currentIndex) { dialog, which ->
+        pushChoicePage(activity.getString(R.string.setting_mobile_quality), qualities, currentIndex) { which ->
                 prefs.mobileQualityLimit = qualityValues[which]
                 activity.checkAndApplyQualityLimit()
-                dialog.dismiss()
-                // Refresh detail sheet
-                detailDialog?.dismiss()
-                showPlayerSettings()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
     }
     
     private fun showFontPickerSheet() {
@@ -1091,7 +1472,6 @@ class SettingsPanelManager(
                     previewText.typeface = android.graphics.Typeface.DEFAULT
                     nameText.typeface = android.graphics.Typeface.DEFAULT
                     refreshStatus()
-                    // Re-trigger background preview download
                     FontManager.downloadGoogleFontPreview(activity, opt.id) { tf ->
                         if (tf != null) {
                             previewTypeface = tf
@@ -1103,14 +1483,12 @@ class SettingsPanelManager(
                 itemView.setOnClickListener {
                     when {
                         opt.id == prefs.appFont -> {
-                            detailDialog?.dismiss()
-                            showAppearanceSettings()
+                            popPage()
                         }
                         fullTypeface != null -> {
                             prefs.appFont = opt.id
                             applyFontToActivity(fullTypeface)
-                            detailDialog?.dismiss()
-                            showAppearanceSettings()
+                            popPage()
                         }
                         else -> {
                             statusIcon.visibility = View.GONE
@@ -1124,8 +1502,7 @@ class SettingsPanelManager(
                                     applyPreview(typeface)
                                     prefs.appFont = opt.id
                                     applyFontToActivity(typeface)
-                                    detailDialog?.dismiss()
-                                    showAppearanceSettings()
+                                    popPage()
                                 } else {
                                     refreshStatus()
                                     Toast.makeText(activity, R.string.font_download_failed, Toast.LENGTH_SHORT).show()
@@ -1160,9 +1537,8 @@ class SettingsPanelManager(
     private fun applyFontToActivity(typeface: android.graphics.Typeface) {
         // Update factory reference so all future inflations use the new font
         activity.currentAppTypeface = typeface
-        // Apply to current view hierarchy immediately
         FontManager.applyToView(activity.binding.root, typeface)
-        // Update chat adapter for recycled ViewHolders
+        // Recycled ViewHolders keep the old font otherwise
         activity.chatAdapter.setAppTypeface(typeface)
     }
 
@@ -1174,12 +1550,9 @@ class SettingsPanelManager(
         val locales = SupportedLanguages.getCodesForDialog()
         val currentIndex = SupportedLanguages.getDialogIndex(prefs.languageRaw)
         
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.setting_app_language)
-            .setSingleChoiceItems(languages, currentIndex) { dialog, which ->
+        pushChoicePage(activity.getString(R.string.setting_app_language), languages, currentIndex) { which ->
                 val selectedLocale = locales[which]
                 
-                // Save to SharedPreferences
                 prefs.language = selectedLocale
                 
                 val locale = if (selectedLocale == "system") {
@@ -1199,13 +1572,10 @@ class SettingsPanelManager(
                 @Suppress("DEPRECATION")
                 activity.resources.updateConfiguration(config, activity.resources.displayMetrics)
                 
-                dialog.dismiss()
+                hideSettingsPanel()
                 
-                // Restart activity to apply language change
                 activity.recreate()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
     }
     
     private fun showUpdateChannelDialog() {
@@ -1216,17 +1586,9 @@ class SettingsPanelManager(
         val values = arrayOf("stable", "beta")
         val currentIndex = values.indexOf(prefs.updateChannel).takeIf { it >= 0 } ?: 0
 
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.setting_update_channel)
-            .setSingleChoiceItems(options, currentIndex) { dialog, which ->
+        pushChoicePage(activity.getString(R.string.setting_update_channel), options, currentIndex) { which ->
                 prefs.updateChannel = values[which]
-                dialog.dismiss()
-                // Refresh detail sheet
-                detailDialog?.dismiss()
-                showAppSettings()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
     }
     
     private fun showChatAnimationDialog() {
@@ -1244,21 +1606,12 @@ class SettingsPanelManager(
         val values = arrayOf("none", "fade_in", "slide_left", "slide_right", "slide_bottom", "scale", "typewriter", "curtain", "flip")
         val currentIndex = values.indexOf(prefs.chatMessageAnimation).takeIf { it >= 0 } ?: 0
 
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.setting_chat_animation)
-            .setSingleChoiceItems(options, currentIndex) { dialog, which ->
+        pushChoicePage(activity.getString(R.string.setting_chat_animation), options, currentIndex) { which ->
                 prefs.chatMessageAnimation = values[which]
-                // Live-update the chat animator
                 try {
                     activity.chatUiManager.updateChatMessageAnimation()
                 } catch (_: Exception) { }
-                dialog.dismiss()
-                // Refresh detail sheet
-                detailDialog?.dismiss()
-                showAppearanceSettings()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
     }
     
     internal fun checkForUpdates(isSilent: Boolean = false) {
@@ -1308,7 +1661,6 @@ class SettingsPanelManager(
             .setCancelable(true)
             .create()
         
-        // Setup views
         val titleView = dialogView.findViewById<TextView>(R.id.updateTitle)
         val versionView = dialogView.findViewById<TextView>(R.id.updateVersion)
         val changelogView = dialogView.findViewById<TextView>(R.id.updateChangelog)
@@ -1320,14 +1672,11 @@ class SettingsPanelManager(
         val downloadSize = dialogView.findViewById<TextView>(R.id.downloadSize)
         val downloadSpeed = dialogView.findViewById<TextView>(R.id.downloadSpeed)
         
-        // Set content
         titleView.text = activity.getString(R.string.update_available_title)
         versionView.text = activity.getString(R.string.update_version_format, currentVersion, newVersion)
         
-        // Parse and format changelog (markdown body from GitHub)
         val changelog = release.body.trim()
         if (changelog.isNotEmpty()) {
-            // Simple markdown parsing for bullet points
             val formattedChangelog = changelog
                 .replace(Regex("^#+\\s*(.+)$", RegexOption.MULTILINE), "$1")  // Remove markdown headers
                 .replace(Regex("^[-*]\\s*", RegexOption.MULTILINE), "• ")     // Convert bullets
@@ -1340,7 +1689,6 @@ class SettingsPanelManager(
         }
         dev.xacnio.kciktv.mobile.util.DialogUtils.setupClickableLinks(changelogView)
         
-        // Button actions
         btnLater.setOnClickListener {
             dialog.dismiss()
         }
@@ -1361,7 +1709,6 @@ class SettingsPanelManager(
             downloadSize.text = ""
             downloadSpeed.text = ""
             
-            // Start download
             val asset = release.assets.firstOrNull { it.name.endsWith(".apk") }
             if (asset != null) {
                 downloadAndInstallApk(asset.downloadUrl, asset.size) { progress, downloadedBytes, totalBytes, speed ->
@@ -1374,7 +1721,6 @@ class SettingsPanelManager(
                                 downloadSpeed.text = "${formatFileSize(speed.toLong())}/s"
                             }
                         } else {
-                            // Download failed or completed with install
                             if (progress == -1) {
                                 dialog.dismiss()
                             }
@@ -1423,7 +1769,6 @@ class SettingsPanelManager(
                         val currentTime = System.currentTimeMillis()
                         val elapsedTime = currentTime - lastProgressTime
                         
-                        // Calculate speed every 500ms
                         if (elapsedTime >= 500) {
                             val bytesInInterval = totalBytesRead - lastBytesRead
                             currentSpeed = (bytesInInterval * 1000f) / elapsedTime
@@ -1477,5 +1822,9 @@ class SettingsPanelManager(
             bytes < 1024 * 1024 * 1024 -> String.format("%.1f MB", bytes / (1024f * 1024f))
             else -> String.format("%.2f GB", bytes / (1024f * 1024f * 1024f))
         }
+    }
+
+    private companion object {
+        const val ROW_TAG = "settings_row"
     }
 }

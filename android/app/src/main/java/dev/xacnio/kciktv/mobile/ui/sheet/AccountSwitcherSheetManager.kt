@@ -21,7 +21,7 @@ class AccountSwitcherSheetManager(private val activity: MobilePlayerActivity) {
     private val prefs get() = activity.prefs
 
     fun show() {
-        val sheet = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+        val sheet = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_account_switcher, null)
         sheet.setContentView(view)
 
@@ -80,9 +80,7 @@ class AccountSwitcherSheetManager(private val activity: MobilePlayerActivity) {
             holder.username.text = acc.username
 
             val picUrl = if (acc.profilePic.isNullOrEmpty()) {
-                val hash = acc.username.hashCode()
-                val index = (if (hash < 0) -hash else hash) % 6 + 1
-                "https://kick.com/img/default-profile-pictures/default-avatar-$index.webp"
+                uniffi.kciktv_mobile.defaultAvatarUrl(acc.username)
             } else acc.profilePic
 
             Glide.with(holder.view.context)

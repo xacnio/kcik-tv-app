@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A channel Kick withholds from this region (ChannelProfileManager.showRegionBlocked), as on desktop. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page_bg"
+    android:clickable="true"
+    android:focusable="true">
+
+    <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
+        android:id="@+id/regionBack"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_margin="12dp"
+        android:padding="9dp"
+        android:src="@drawable/ic_arrow_back"
+        android:foreground="@drawable/ripple_circle_white"
+        android:clickable="true"
+        android:focusable="true"
+        app:tint="#FFFFFF"
+        app:glassCornerRadius="-1dp"
+        app:glassFallbackTint="#1AFFFFFF"
+        app:glassRim="true"
+        app:glassSheen="true" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="32dp">
+
+        <FrameLayout
+            android:layout_width="150dp"
+            android:layout_height="150dp"
+            android:background="@drawable/bg_region_art">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_margin="16dp"
+                android:background="@drawable/bg_region_ring" />
+
+            <ImageView
+                android:layout_width="74dp"
+                android:layout_height="74dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_globe"
+                android:alpha="0.9"
+                app:tint="#FFB020" />
+
+            <FrameLayout
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="2dp"
+                android:layout_marginBottom="6dp"
+                android:background="@drawable/bg_region_lock">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_lock"
+                    app:tint="#000000" />
+            </FrameLayout>
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/regionTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:gravity="center"
+            android:text="@string/region_blocked_title"
+            android:textColor="#FFFFFF"
+            android:textSize="23sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:lineSpacingExtra="2dp"
+            android:text="@string/region_blocked_desc"
+            android:textColor="#8C9099"
+            android:textSize="15sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/regionHome"
+            style="@style/Widget.KCIKTV.Button.Primary"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginTop="26dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingStart="18dp"
+            android:paddingEnd="22dp"
+            android:text="@string/region_blocked_home"
+            app:icon="@drawable/ic_home"
+            app:iconSize="18dp"
+            app:iconPadding="8dp" />
+    </LinearLayout>
+</FrameLayout>

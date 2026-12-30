@@ -1,11 +1,3 @@
-/**
- * File: ClipPlayResponse.kt
- *
- * Description: Implementation of Clip Play Response functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
@@ -112,18 +104,13 @@ data class ClipChannel(
 ) {
     fun getEffectiveProfilePicUrl(): String {
         if (!profilePicture.isNullOrEmpty()) return profilePicture
-        // Use a consistent default avatar based on username string hash (1-6)
         val name = username ?: slug ?: ""
-        val hash = name.hashCode()
-        val index = (if (hash < 0) -hash else hash) % 6 + 1
-        return "https://kick.com/img/default-profile-pictures/default-avatar-$index.webp"
+        return uniffi.kciktv_mobile.defaultAvatarUrl(name)
     }
 }
 
 
-/**
- * Simplified category for clip responses - banner field is ignored to avoid type conflicts
- */
+/** Omits banner, which Kick sends as either a String or an object. */
 data class ClipCategory(
     @SerializedName("id")
     val id: Long?,
@@ -133,7 +120,6 @@ data class ClipCategory(
     
     @SerializedName("slug")
     val slug: String?
-    // banner is intentionally omitted as it can be String or Object
 )
 
 data class ClipDownloadResponse(

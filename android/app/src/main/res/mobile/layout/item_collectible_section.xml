@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A group's heading: rarity dot, title, owned/total, then a hairline. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
     android:paddingHorizontal="4dp"
-    android:paddingTop="20dp"
+    android:paddingTop="22dp"
     android:paddingBottom="8dp">
+
+    <View
+        android:id="@+id/collectibleSectionDot"
+        android:layout_width="10dp"
+        android:layout_height="10dp"
+        android:layout_marginEnd="8dp" />
 
     <TextView
         android:id="@+id/collectibleSectionTitle"
@@ -19,8 +27,15 @@
         android:id="@+id/collectibleSectionSubtitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:textColor="#808080"
-        android:textSize="12sp" />
+        android:layout_marginStart="8dp"
+        android:fontFeatureSettings="tnum"
+        android:textColor="#8C9099"
+        android:textSize="12.5sp" />
 
+    <View
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:background="@color/glass_hairline" />
 </LinearLayout>

@@ -32,12 +32,14 @@
 
         <ImageButton
             android:id="@+id/btnClose"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:padding="10dp"
+            android:layout_margin="4dp"
             android:layout_gravity="top|end"
             android:layout_marginTop="32dp"
             android:layout_marginEnd="16dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:background="@drawable/bg_round_button"
             android:src="@drawable/ic_close"
             app:tint="@android:color/white"
             android:contentDescription="@string/close" />
@@ -121,14 +123,13 @@
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.button.MaterialButton
+            style="@style/Widget.KCIKTV.Button.Primary"
             android:id="@+id/btn_confirm"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:text="@string/confirm"
             android:textSize="16sp"
             android:textStyle="bold"
-            app:cornerRadius="8dp"
-            app:backgroundTint="@color/theme_primary"
             android:layout_marginBottom="16dp"/>
 
         <com.google.android.material.button.MaterialButton

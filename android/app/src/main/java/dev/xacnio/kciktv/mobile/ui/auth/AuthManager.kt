@@ -1,13 +1,3 @@
-/**
- * File: AuthManager.kt
- *
- * Description: Centralizes authentication logic, including handling login intent transitions and
- * managing the logout process. It interfaces with the app preferences to maintain session state
- * and coordinates with the UI to reflect authentication status.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.auth
 
 import android.content.Intent
@@ -65,8 +55,7 @@ class AuthManager(
             activity.webViewManager.resetForAuthStateChange()
         }
 
-        // Reset old account's cached sender and moderator status immediately so messages sent
-        // during session rebind use the new account's username and correct slow mode behavior
+        // Clear the old account's sender and mod status so messages sent during the rebind use the new account.
         activity.chatStateManager.currentUserSender = null
         activity.chatUiManager.chatAdapter.setCurrentUser(prefs.username ?: "")
         activity.isModeratorOrOwner = false
@@ -75,19 +64,16 @@ class AuthManager(
         activity.cachedUserLevel = null
         activity.updateUserHeaderState()
         activity.softRebindForAccountSwitch()
-        // Already handled the switch seamlessly; sync so onResume (e.g. after PiP) does not
-        // mistake this for an external login change and rebind the session from scratch.
+        // Sync so onResume (e.g. after PiP) doesn't mistake this for an external login change and rebind.
         activity.syncKnownAuthState()
         // Fetch immediately so points update without waiting for getChatInfo to complete first
         activity.fetchLoyaltyPoints()
 
-        // Invalidate account-specific caches so home and following screens reload fresh data
         PreloadCache.followingStreams = null
         PreloadCache.followingStreamsForTab = null
         activity.homeDataLoaded = false
         activity.followingDataLoaded = false
 
-        // If home or following screen is currently visible, reload it immediately
         val isFollowingVisible = activity.binding.followingScreenContainer.root.visibility == android.view.View.VISIBLE
         val isHomeVisible = activity.binding.homeScreenContainer.root.visibility == android.view.View.VISIBLE
         if (isFollowingVisible) {
@@ -178,10 +164,7 @@ class AuthManager(
                     cookieManager.removeAllCookies(null)
                     cookieManager.flush()
 
-                    // The auth WebView's KPSDK was fingerprinted while logged in. Without a reset,
-                    // the next anonymous bridge call would still ship the logged-in KPSDK headers
-                    // and trigger 429 on kick.com. Force a reload. webViewManager is guaranteed
-                    // initialized here — the logout button only appears once the activity is set up.
+                    // The auth WebView's KPSDK was fingerprinted while logged in; without a reset anonymous bridge calls get 429.
                     activity.webViewManager.resetForAuthStateChange()
 
                     val remaining = prefs.getAccounts()
@@ -205,19 +188,7 @@ class AuthManager(
         }
     }
 
-    /**
-     * Called when an API rejects the active account's token with 401 Unauthenticated
-     * (revoked/expired). Signs that account out *locally* — no server-side /logout call, it
-     * would 401 too — removes it, and switches to the next saved account if there is one.
-     * Notifies the user with a toast.
-     *
-     * [deadAuthHeader] is the Authorization header of the failed request; we only act if it
-     * still matches the active token, so a late stale 401 cannot sign out an account the user
-     * just switched into.
-     *
-     * A 401 from any other endpoint than the session check ([url]) may be endpoint-specific,
-     * so the token is verified with kick.com/api/v1/user first; its 401 comes back here.
-     */
+    /** Local sign-out on 401, only if [deadAuthHeader] is still the active token; 401s from other endpoints than the session check are verified first. */
     fun handleUnauthorized(deadAuthHeader: String?, url: okhttp3.HttpUrl) {
         val token = prefs.authToken
         if (token.isNullOrEmpty()) return
@@ -282,9 +253,7 @@ class AuthManager(
             binding.mobileSettingsBtn.visibility = View.GONE
             
             val effectivePic = if (prefs.profilePic.isNullOrEmpty()) {
-                val hash = (prefs.username ?: "Guest").hashCode()
-                val index = (if (hash < 0) -hash else hash) % 6 + 1
-                "https://kick.com/img/default-profile-pictures/default-avatar-$index.webp"
+                uniffi.kciktv_mobile.defaultAvatarUrl(prefs.username ?: "Guest")
             } else {
                 prefs.profilePic
             }
@@ -304,7 +273,6 @@ class AuthManager(
     }
 
     fun updateChatLoginState() {
-        // Sync state from ChatStateManager
         activity.isBannedFromCurrentChannel = activity.chatStateManager.isBannedFromCurrentChannel
         activity.isPermanentBan = activity.chatStateManager.isPermanentBan
         activity.timeoutExpirationMillis = activity.chatStateManager.timeoutExpirationMillis
@@ -332,11 +300,15 @@ class AuthManager(
                 binding.chatBannedOverlay.visibility = View.GONE
                 binding.chatLoginOverlay.visibility = View.GONE
                 binding.chatInputContainer.visibility = View.VISIBLE
-                binding.quickEmoteRecyclerView.visibility = View.VISIBLE
+                // Only when the bar has emotes; while loading it shows its shimmer instead.
+                if ((binding.quickEmoteRecyclerView.adapter?.itemCount ?: 0) > 0 &&
+                    binding.quickEmoteShimmer.root.visibility != View.VISIBLE) {
+                    binding.quickEmoteRecyclerView.visibility = View.VISIBLE
+                }
                 binding.loyaltyPointsButton.visibility = View.VISIBLE
                 binding.loyaltyStoreButton.visibility = if (activity.isSubscriptionEnabled) View.VISIBLE else View.GONE
                 (binding.chatSettingsButton.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.apply {
-                    marginStart = ((if (activity.isSubscriptionEnabled) 4 else 12) * activity.resources.displayMetrics.density).toInt()
+                    marginStart = (8 * activity.resources.displayMetrics.density).toInt()
                     binding.chatSettingsButton.layoutParams = this
                 }
                 
@@ -353,13 +325,12 @@ class AuthManager(
             binding.loyaltyPointsButton.visibility = View.GONE
             binding.loyaltyStoreButton.visibility = View.GONE
             (binding.chatSettingsButton.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.apply {
-                marginStart = (12 * activity.resources.displayMetrics.density).toInt()
+                marginStart = (8 * activity.resources.displayMetrics.density).toInt()
                 binding.chatSettingsButton.layoutParams = this
             }
             // Keep container visible so settings button is shown
             binding.chatInputContainer.visibility = View.VISIBLE
             
-            // Hide Quick Emote Menu if not logged in
             if (binding.emotePanelContainer.visibility == View.VISIBLE) {
                 binding.emotePanelContainer.visibility = View.GONE
             }

@@ -1,13 +1,3 @@
-/**
- * File: BrowseClipsManager.kt
- *
- * Description: Responsible for fetching and displaying a curated list of clips in the browse section.
- * It manages the RecyclerView adapter for clips, handles pagination and data loading states,
- * and updates the UI with the latest clip content.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.browse
 
 import android.graphics.Color
@@ -37,17 +27,12 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/**
- * Manager class for handling Browse Clips functionality
- * Handles fetching, displaying, and filtering of clips in the Browse screen
- */
 class BrowseClipsManager(private val activity: MobilePlayerActivity) {
     
     private val binding = activity.binding
     private val repository = activity.repository
     private val prefs = activity.prefs
     
-    // State variables
     private var browseClipsList = mutableListOf<BrowseClip?>()
     private var browseClipsAdapter: RecyclerView.Adapter<*>? = null
     private var browseClipsJob: Job? = null
@@ -56,7 +41,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
     private var hasMoreBrowseClips = true
     private var nextBrowseClipsCursor: String? = null
     
-    // Current filter state
     private var currentClipsSort = "view" // date, view
     private var currentClipsTime = "day"  // day, week, month, all
     private var isClipsGridMode: Boolean
@@ -66,10 +50,8 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
     private val TAG = "BrowseClipsManager"
     private var lastConfiguration: android.content.res.Configuration? = null
     
-    /**
-     * Loads browse clips from the API
-     */
     fun loadBrowseClips(isLoadMore: Boolean = false) {
+        if (!isLoadMore) syncFilterBar()
         if (isBrowseClipsLoading) {
             if (isLoadMore) return
             browseClipsJob?.cancel()
@@ -88,7 +70,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
             nextBrowseClipsCursor = null
             hasMoreBrowseClips = true
         } else {
-            // Add loading indicator
             browseClipsList.add(null)
             browseClipsAdapter?.notifyItemInserted(browseClipsList.size - 1)
         }
@@ -106,7 +87,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
                 
                 withContext(Dispatchers.Main) {
                     if (isLoadMore) {
-                        // Remove loading indicator
                         if (browseClipsList.isNotEmpty() && browseClipsList.last() == null) {
                             browseClipsList.removeAt(browseClipsList.size - 1)
                             browseClipsAdapter?.notifyItemRemoved(browseClipsList.size)
@@ -133,7 +113,7 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
                                 hasMoreBrowseClips = false
                             }
                         } else if (!nextCursor.isNullOrEmpty() && nextCursor != nextBrowseClipsCursor) {
-                            // All were duplicates, try next page automatically
+                            // All were duplicates: fetch the next page right away
                             nextBrowseClipsCursor = nextCursor
                             isBrowseClipsLoading = false
                             loadBrowseClips(isLoadMore = true)
@@ -149,7 +129,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
                     updateClipsShimmer(false)
                     binding.browseScreenContainer.browseSwipeRefresh.isRefreshing = false
                     
-                    // Show/hide empty state
                     if (browseClipsList.isEmpty()) {
                         binding.browseScreenContainer.browseClipsEmptyState.visibility = View.VISIBLE
                         binding.browseScreenContainer.browseClipsRecycler.visibility = View.GONE
@@ -202,19 +181,17 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
         
         val recycler = binding.browseScreenContainer.browseClipsRecycler
         
-        // Responsive Layout based on available width
         val currentConfig = config ?: lastConfiguration ?: activity.resources.configuration
         val screenWidthDp = currentConfig.screenWidthDp
         
         val spanCount = when {
-            screenWidthDp >= 840 -> 4 // Landscape Tablet / Desktop
-            screenWidthDp >= 580 -> 3 // Portrait Tablet / Large Phone Landscape
-            else -> if (isClipsGridMode) 2 else 1 // Phone Portrait: Respect user preference for Grid (2 cols)
+            screenWidthDp >= 840 -> 4
+            screenWidthDp >= 580 -> 3
+            else -> if (isClipsGridMode) 2 else 1 // user's grid choice applies on phones only
         }
         
         val effectiveIsGrid = spanCount > 1
         
-        // Set layout manager based on mode
         if (effectiveIsGrid) {
             recycler.layoutManager = GridLayoutManager(activity, spanCount)
             recycler.setPadding(
@@ -259,7 +236,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
                     val view = activity.layoutInflater.inflate(R.layout.item_loading_spinner, parent, false)
                     return LoadingViewHolder(view)
                 }
-                // Use grid layout if effectiveIsGrid is true
                 val layoutRes = if (effectiveIsGrid) R.layout.item_browse_clip else R.layout.item_browse_clip_list
                 val view = activity.layoutInflater.inflate(layoutRes, parent, false)
                 return ViewHolder(view)
@@ -271,26 +247,20 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
                 if (holder !is ViewHolder) return
                 val clip = browseClipsList[position] ?: return
                 
-                // Title
                 holder.title.text = clip.title ?: activity.getString(R.string.video_default_title)
                 
-                // Channel name
                 holder.channelName.text = clip.channel?.username ?: clip.creator?.username ?: ""
                 
-                // Duration badge
                 val durationSeconds = clip.duration ?: 0
                 holder.durationBadge.text = formatDuration(durationSeconds)
                 
-                // Mature badge
                 holder.matureBadge.visibility = if (clip.isMature == true) View.VISIBLE else View.GONE
                 
-                // Stats (views + date)
                 val views = clip.views ?: clip.viewCount ?: 0
                 val viewsFormatted = activity.formatViewerCount(views.toLong())
                 val dateStr = formatRelativeDate(clip.createdAt)
                 holder.stats.text = activity.getString(R.string.clip_stats_format, viewsFormatted, dateStr)
                 
-                // Thumbnail - only reload if URL changed
                 val thumbUrl = clip.thumbnailUrl
                 if (holder.thumbnail.tag != thumbUrl) {
                     holder.thumbnail.tag = thumbUrl
@@ -304,7 +274,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
                         .into(holder.thumbnail)
                 }
                 
-                // Channel avatar - only reload if URL changed
                 val avatarUrl = clip.channel?.profilePicture
                 if (holder.channelAvatar.tag != avatarUrl) {
                     holder.channelAvatar.tag = avatarUrl
@@ -316,22 +285,22 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
                         .into(holder.channelAvatar)
                 }
                 
-                // Click handler - opens in clip feed
                 holder.itemView.setOnClickListener {
                     openClip(clip)
                 }
                 
-                // Long press handler - opens directly in main player
-                holder.itemView.setOnLongClickListener {
-                    playClipDirectly(clip)
-                    true
-                }
+                // Held: the clip plays muted over its picture; long titles scroll.
+                holder.itemView.setOnLongClickListener(null)
+                holder.itemView.isLongClickable = false
+                dev.xacnio.kciktv.mobile.ui.home.CardPreview.attachClip(
+                    holder.itemView, holder.thumbnail, listOf(holder.title, holder.channelName, holder.stats),
+                ) { clip.videoUrl ?: clip.clipUrl }
             }
         }
         
         recycler.adapter = browseClipsAdapter
         
-        // Increase view cache to prevent re-binding when scrolling back
+        // Big cache avoids re-binding when scrolling back
         recycler.setItemViewCacheSize(20)
         
         recycler.clearOnScrollListeners()
@@ -363,12 +332,10 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
             return
         }
         
-        // Filter out nulls and convert valid clips to ClipPlayDetails
         val feedClips = browseClipsList.filterNotNull().map { browseClip ->
             convertToFeedClip(browseClip)
         }
         
-        // Find current index after filtering
         val currentIndex = feedClips.indexOfFirst { it.id == clip.id }
         
         if (currentIndex >= 0) {
@@ -383,7 +350,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
     }
     
     private fun playClipDirectly(clip: BrowseClip) {
-        // Hide browse screen and play clip directly in main player
         binding.browseScreenContainer.root.visibility = View.GONE
         activity.vodManager.playClipById(clip.id)
     }
@@ -406,7 +372,7 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
             createdAt = browseClip.createdAt,
             vodStartsAt = browseClip.vodStartsAt?.toLong(),
             isMature = browseClip.isMature,
-            vod = null, // browse clips don't have vod details
+            vod = null,
             category = browseClip.category?.let { 
                 dev.xacnio.kciktv.shared.data.model.ClipCategory(
                     id = it.id.toLong(),
@@ -419,7 +385,7 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
                     id = it.id,
                     username = it.username,
                     slug = it.slug,
-                    profilePicture = null // BrowseClipUser doesn't have pfp
+                    profilePicture = null // BrowseClipUser has no picture
                 )
             },
             channel = browseClip.channel?.let {
@@ -444,7 +410,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
             val isTablet = activity.resources.getBoolean(R.bool.is_tablet)
             val effectiveIsGrid = if (isTablet) true else isClipsGridMode
             
-            // Show appropriate clips shimmer
             if (effectiveIsGrid) {
                 shimmerInclude.shimmerClipsContainer.visibility = View.VISIBLE
                 shimmerInclude.shimmerClipsListContainer.visibility = View.GONE
@@ -461,17 +426,41 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    /**
-     * Shows the clips filter dialog
-     */
+    private var filterBarBound = false
+
+    /** The sort / time chips above the clips list: one tap filters, same state as the sheet. */
+    fun syncFilterBar() {
+        val b = binding.browseScreenContainer
+        if (!filterBarBound) {
+            filterBarBound = true
+            fun sort(value: String) = View.OnClickListener {
+                if (currentClipsSort != value) { currentClipsSort = value; loadBrowseClips() } else syncFilterBar()
+            }
+            fun time(value: String) = View.OnClickListener {
+                if (currentClipsTime != value) { currentClipsTime = value; loadBrowseClips() } else syncFilterBar()
+            }
+            b.browseClipsSortViews.setOnClickListener(sort("view"))
+            b.browseClipsSortDate.setOnClickListener(sort("date"))
+            b.browseClipsTimeDay.setOnClickListener(time("day"))
+            b.browseClipsTimeWeek.setOnClickListener(time("week"))
+            b.browseClipsTimeMonth.setOnClickListener(time("month"))
+            b.browseClipsTimeAll.setOnClickListener(time("all"))
+        }
+        b.browseClipsSortViews.isChecked = currentClipsSort == "view"
+        b.browseClipsSortDate.isChecked = currentClipsSort == "date"
+        b.browseClipsTimeDay.isChecked = currentClipsTime == "day"
+        b.browseClipsTimeWeek.isChecked = currentClipsTime == "week"
+        b.browseClipsTimeMonth.isChecked = currentClipsTime == "month"
+        b.browseClipsTimeAll.isChecked = currentClipsTime == "all"
+    }
+
     fun showClipsFilterDialog() {
         val dialogView = activity.layoutInflater.inflate(R.layout.bottom_sheet_clips_filter, null)
-        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity)
         dialog.setContentView(dialogView)
         dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         dialog.behavior.skipCollapsed = true
         
-        // View Mode options
         val viewModeGroup = dialogView.findViewById<android.widget.RadioGroup>(R.id.viewModeGroup)
         val viewModeLabel = dialogView.findViewById<TextView>(R.id.viewModeLabel)
         val radioList = dialogView.findViewById<android.widget.RadioButton>(R.id.radioList)
@@ -498,7 +487,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Sort options
         val chipDate = dialogView.findViewById<com.google.android.material.chip.Chip>(R.id.chipSortDate)
         val chipViews = dialogView.findViewById<com.google.android.material.chip.Chip>(R.id.chipSortViews)
         
@@ -523,7 +511,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Time options
         val chipDay = dialogView.findViewById<com.google.android.material.chip.Chip>(R.id.chipTimeDay)
         val chipWeek = dialogView.findViewById<com.google.android.material.chip.Chip>(R.id.chipTimeWeek)
         val chipMonth = dialogView.findViewById<com.google.android.material.chip.Chip>(R.id.chipTimeMonth)
@@ -571,14 +558,9 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
         dialog.show()
     }
     
-    /**
-     * Checks if clips data is already loaded
-     */
     fun hasData(): Boolean = browseClipsList.isNotEmpty()
     
-    /**
-     * Formats duration in seconds to MM:SS or HH:MM:SS format
-     */
+    /** MM:SS or HH:MM:SS. */
     private fun formatDuration(seconds: Int): String {
         val hours = seconds / 3600
         val minutes = (seconds % 3600) / 60
@@ -591,9 +573,7 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    /**
-     * Formats date string to relative time (e.g., "2 days ago")
-     */
+    /** "2 days ago" style. */
     private fun formatRelativeDate(dateString: String?): String {
         if (dateString.isNullOrEmpty()) return ""
         
@@ -655,9 +635,6 @@ class BrowseClipsManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    /**
-     * Cleanup resources
-     */
     fun destroy() {
         browseClipsJob?.cancel()
         browseClipsList.clear()

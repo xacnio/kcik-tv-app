@@ -1,4 +1,5 @@
 import java.io.ByteArrayOutputStream
+import org.gradle.internal.os.OperatingSystem
 
 plugins {
     id("com.android.application")
@@ -23,6 +24,9 @@ fun getGitHash(): String {
 android {
     namespace = "dev.xacnio.kciktv"
     compileSdk = 34
+    // NDK r27: its libc++_shared.so (packaged next to the Rust core) and what it builds have 16 KB-aligned
+    // segments, which Android 15+ devices with 16 KB pages need.
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "dev.xacnio.kciktv"
@@ -36,10 +40,24 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += ""
+                // The Rust core links BoringSSL (Chrome's TLS fingerprint) against the shared C++
+                // runtime: this makes the build package libc++_shared.so next to it.
+                arguments += "-DANDROID_STL=c++_shared"
+                // RNNoise's library with 16 KB-aligned segments (NDK r27 needs asking; r28 does it by default).
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
             }
         }
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+        }
+    }
+
+    // Native libraries go compressed and are extracted at install: AGP 8.2 aligns uncompressed ones in the APK
+    // to 4 KB only, which Android 15+ reports as not 16 KB page size compatible (AGP 8.5.1+ aligns them to
+    // 16 KB, but needs Gradle 8.7).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 
@@ -59,6 +77,8 @@ android {
                     "src/main/res/shared"
                 )
             )
+            // The Unicode emoji list the desktop app and the browser extension share.
+            assets.srcDirs("src/main/assets", "../../data/emoji")
         }
     }
 
@@ -140,9 +160,9 @@ dependencies {
     // Android 15+ devices that use 16 KB memory pages (e.g. Pixel 8/9).
     implementation("com.amazonaws:ivs-player:1.52.0")
 
-    // Pine: in-process ART method hooking (PoC) to tap IVS decoded PCM at
-    // AudioTrackRenderer.render() for AI noise suppression.
-    implementation("top.canyie.pine:core:0.3.0")
+    // Pine: in-process ART method hooking to tap IVS decoded PCM at AudioTrackRenderer.render() for AI
+    // noise suppression. Built from source (../pine): Maven's 0.3.0 has a 4 KB-aligned libpine.so.
+    implementation(project(":pine"))
 
     // Gson
     implementation("com.google.code.gson:gson:2.11.0")
@@ -170,6 +190,96 @@ dependencies {
 
     // QR Code Scanning
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+
+    // The Rust core (crates/kciktv-mobile): UniFFI's Kotlin bindings call it through JNA.
+    // 5.17+: its libjnidispatch.so is 16 KB-aligned on every 64-bit ABI (5.15's x86_64 one wasn't).
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
+}
+
+// ---- Rust core -------------------------------------------------------------------------------
+// cargoAndroid builds libkciktv_mobile.so for every ABI into src/main/jniLibs; kotlinBindings
+// writes uniffi.kciktv_core / uniffi.kciktv_mobile into src/main/java/uniffi. Both outputs are
+// git-ignored. -PskipCargo uses the last build.
+val repoRoot: File = rootDir.parentFile
+val cargo = if (OperatingSystem.current().isWindows) "cargo.exe" else "cargo"
+val hostLibrary = when {
+    OperatingSystem.current().isWindows -> "kciktv_mobile.dll"
+    OperatingSystem.current().isMacOsX -> "libkciktv_mobile.dylib"
+    else -> "libkciktv_mobile.so"
+}
+val rustSources = fileTree(repoRoot.resolve("crates")) { include("**/*.rs", "**/Cargo.toml") } +
+    files(repoRoot.resolve("Cargo.toml"), repoRoot.resolve("Cargo.lock"))
+
+// The Rust core is built with NDK r25: its BoringSSL built with r27 (the app's own C++ uses r27
+// for 16 KB pages) times out every request. r25 already links its 64-bit library 16 KB aligned.
+val rustNdk: File = android.sdkDirectory.resolve("ndk/25.1.8937393").takeIf { it.isDirectory } ?: android.ndkDirectory
+
+val cargoAndroid by tasks.registering(Exec::class) {
+    description = "Builds libkciktv_mobile.so for the app's ABIs"
+    workingDir = repoRoot
+    inputs.files(rustSources)
+    outputs.dir("src/main/jniLibs")
+    doFirst {
+        environment("ANDROID_HOME", android.sdkDirectory.path)
+        environment("ANDROID_NDK_HOME", rustNdk.path)
+        // BoringSSL (the core's browser TLS) is built with CMake: the SDK's CMake and its Ninja,
+        // since a Visual Studio generator can't target Android.
+        val sdkCmake = android.sdkDirectory.resolve("cmake").listFiles()?.filter { it.resolve("bin").isDirectory }?.maxByOrNull { it.name }
+        if (sdkCmake != null) {
+            environment("PATH", sdkCmake.resolve("bin").path + File.pathSeparator + System.getenv("PATH"))
+            environment("CMAKE_GENERATOR", "Ninja")
+        }
+    }
+    val rustTargets = listOf("aarch64-linux-android", "armv7-linux-androideabi", "i686-linux-android", "x86_64-linux-android")
+    // On Windows cargo-ndk names the NDK's clang with backslashes, which CMake reads as escapes in
+    // the files it writes: BoringSSL's build is given the same compilers with forward slashes.
+    val windowsCompilers = if (OperatingSystem.current().isWindows) {
+        val bin = rustNdk.resolve("toolchains/llvm/prebuilt/windows-x86_64/bin").path.replace('\\', '/')
+        rustTargets.flatMap { t ->
+            listOf(
+                "--config", "env.CC_$t.value='$bin/clang.exe'", "--config", "env.CC_$t.force=true",
+                "--config", "env.CXX_$t.value='$bin/clang++.exe'", "--config", "env.CXX_$t.force=true",
+            )
+        }
+    } else {
+        emptyList()
+    }
+    commandLine(
+        listOf(
+            cargo, "ndk",
+            "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86", "-t", "x86_64",
+            "--platform", "23",
+            "-o", "android/app/src/main/jniLibs",
+            "build", "--release", "-p", "kciktv-mobile", "--lib",
+        ) + windowsCompilers,
+    )
+}
+
+val cargoHost by tasks.registering(Exec::class) {
+    description = "Builds kciktv-mobile for this computer, to read its interface"
+    workingDir = repoRoot
+    inputs.files(rustSources)
+    outputs.file(repoRoot.resolve("target/debug/$hostLibrary"))
+    commandLine(cargo, "build", "-p", "kciktv-mobile", "--lib")
+}
+
+val kotlinBindings by tasks.registering(Exec::class) {
+    description = "Writes the Kotlin side of kciktv-mobile"
+    dependsOn(cargoHost)
+    workingDir = repoRoot
+    inputs.file(repoRoot.resolve("target/debug/$hostLibrary"))
+    outputs.dir("src/main/java/uniffi")
+    commandLine(
+        cargo, "run", "-q", "-p", "kciktv-mobile", "--bin", "uniffi-bindgen", "--",
+        "generate", "--library", "target/debug/$hostLibrary", "--language", "kotlin",
+        "--out-dir", "android/app/src/main/java", "--no-format",
+    )
+}
+
+tasks.named("preBuild") {
+    if (!project.hasProperty("skipCargo")) {
+        dependsOn(cargoAndroid, kotlinBindings)
+    }
 }
 
 if (file("google-services.json").exists()) {

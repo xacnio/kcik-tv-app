@@ -1,13 +1,3 @@
-/**
- * File: AccountPopupManager.kt
- *
- * Description: Manages the display and interaction of the account popup menu. It handles the
- * inflation of the popup layout, manages its dimensions and positioning relative to the anchor view,
- * and facilitates navigation to profile and settings screens.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.account
 
 import android.animation.AnimatorListenerAdapter
@@ -37,19 +27,12 @@ class AccountPopupManager(private val activity: MobilePlayerActivity) {
             val view = activity.layoutInflater.inflate(R.layout.layout_account_popup, null)
 
             val density = activity.resources.displayMetrics.density
-            val widthPx = (280 * density).toInt()
+            val widthPx = (264 * density).toInt()
 
-            val popupWindow = android.widget.PopupWindow(
-                view,
-                widthPx,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                true
+            // On glass in the activity's own window, so the panel blurs the screen under it.
+            val popupWindow = dev.xacnio.kciktv.mobile.ui.glass.GlassPopup(
+                activity, view, widthPx, activity::glassBackdropSources,
             )
-
-            popupWindow.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                popupWindow.elevation = 16f
-            }
 
             val loggedInGroup = view.findViewById<View>(R.id.popupLoggedInGroup)
             val loggedOutGroup = view.findViewById<View>(R.id.popupLoggedOutGroup)
@@ -63,9 +46,7 @@ class AccountPopupManager(private val activity: MobilePlayerActivity) {
 
                 username.text = prefs.username ?: activity.getString(R.string.user_default_name)
                 val effectivePic = if (prefs.profilePic.isNullOrEmpty()) {
-                    val hash = (prefs.username ?: "Guest").hashCode()
-                    val index = (if (hash < 0) -hash else hash) % 6 + 1
-                    "https://kick.com/img/default-profile-pictures/default-avatar-$index.webp"
+                    uniffi.kciktv_mobile.defaultAvatarUrl(prefs.username ?: "Guest")
                 } else {
                     prefs.profilePic
                 }
@@ -95,7 +76,6 @@ class AccountPopupManager(private val activity: MobilePlayerActivity) {
                         shimmer.visibility = View.VISIBLE
                     }
 
-                    // Daily reward streak
                     val streakRow = view.findViewById<View>(R.id.popupStreakRow)
                     val streakDays = view.findViewById<TextView>(R.id.popupStreakDays)
                     // Shown with the level card, after the shimmer is gone
@@ -134,12 +114,17 @@ class AccountPopupManager(private val activity: MobilePlayerActivity) {
                     }
                 }
 
-                view.findViewById<View>(R.id.btnPopupMyChannel).setOnClickListener {
+                view.findViewById<View>(R.id.popupUserHeader).setOnClickListener {
                     popupWindow.dismiss()
                     val slug = prefs.userSlug
                     if (!slug.isNullOrEmpty()) {
                         channelProfileManager.openChannelProfile(slug)
                     }
+                }
+
+                view.findViewById<View>(R.id.btnPopupRewardsHub).setOnClickListener {
+                    popupWindow.dismiss()
+                    activity.showRewardsHub()
                 }
 
                 view.findViewById<View>(R.id.btnPopupCollectibles).setOnClickListener {
@@ -157,7 +142,7 @@ class AccountPopupManager(private val activity: MobilePlayerActivity) {
                     activity.showSettingsPanel()
                 }
 
-                view.findViewById<View>(R.id.btnPopupSwitchAccount).setOnClickListener {
+                view.findViewById<View>(R.id.popupAvatarSwitch).setOnClickListener {
                     popupWindow.dismiss()
                     dev.xacnio.kciktv.mobile.ui.sheet.AccountSwitcherSheetManager(activity).show()
                 }
@@ -183,7 +168,7 @@ class AccountPopupManager(private val activity: MobilePlayerActivity) {
                 }
             }
 
-            popupWindow.showAsDropDown(anchor, 0, (12 * density).toInt())
+            popupWindow.showAsDropDown(anchor, (12 * density).toInt())
 
         } catch (e: Exception) {
             e.printStackTrace()

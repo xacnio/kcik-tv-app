@@ -1,13 +1,3 @@
-/**
- * File: StreamFeedManager.kt
- *
- * Description: Manages the TikTok-style vertical live stream feed.
- * It coordinates the ViewPager2, 3-player system for preloading and playback,
- * background data fetching, and user interactions within the stream feed environment.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.feed
 
 import android.content.Intent
@@ -30,17 +20,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import dev.xacnio.kciktv.shared.data.prefs.AppPreferences
 
-/**
- * Manager class for TikTok-style vertical stream feed.
- * Allows swiping up/down to navigate between live streams.
- * 
- * Uses a 3-player system:
- * - Current player: plays current stream
- * - Previous player: keeps previous stream ready for back navigation
- * - Next player: preloads next stream for instant forward navigation
- * 
- * This is an EXPERIMENTAL feature for testing purposes.
- */
+/** Vertical live-stream feed; three players keep the current, previous and next streams ready. */
 class StreamFeedManager(private val activity: MobilePlayerActivity) {
     
     private val binding = activity.binding
@@ -55,58 +35,45 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
     private var isLoading = false
     private var hasMore = true
     
-    // 3-player system
     private var player1: Player? = null
     private var player2: Player? = null
     private var player3: Player? = null
     
-    // Track which position each player is assigned to (-1 = idle/unassigned)
+    // Position each player serves (-1 = idle)
     private var player1Position = -1
     private var player2Position = -1
     private var player3Position = -1
     
-    // Current position and mute state
     private var currentPosition = -1
     private var isMuted = false
 
-    // Filter properties
     private var currentSort = "featured"
     private var currentCategoryId: Long? = null
     private var currentCategoryName: String? = null
     private var activeOriginScreen: MobilePlayerActivity.AppScreen = MobilePlayerActivity.AppScreen.HOME
     
-    // Scale mode: (managed by AppPreferences)
-    
-    // Cache for playback URLs
     private val playbackUrlCache = ConcurrentHashMap<String, String>()
-    // Cache for follow status
     private val followStatusCache = ConcurrentHashMap<String, Boolean>()
     
-    // Cache for last frames
     private val lastFrameCache = ConcurrentHashMap<Int, Bitmap>()
     
-    // Cache for video dimensions (Slug -> Width/Height)
     private val videoSizeCache = ConcurrentHashMap<String, Pair<Int, Int>>()
     
-    // Preload jobs for cancellation
     private var preloadNextJob: Job? = null
     private var preloadPrevJob: Job? = null
     
-    // Feed is "active" (loaded but may be hidden temporarily)
-    // Feed is "active" (loaded but may be hidden temporarily)
+    // Loaded, but may be hidden for a while
     var isFeedActive = false
         private set
     
-    // Feed is truly visible on screen (used for back press handling)
+    // Actually on screen (back press handling)
     val isFeedVisible: Boolean
         get() = isFeedActive && feedBinding?.root?.visibility == View.VISIBLE
 
     val feedRootView: View? get() = feedBinding?.root
     
-    // Track if playback was paused by lifecycle (app going to background)
     private var wasPausedByLifecycle = false
     
-    // Page change callback
     private val pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageSelected(position: Int) {
             super.onPageSelected(position)
@@ -118,9 +85,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    /**
-     * Called when the activity goes to background. Pauses video playback.
-     */
     fun onPause() {
         if (isFeedVisible && currentPosition >= 0) {
             val playerPair = getPlayerForPosition(currentPosition)
@@ -132,9 +96,7 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    /**
-     * Called when the activity comes to foreground. Resumes video playback if it was paused by lifecycle.
-     */
+    /** Resumes only if [onPause] paused it. */
     fun onResume() {
         if (isFeedVisible && wasPausedByLifecycle && currentPosition >= 0) {
             val playerPair = getPlayerForPosition(currentPosition)
@@ -154,9 +116,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         hideOtherViews()
     }
 
-    /**
-     * Opens the stream feed with the provided list of channels.
-     */
     fun openFeed(channels: List<ChannelItem>, startIndex: Int = 0) {
         if (channels.isEmpty()) {
             Toast.makeText(activity, activity.getString(R.string.no_streams_available), Toast.LENGTH_SHORT).show()
@@ -182,7 +141,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         hideOtherViews()
         initializePlayers()
         
-        // Capture origin
         this.activeOriginScreen = activity.currentScreen
         
         activity.setCurrentScreen(MobilePlayerActivity.AppScreen.STREAM_FEED)
@@ -194,9 +152,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    /**
-     * Opens the feed using the provided list of streams.
-     */
     fun openFeedFromBrowse(
         initialStreams: List<ChannelItem>, 
         startIndex: Int = 0, 
@@ -209,14 +164,13 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         this.currentCategoryId = categoryId
         this.currentCategoryName = categoryName
         
-        // Force Category Details origin if we have category info (more reliable than currentScreen snapshot)
+        // Category info is more reliable than the currentScreen snapshot
         if (categoryId != null || categoryName != null) {
             this.activeOriginScreen = MobilePlayerActivity.AppScreen.CATEGORY_DETAILS
         } else {
             this.activeOriginScreen = activity.currentScreen
         }
         
-        // Signal activity that we are in category context
         if (categoryId != null) {
             activity.returnToCategoryDetails = true
         }
@@ -261,15 +215,11 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         lastFrameCache.clear()
     }
     
-    /**
-     * Creates a player listener for a specific player index
-     */
     private fun createPlayerListener(playerIndex: Int) = object : Player.Listener() {
         override fun onStateChanged(state: Player.State) {
             val position = getPlayerPosition(playerIndex)
             if (position < 0) return
             
-            // Only handle UI updates for the current position
             if (position == currentPosition) {
                 val viewHolder = getViewHolder(position)
                 when (state) {
@@ -280,7 +230,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
                                 viewHolder?.showPlayer()
                             }, 50)
                             
-                            // Keep screen on while playing in feed
                             activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         }
                     }
@@ -305,9 +254,9 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
                     else -> {}
                 }
             } else {
-                // Background Player (Preloading)
+                // Preloading player
                 if (state == Player.State.PLAYING) {
-                     // Pause IMMEDIATELY to save data and prevent background audio/network usage
+                     // Paused at once: no background audio or data use
                      getPlayer(playerIndex)?.pause()
                 }
             }
@@ -319,8 +268,7 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
                 val viewHolder = getViewHolder(position)
                 activity.runOnUiThread {
                     viewHolder?.hideLoading()
-                    // If stream not found or ended, show ended
-                    // Error code for stream not found/offline often varies, but usually implies end for live streams
+                    // Error codes for offline streams vary; for a live stream they usually mean it ended
                     viewHolder?.showStreamEnded()
                 }
             }
@@ -340,7 +288,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         override fun onSeekCompleted(duration: Long) {}
         
         override fun onVideoSizeChanged(width: Int, height: Int) {
-            // Store and update size
             val position = getPlayerPosition(playerIndex)
             if (position >= 0 && position < streamsList.size) {
                  val slug = streamsList[position].slug
@@ -399,9 +346,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    /**
-     * Find which player is assigned to a position
-     */
     private fun getPlayerForPosition(position: Int): Pair<Int, Player>? {
         if (player1Position == position && player1 != null) return 1 to player1!!
         if (player2Position == position && player2 != null) return 2 to player2!!
@@ -409,9 +353,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         return null
     }
     
-    /**
-     * Find an idle player (not assigned to any position)
-     */
     private fun getIdlePlayer(): Pair<Int, Player>? {
         if (player1Position == -1 && player1 != null) return 1 to player1!!
         if (player2Position == -1 && player2 != null) return 2 to player2!!
@@ -419,10 +360,7 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         return null
     }
     
-    /**
-     * Find the player that should be released for reuse.
-     * Priority: furthest from current position
-     */
+    /** The player furthest from [currentPos], outside [excludePositions]. */
     private fun getPlayerToRelease(currentPos: Int, excludePositions: Set<Int>): Pair<Int, Player>? {
         val candidates = mutableListOf<Pair<Int, Pair<Int, Player>>>()
         
@@ -436,7 +374,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
             candidates.add(player3Position to (3 to player3!!))
         }
         
-        // Return the one furthest from current position
         return candidates.maxByOrNull { kotlin.math.abs(it.first - currentPos) }?.second
     }
     
@@ -450,29 +387,22 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         return getViewHolder(currentPosition)
     }
     
-    /**
-     * Main method to play a stream at given position.
-     */
     private fun playStreamAtPosition(position: Int) {
         if (position < 0 || position >= streamsList.size) return
         
         val previousPosition = currentPosition
         val stream = streamsList[position]
         
-        // Capture last frame from previous position
         if (previousPosition >= 0 && previousPosition != position) {
             captureLastFrame(previousPosition)
         }
         
-        // Check if we already have a player for this position
         val existingPlayer = getPlayerForPosition(position)
         
         if (existingPlayer != null) {
-            // Player already assigned to this position - just make it current
             val (_, player) = existingPlayer
             currentPosition = position
             
-            // Show this player
             val viewHolder = getViewHolder(position)
             viewHolder?.attachPlayer(player)
             player.setMuted(isMuted)
@@ -480,32 +410,26 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
             if (player.state == Player.State.PLAYING) {
                 viewHolder?.showPlayer()
             } else if (player.state != Player.State.BUFFERING) {
-                // Need to play
                 player.play()
             }
             
-            // Stop the previous position's player if different
             if (previousPosition >= 0 && previousPosition != position) {
                 val prevPlayer = getPlayerForPosition(previousPosition)
                 prevPlayer?.second?.pause()
                 getViewHolder(previousPosition)?.showThumbnail()
             }
             
-            // Preload neighbors
             preloadNeighbors(position)
             return
         }
         
-        // No player for this position - need to load
         val viewHolder = getViewHolder(position)
         
-        // Show cached frame or thumbnail
         val cachedFrame = lastFrameCache[position]
         if (cachedFrame != null && !cachedFrame.isRecycled) {
             viewHolder?.showLastFrame(cachedFrame)
         }
         
-        // Stop previous stream
         if (previousPosition >= 0 && previousPosition != position) {
             val prevPlayer = getPlayerForPosition(previousPosition)
             prevPlayer?.second?.pause()
@@ -514,17 +438,14 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         
         currentPosition = position
         
-        // Get a player to use
         var playerToUse = getIdlePlayer()
         
         if (playerToUse == null) {
-            // Need to reuse a player - get the one furthest from current position
-            // But keep previous and next neighbors if possible
+            // Reuse the player furthest away, keeping the neighbors if possible
             val keepPositions = setOf(position - 1, position, position + 1).filter { it >= 0 }.toSet()
             playerToUse = getPlayerToRelease(position, keepPositions)
             
             if (playerToUse != null) {
-                // Stop and release the player from its current position
                 playerToUse.second.pause()
                 setPlayerPosition(playerToUse.first, -1)
             }
@@ -546,7 +467,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         val (playerIndex, player) = playerToUse!!
         setPlayerPosition(playerIndex, position)
         
-        // Load the stream
         val cachedUrl = playbackUrlCache[stream.slug]
         if (cachedUrl != null) {
             loadAndPlay(playerIndex, player, position, cachedUrl, viewHolder)
@@ -556,8 +476,7 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         
         checkFollowStatus(stream, viewHolder)
         
-        // Connect viewer websocket to count as viewer
-        // Only if it's the current stream
+        // The viewer websocket counts us as a viewer, for the current stream only
         if (position == currentPosition) {
             activity.webViewManager.startViewerWebSocket(stream.id, stream.slug, stream.livestreamId?.toString())
         }
@@ -585,7 +504,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Preload neighbors
         preloadNeighbors(position)
     }
     
@@ -623,16 +541,11 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    /**
-     * Preload next and previous streams
-     */
     private fun preloadNeighbors(currentPos: Int) {
-        // Preload next
         if (currentPos + 1 < streamsList.size) {
             preloadPosition(currentPos + 1)
         }
         
-        // Preload previous (if exists and not already loaded)
         if (currentPos - 1 >= 0) {
             preloadPosition(currentPos - 1)
         }
@@ -641,16 +554,13 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
     private fun preloadPosition(position: Int) {
         if (position < 0 || position >= streamsList.size) return
         
-        // Already has a player?
         if (getPlayerForPosition(position) != null) return
         
         val stream = streamsList[position]
         
-        // Get an idle player or release one
         var playerToUse = getIdlePlayer()
         
         if (playerToUse == null) {
-            // Need to release a player - get the one furthest from current
             val keepPositions = setOf(currentPosition - 1, currentPosition, currentPosition + 1)
                 .filter { it >= 0 }.toSet()
             playerToUse = getPlayerToRelease(currentPosition, keepPositions)
@@ -666,12 +576,10 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         val (playerIndex, player) = playerToUse
         setPlayerPosition(playerIndex, position)
         
-        // Get or fetch URL
         val cachedUrl = playbackUrlCache[stream.slug]
         if (cachedUrl != null) {
             preloadStream(playerIndex, player, position, cachedUrl)
         } else {
-            // Fetch URL in background
             activity.lifecycleScope.launch {
                 try {
                     val details = withContext(Dispatchers.IO) {
@@ -728,10 +636,16 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         feedAdapter = StreamFeedAdapter(
             streams = streamsList,
             onStreamClick = { stream ->
-                // Pause current player
-                getPlayerForPosition(currentPosition)?.second?.pause()
+                // The playing stream goes on playing into the player (it is paused once the player
+                // has its own picture); without one, the feed's player pauses now.
+                val source = getCurrentViewHolder()?.videoSource()
+                if (source != null) {
+                    dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.fromVideo(source, cornerDp = 14f)
+                } else {
+                    getPlayerForPosition(currentPosition)?.second?.pause()
+                }
                 
-                // Directly call playChannel with explicit origin screen to ensure correct return behavior
+                // Explicit origin so back returns to the feed
                 activity.playChannel(stream, MobilePlayerActivity.AppScreen.STREAM_FEED)
             },
             onFollowClick = { stream ->
@@ -751,25 +665,20 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
                 // Guard against invalid position (can happen during recycler view updates)
                 if (position < 0 || position >= streamsList.size) return@StreamFeedAdapter
                 
-                // Apply insets padding (status bar + nav bar)
                 holder.applyInsetsPadding(currentStatusBarHeight, currentNavBarHeight)
                 
-                // Apply persistent scale mode
                 val cachedSize = videoSizeCache[streamsList[position].slug]
                 if (cachedSize != null) {
                     holder.updateVideoSize(cachedSize.first, cachedSize.second)
                 }
                 holder.setScaleMode(activity.prefs.isFeedContentFullscreen)
                 
-                // Check follow status
                 checkFollowStatus(streamsList[position], holder)
                 
-                // Show cached frame if available
                 lastFrameCache[position]?.let { bitmap ->
                     if (!bitmap.isRecycled) holder.showLastFrame(bitmap)
                 }
                 
-                // Attach player if this is the current position
                 if (position == currentPosition) {
                     getPlayerForPosition(position)?.second?.let { player ->
                          holder.attachPlayer(player)
@@ -801,12 +710,10 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
     private fun checkFollowStatus(stream: ChannelItem, holder: StreamFeedAdapter.StreamViewHolder? = null) {
         val slug = stream.slug
         
-        // Apply cached status immediately if available
         if (followStatusCache.containsKey(slug)) {
             val isFollowing = followStatusCache[slug] == true
             activity.runOnUiThread {
                 holder?.setFollowingState(isFollowing)
-                // If no specific holder provided, try to find current one if matching
                 if (holder == null && currentPosition >= 0 && currentPosition < streamsList.size && streamsList[currentPosition].slug == slug) {
                     getViewHolder(currentPosition)?.setFollowingState(isFollowing)
                 }
@@ -875,7 +782,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         }
 
         if (currentStatus) {
-            // Confirm Unfollow
             androidx.appcompat.app.AlertDialog.Builder(activity)
                 .setTitle(activity.getString(R.string.unfollow))
                 .setMessage(activity.getString(R.string.unfollow_confirm_message, stream.slug))
@@ -891,11 +797,9 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         val newMode = !activity.prefs.isFeedContentFullscreen
         activity.prefs.isFeedContentFullscreen = newMode
         
-        // Update global icon
         val iconRes = if (newMode) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen
         feedBinding?.ivScaleType?.setImageResource(iconRes)
         
-        // Update all visible ViewHolders to ensure smooth transition
         val recyclerView = feedBinding?.feedViewPager?.getChildAt(0) as? androidx.recyclerview.widget.RecyclerView
         recyclerView?.let { rv ->
              for (i in 0 until rv.childCount) {
@@ -954,19 +858,13 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    /**
-     * Pauses playback and hides the feed temporarily (e.g., when opening Channel Profile).
-     * Feed can be resumed later with resumeFeed().
-     */
+    /** Hides without destroying (e.g. for a channel profile); [resumeFeed] brings it back. */
     fun pauseAndHideFeed() {
-        // Pause current playback
         getPlayerForPosition(currentPosition)?.second?.pause()
         
-        // Clear screen on flag when hidden
         activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // Hide feed but don't destroy it
-        // isFeedActive remains true so resumeFeed() knows there's an active session
+        // isFeedActive stays true so resumeFeed() finds the session
         feedBinding?.root?.visibility = View.GONE
     }
     
@@ -981,10 +879,7 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         applyFeedWidthConstraint()
     }
     
-    /**
-     * Constrains the feedContentWrapper width on tablets in portrait mode
-     * to maintain a comfortable viewing aspect ratio.
-     */
+    /** Portrait tablets get a narrower content width. */
     private fun applyFeedWidthConstraint() {
         val context = activity
         val resources = context.resources
@@ -993,7 +888,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         val screenWidth = displayMetrics.widthPixels
         val screenHeight = displayMetrics.heightPixels
         
-        // Check if tablet (sw600dp+)
         val sw600dp = (600 * displayMetrics.density).toInt()
         val minDimension = minOf(screenWidth, screenHeight)
         val isTablet = minDimension >= sw600dp
@@ -1002,14 +896,12 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         val params = wrapper.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
         
         if (isTablet) {
-            // Tablet: constrain width and show background
             val maxWidth = (screenHeight * 9f / 16f).toInt()
             params.width = minOf(maxWidth, screenWidth)
             params.height = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             params.gravity = android.view.Gravity.CENTER
             wrapper.setBackgroundResource(R.drawable.bg_feed_content_wrapper)
         } else {
-            // Phone: use full width, no background
             params.width = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             params.height = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             params.gravity = android.view.Gravity.CENTER
@@ -1057,14 +949,11 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         currentPosition = -1
         clearCaches()
         
-        // Clear screen on flag
         activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         feedBinding?.root?.visibility = View.GONE
         isFeedActive = false
         
-        // Restore previous screen state
-        // Use robust origin screen tracking + fallback to legacy checks
         if (activeOriginScreen == MobilePlayerActivity.AppScreen.CATEGORY_DETAILS || 
             currentCategoryId != null || 
             activity.browseManager.isCategoryDetailsVisible) {
@@ -1083,7 +972,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         hasMore = true
         isLoading = false
         
-        // Reset category context
         currentCategoryId = null
         currentCategoryName = null
     }
@@ -1101,13 +989,12 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
     
     private fun showFilterOptions() {
         val dialogView = LayoutInflater.from(activity).inflate(R.layout.bottom_sheet_browse_filter, null)
-        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity)
         dialog.setContentView(dialogView)
         
-        // Hide View Mode (Not applicable for Feed)
         dialogView.findViewById<View>(R.id.viewModeGroup)?.visibility = View.GONE
+        dialogView.findViewById<View>(R.id.viewModeLabel)?.visibility = View.GONE
         
-        // Sort setup
         val sortGroup = dialogView.findViewById<android.widget.RadioGroup>(R.id.sortGroup)
         val sortRecommended = dialogView.findViewById<android.widget.RadioButton>(R.id.sortRecommended)
         val sortViewersDesc = dialogView.findViewById<android.widget.RadioButton>(R.id.sortViewersDesc)
@@ -1134,35 +1021,9 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Language setup
-        val chipGroup = dialogView.findViewById<com.google.android.material.chip.ChipGroup>(R.id.languageChipGroup)
-        val languageCodes = activity.resources.getStringArray(R.array.stream_language_codes)
-        val languageNames = activity.resources.getStringArray(R.array.stream_language_names)
-        
-        val selectedLanguages = prefs.streamLanguages.toMutableSet()
-        
-        chipGroup?.visibility = View.VISIBLE
-        
-        languageCodes.zip(languageNames).forEach { (code, name) ->
-            val chip = com.google.android.material.chip.Chip(activity).apply {
-                text = name
-                isCheckable = true
-                isChecked = selectedLanguages.contains(code)
-                setChipBackgroundColorResource(R.color.chip_background_color)
-                setTextColor(android.graphics.Color.WHITE)
-                chipStrokeWidth = 0f
-                
-                setOnCheckedChangeListener { _, isChecked ->
-                    if (isChecked) {
-                        selectedLanguages.add(code)
-                    } else {
-                        selectedLanguages.remove(code)
-                    }
-                    prefs.streamLanguages = selectedLanguages
-                    reloadFeed()
-                }
-            }
-            chipGroup.addView(chip)
+        // Language: one row that opens the searchable picker
+        dev.xacnio.kciktv.mobile.ui.filter.StreamLanguagePicker.bindRow(activity, dialogView) {
+            reloadFeed()
         }
         
         dialog.show()
@@ -1178,7 +1039,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         
         feedBinding?.feedLoadingOverlay?.visibility = View.VISIBLE
         
-        // Load new initial batch
         activity.lifecycleScope.launch {
             try {
                 val langs = prefs.streamLanguages.toList()
@@ -1206,14 +1066,13 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
                     nextCursor = newCursor
                     hasMore = !nextCursor.isNullOrEmpty()
                     
-                    // Reset player assignments for new list
                     player1Position = -1
                     player2Position = -1
                     player3Position = -1
                     currentPosition = -1
                     
                     setupViewPager(0)
-                    initializePlayers() // re-check
+                    initializePlayers()
                     updateHeaderTitle()
                     
                     isLoading = false
@@ -1257,8 +1116,14 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
     private fun setupGlobalListeners() {
         feedBinding?.ivScaleType?.setOnClickListener { toggleScale() }
         feedBinding?.headerFilterContainer?.setOnClickListener { showFilterOptions() }
+        // The header's glass blurs the page under it
+        feedBinding?.let { fb ->
+            val under = { listOf<View>(fb.feedViewPager) }
+            fb.ivScaleType.glass.sources = under
+            fb.headerFilterContainer.glass.sources = under
+        }
 
-        // Listen for layout changes (resize, split screen) to update grid/feed constraints dynamically
+        // Resize or split screen
         feedBinding?.root?.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             val w = right - left
             val h = bottom - top
@@ -1270,7 +1135,6 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Apply navigation bar insets for bottom padding
         feedBinding?.root?.setOnApplyWindowInsetsListener { _, insets ->
             val statusBarHeight: Int
             val navBarHeight: Int
@@ -1285,24 +1149,23 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
                 navBarHeight = insets.systemWindowInsetBottom
             }
             
-            // Store insets for ViewHolder padding
             currentStatusBarHeight = statusBarHeight
             currentNavBarHeight = navBarHeight
             
-            // Apply to header elements (they are in container, not ViewHolders)
+            // Header elements live in the container, not the ViewHolders: 8dp under the status bar
+            val headerTop = (8 * activity.resources.displayMetrics.density).toInt() + statusBarHeight
             feedBinding?.ivScaleType?.let { view ->
                 val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
-                params?.topMargin = 12 + statusBarHeight // Original 12dp + status bar
+                params?.topMargin = headerTop
                 view.layoutParams = params
             }
             
             feedBinding?.headerFilterContainer?.let { view ->
                 val params = view.layoutParams as? android.widget.FrameLayout.LayoutParams
-                params?.topMargin = 12 + statusBarHeight // Original 12dp + status bar
+                params?.topMargin = headerTop
                 view.layoutParams = params
             }
             
-            // Apply to all visible ViewHolders
             applyInsetsPaddingToVisibleItems()
             
             insets
@@ -1329,14 +1192,10 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         return false
     }
     
-    /**
-     * Updates the layout constraints for all visible ViewHolders when screen size changes.
-     * Should be called from onConfigurationChanged in the activity.
-     */
+    /** Call from the activity's onConfigurationChanged. */
     fun updateLayout(@Suppress("UNUSED_PARAMETER") config: android.content.res.Configuration? = null, width: Int = -1, height: Int = -1) {
         if (!isFeedActive || feedBinding == null) return
         
-        // Calculate dimensions if not provided
         var w = width
         var h = height
         if (w <= 0 || h <= 0) {
@@ -1349,13 +1208,10 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Apply constraints to the manager's UI wrapper (headers, buttons, etc.)
         applyManagerWidthConstraint(w, h)
         
-        // Get the RecyclerView from ViewPager2
         val recyclerView = feedBinding?.feedViewPager?.getChildAt(0) as? androidx.recyclerview.widget.RecyclerView ?: return
         
-        // Update all visible ViewHolders
         for (i in 0 until recyclerView.childCount) {
             val viewHolder = recyclerView.getChildViewHolder(recyclerView.getChildAt(i))
             if (viewHolder is StreamFeedAdapter.StreamViewHolder) {
@@ -1370,10 +1226,9 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         val displayMetrics = context.resources.displayMetrics
         val isPortrait = height > width
         
-        // Check if tablet (sw600dp+)
         val sw600dp = (600 * displayMetrics.density).toInt()
         val minDimension = minOf(width, height)
-        val isTablet = minDimension >= sw600dp // Using min dimension and density
+        val isTablet = minDimension >= sw600dp
         
         // Also check configuration if available via resources
         // val isTabletResource = context.resources.configuration.smallestScreenWidthDp >= 600
@@ -1382,19 +1237,16 @@ class StreamFeedManager(private val activity: MobilePlayerActivity) {
         val params = wrapper.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
         
         if (!isPortrait) {
-            // Landscape (Any Device): Constrain width to 9:16 based on height
             val maxWidth = (height * 9f / 16f).toInt()
             params.width = minOf(maxWidth, width)
             params.height = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             params.gravity = android.view.Gravity.CENTER
         } else if (isTablet) {
-            // Portrait Tablet: Constrain width
             val maxWidth = (height * 9f / 16f).toInt()
             params.width = minOf(maxWidth, width)
             params.height = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             params.gravity = android.view.Gravity.CENTER
         } else {
-            // Portrait Phone: Full Width
             params.width = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             params.height = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             params.gravity = android.view.Gravity.CENTER

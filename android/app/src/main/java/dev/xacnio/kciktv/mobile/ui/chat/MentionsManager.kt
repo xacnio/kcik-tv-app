@@ -1,13 +1,3 @@
-/**
- * File: MentionsManager.kt
- *
- * Description: Tracks and displays user mentions within the active chat session.
- * It manages the "Mentions" badge notification and the bottom sheet dialog that lists
- * recent messages where the user was tagged, allowing for quick replies.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.Manifest
@@ -48,7 +38,6 @@ class MentionsManager(
     internal val mentionMessages = mutableListOf<ChatMessage>()
     internal var lastSeenMentionCount = 0
 
-    // The slug of the channel whose mentions are currently loaded in memory
     private var currentChannelSlug: String? = null
 
     private var soundPool: SoundPool? = null
@@ -72,15 +61,11 @@ class MentionsManager(
         }
     }
 
-    /**
-     * Called when a new channel is opened. Saves the previous channel's unsaved state,
-     * clears in-memory mentions, and loads this channel's persisted mentions from disk.
-     */
+    /** Saves the previous channel's state, then loads this channel's persisted mentions. */
     fun switchToChannel(slug: String) {
         if (slug == currentChannelSlug) return
 
         val username = prefs.username
-        // Load persisted mentions for the new channel
         currentChannelSlug = slug
         mentionMessages.clear()
         lastSeenMentionCount = 0
@@ -101,7 +86,7 @@ class MentionsManager(
         }
     }
 
-    /** Called after a mention is added to mentionMessages. Persists and fires notification. */
+    /** Persists the mention and fires the notification. */
     fun onMentionAdded(msg: ChatMessage) {
         saveMentions()
         maybeSendMentionNotification(msg)
@@ -148,7 +133,7 @@ class MentionsManager(
     }
 
     internal fun showMentionsBottomSheet() {
-        val dialog = BottomSheetDialog(activity, R.style.Theme_KcikTV_Dialog)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.Theme_KcikTV_Dialog)
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_mentions, null)
         dialog.setContentView(view)
 
@@ -252,8 +237,7 @@ class MentionsManager(
         }
     }
 
-    private val emoteToken = Regex("\\[emote:\\d+:([^\\]]+)\\]")
-    private fun cleanContent(s: String): String = emoteToken.replace(s) { it.groupValues[1] }.trim()
+    private fun cleanContent(s: String): String = dev.xacnio.kciktv.shared.util.EmoteTags.replace(s) { it.name }.trim()
 
     private var mentionChannelCreated = false
     private fun ensureMentionChannel() {
@@ -274,11 +258,8 @@ class MentionsManager(
         mentionChannelCreated = true
     }
 
-    /**
-     * Posts a system notification for a mention/reply, but ONLY when the user is not
-     * actively watching in the foreground (i.e. screen locked, PIP, or background audio).
-     * Gated by [AppPreferences.notifyOnMentions] and the POST_NOTIFICATIONS permission.
-     */
+    /** Notifies only when the user isn't watching in the foreground (locked, PiP, background audio).
+     *  Gated by [AppPreferences.notifyOnMentions] and POST_NOTIFICATIONS. */
     fun maybeSendMentionNotification(msg: ChatMessage) {
         if (!prefs.notifyOnMentions) return
 

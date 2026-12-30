@@ -1,11 +1,3 @@
-/**
- * File: AppPreferences.kt
- *
- * Description: Implementation of App Preferences functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.prefs
 
 import android.content.Context
@@ -20,21 +12,15 @@ class AppPreferences(private val context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("kick_tv_prefs", Context.MODE_PRIVATE)
     private val cryptoManager = CryptoManager()
 
-    // Shared process-wide cache for decrypted values. Each AES-GCM decrypt involves a KeyStore
-    // lookup, Cipher.getInstance/init, and two Base64 decodes — expensive in hot paths like the
-    // chat flush loop that reads prefs.username every ~200ms. Sentinel for "key absent" avoids
-    // repeated SharedPreferences lookups for missing keys.
-    //
-    // CRITICAL: This cache MUST be process-wide (companion object), not per-instance. Activities
-    // create their own AppPreferences instance; if the cache were per-instance, a write from
-    // LoginActivity (e.g. saveAuth) would not invalidate MobilePlayerActivity's cached ABSENT
-    // sentinel, leaving the UI stuck showing "Log in" after a successful login.
+    // Process-wide (not per-instance) so a write from one activity invalidates every other's cached values,
+    // ABSENT sentinel included. Decrypts are costly and the chat loop reads prefs.username every ~200ms.
     private companion object {
         private val decryptCache = java.util.concurrent.ConcurrentHashMap<String, String>()
         private const val ABSENT = "__kick_tv_absent__"
+        /** Whether the Rust core has been given the stored session token in this process. */
+        @Volatile private var coreTokenSynced = false
     }
 
-    // Helper to encrypt data transparently
     private fun putStringSafe(key: String, value: String?) {
         if (value == null) {
             prefs.edit().remove(key).apply()
@@ -46,7 +32,7 @@ class AppPreferences(private val context: Context) {
         decryptCache[key] = value
     }
 
-    // Helper to decrypt data transparently (with auto-migration)
+    // Plain-text values from old versions are migrated to encrypted on read.
     private fun getStringSafe(key: String, defValue: String?): String? {
         decryptCache[key]?.let { cached ->
             return if (cached === ABSENT) defValue else cached
@@ -58,11 +44,9 @@ class AppPreferences(private val context: Context) {
             return defValue
         }
 
-        // Check if value looks encrypted (contains our separator)
         val resolved = if (storedValue.contains("|||")) {
             cryptoManager.decrypt(storedValue)
         } else {
-            // It's plain text (old version), migrate it to encrypted
             putStringSafe(key, storedValue)
             storedValue
         }
@@ -97,7 +81,7 @@ class AppPreferences(private val context: Context) {
             val saved = prefs.getString("update_channel", null)
             if (saved != null) return saved
             
-            // Auto-detect based on version name
+            // Derived from the version name.
             return try {
                 val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
                 if (pInfo.versionName.contains("beta", ignoreCase = true)) "beta" else "stable"
@@ -163,6 +147,11 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getString("app_font", "default") ?: "default"
         set(value) = prefs.edit().putString("app_font", value).apply()
 
+    /** Liquid glass (blurred bars and sheets, Android 12+). */
+    var glassEffectsEnabled: Boolean
+        get() = prefs.getBoolean("glass_effects", true)
+        set(value) = prefs.edit().putBoolean("glass_effects", value).apply()
+
     var animationsEnabled: Boolean
         get() = prefs.getBoolean("animations_enabled", true)
         set(value) = prefs.edit().putBoolean("animations_enabled", value).apply()
@@ -224,7 +213,7 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getInt("noise_reduction_level", 0)
         set(value) = prefs.edit().putInt("noise_reduction_level", value.coerceIn(0, 4)).apply()
         
-    // Custom EQ Settings (Gain in dB)
+    // Gains in dB.
     var eqBassGain: Float
         get() = prefs.getFloat("eq_bass_gain", 0f)
         set(value) = prefs.edit().putFloat("eq_bass_gain", value).apply()
@@ -277,11 +266,15 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getBoolean("chat_show_seconds", false)
         set(value) = prefs.edit().putBoolean("chat_show_seconds", value).apply()
 
-    // Id of the last daily reward challenge whose spin-reveal animation has already played,
-    // so reopening the dialog the same day shows the settled result instantly instead of replaying it.
+    // Last daily reward whose reveal animation played, so reopening it the same day skips the animation.
     var lastAnimatedDailyRewardId: String?
         get() = prefs.getString("last_animated_daily_reward_id", null)
         set(value) = prefs.edit().putString("last_animated_daily_reward_id", value).apply()
+
+    /** Splash animation; Home's data is fetched while it plays. */
+    var splashEnabled: Boolean
+        get() = prefs.getBoolean("splash_enabled", true)
+        set(value) = prefs.edit().putBoolean("splash_enabled", value).apply()
 
     var chatTextSize: Float
         get() = prefs.getFloat("chat_text_size", 14f)
@@ -295,8 +288,6 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getString("chat_message_animation", "none") ?: "none"
         set(value) = prefs.edit().putString("chat_message_animation", value).apply()
     
-    // ==================== Multi-Account Registry ====================
-
     data class StoredAccount(
         val userId: Long,
         val username: String,
@@ -327,7 +318,7 @@ class AppPreferences(private val context: Context) {
             } catch (e: Exception) { emptyList() }
         } else emptyList()
 
-        // Auto-migrate single-account users: if list is empty but active auth exists, seed it.
+        // Seed the list from the active auth for users from before multi-account.
         if (list.isEmpty()) {
             val token = getStringSafe("auth_token", null) ?: return emptyList()
             val acc = StoredAccount(
@@ -393,11 +384,18 @@ class AppPreferences(private val context: Context) {
         putAccountsRaw(if (current.isEmpty()) null else gson.toJson(current))
     }
 
-    // ==================== Auth ====================
-
     var authToken: String?
-        get() = getStringSafe("auth_token", null)
-        set(value) = putStringSafe("auth_token", value)
+        get() = getStringSafe("auth_token", null).also {
+            if (!coreTokenSynced) {
+                coreTokenSynced = true
+                dev.xacnio.kciktv.shared.data.api.RustCore.setToken(it)
+            }
+        }
+        set(value) {
+            putStringSafe("auth_token", value)
+            coreTokenSynced = true
+            dev.xacnio.kciktv.shared.data.api.RustCore.setToken(value)
+        }
     
     var username: String?
         get() = getStringSafe("logged_in_username", null)
@@ -429,6 +427,8 @@ class AppPreferences(private val context: Context) {
         prefs.edit().putLong("logged_in_user_id", id ?: 0L).apply()
         putStringSafe("logged_in_slug", slug)
         putStringSafe("logged_in_chat_color", color)
+        dev.xacnio.kciktv.shared.chats.ChatsHub.onSessionChanged()
+        dev.xacnio.kciktv.shared.messenger.SecureMessaging.onSessionChanged(context)
     }
     
     fun clearAuth() {
@@ -448,6 +448,8 @@ class AppPreferences(private val context: Context) {
             "logged_in_chat_color", "saved_cookies", "xsrf_token", "user_json",
             "logged_in_slug"
         ).forEach { decryptCache[it] = ABSENT }
+        dev.xacnio.kciktv.shared.chats.ChatsHub.onSessionChanged()
+        dev.xacnio.kciktv.shared.messenger.SecureMessaging.onSessionChanged(context)
     }
     
     var xsrfToken: String?
@@ -458,37 +460,25 @@ class AppPreferences(private val context: Context) {
         get() = getStringSafe("user_json", null)
         set(value) = putStringSafe("user_json", value)
 
-    // Alias for savedCookies to match helper usage
+    // Alias of savedCookies.
     var cookies: String?
         get() = savedCookies
         set(value) { savedCookies = value }
     
-    // ==================== Cookie Storage for WebView ====================
-    
-    /**
-     * Saves all cookies from WebView as a single string (cookies separated by "|||")
-     */
+    /** CookieManager cookie strings joined by "|:|". */
     var savedCookies: String?
         get() = getStringSafe("saved_cookies", null)
         set(value) = putStringSafe("saved_cookies", value)
         
-    /**
-     * Saves cookies specifically for Blerp domains
-     */
     var savedBlerpCookies: String?
         get() = getStringSafe("saved_blerp_cookies", null)
         set(value) = putStringSafe("saved_blerp_cookies", value)
     
-    /**
-     * Extracts session_token from saved cookies and returns it
-     */
     fun getSessionTokenFromCookies(): String? {
         val cookies = savedCookies ?: return null
-        // Cookies are stored as "name=value; ..." format, separated by "|:|"
         val cookieList = cookies.split("|:|")
         for (cookie in cookieList) {
             if (cookie.contains("session_token=")) {
-                // Extract the value
                 val parts = cookie.split(";")
                 for (part in parts) {
                     val trimmed = part.trim()
@@ -501,10 +491,7 @@ class AppPreferences(private val context: Context) {
         return null
     }
     
-    /**
-     * Saves cookies for a specific domain
-     * @param cookieString The full cookie string from CookieManager.getCookie()
-     */
+    /** [domain] is unused; everything goes into [savedCookies]. */
     fun appendCookies(@Suppress("UNUSED_PARAMETER") domain: String, cookieString: String?) {
         if (cookieString.isNullOrEmpty()) return
         val current = savedCookies ?: ""
@@ -528,7 +515,7 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getString("last_watched_channel_slug", null)
         set(value) = prefs.edit().putString("last_watched_channel_slug", value).apply()
 
-    // Comma-separated slugs of recently watched channels (from followed list), most recent first.
+    // Comma-separated slugs, most recent first.
     private var recentWatchedSlugsRaw: String?
         get() = prefs.getString("recent_watched_slugs", null)
         set(value) = prefs.edit().putString("recent_watched_slugs", value).apply()
@@ -543,8 +530,6 @@ class AppPreferences(private val context: Context) {
         recentWatchedSlugsRaw = current.take(30).joinToString(",")
     }
 
-    // ==================== Chat Highlight Settings ====================
-    
     var highlightOwnMessages: Boolean
         get() = prefs.getBoolean("highlight_own_messages", true)
         set(value) = prefs.edit().putBoolean("highlight_own_messages", value).apply()
@@ -569,13 +554,11 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getBoolean("chat_use_name_color_for_highlight", false)
         set(value) = prefs.edit().putBoolean("chat_use_name_color_for_highlight", value).apply()
 
-    // When true, the user's name color randomly changes to a different color after each sent chat message.
     var chatRandomizeNameColorOnSend: Boolean
         get() = prefs.getBoolean("chat_randomize_name_color_on_send", false)
         set(value) = prefs.edit().putBoolean("chat_randomize_name_color_on_send", value).apply()
 
-    // When true, highlighted messages are shown with a translucent filled background of the
-    // highlight colour instead of just a coloured border.
+    // Translucent fill in the highlight colour instead of just a border.
     var highlightFillBackground: Boolean
         get() = prefs.getBoolean("highlight_fill_background", false)
         set(value) = prefs.edit().putBoolean("highlight_fill_background", value).apply()
@@ -584,20 +567,16 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getBoolean("vibrate_on_mentions", true)
         set(value) = prefs.edit().putBoolean("vibrate_on_mentions", value).apply()
 
-    // Plays a short, soft sound when the user is mentioned. Off by default (opt-in).
     var soundOnMentions: Boolean
         get() = prefs.getBoolean("sound_on_mentions", false)
         set(value) = prefs.edit().putBoolean("sound_on_mentions", value).apply()
 
-    // Posts a system notification on mention/reply, but only while NOT actively watching in
-    // the foreground (screen locked, PIP, or background audio). Off by default (opt-in).
+    // Only while not watching in the foreground (screen locked, PiP or background audio).
     var notifyOnMentions: Boolean
         get() = prefs.getBoolean("notify_on_mentions", false)
         set(value) = prefs.edit().putBoolean("notify_on_mentions", value).apply()
 
-    // When enabled, messages containing the user's username (without the @ prefix) will also
-    // be treated as mentions. Fuzzy: leading/trailing word-boundary, underscore ↔ space/nothing
-    // variants are all matched. Off by default (opt-in).
+    // Also match the bare username (no @), fuzzily: word boundaries, underscore as space or nothing.
     var nickDetectionEnabled: Boolean
         get() = prefs.getBoolean("nick_detection_enabled", false)
         set(value) = prefs.edit().putBoolean("nick_detection_enabled", value).apply()
@@ -605,6 +584,56 @@ class AppPreferences(private val context: Context) {
     var showPinnedGifts: Boolean
         get() = prefs.getBoolean("show_pinned_gifts", true)
         set(value) = prefs.edit().putBoolean("show_pinned_gifts", value).apply()
+
+    /** The big transitions are skipped (phones that stutter on them). */
+    var reduceAnimations: Boolean
+        get() = prefs.getBoolean("reduce_animations", false)
+        set(value) = prefs.edit().putBoolean("reduce_animations", value).apply()
+
+    /** End-to-end encrypted messages turned on (this user's keys published on the relays). */
+    var secureMessagingEnabled: Boolean
+        get() = prefs.getBoolean("secure_messaging_enabled", false)
+        set(value) = prefs.edit().putBoolean("secure_messaging_enabled", value).apply()
+
+    /** Asked to prove the Kick account, the app writes a one-time line in the user's own channel chat (then deletes it). */
+    var secureAutoKickProof: Boolean
+        get() = prefs.getBoolean("secure_auto_kick_proof", true)
+        set(value) = prefs.edit().putBoolean("secure_auto_kick_proof", value).apply()
+
+    /** The key the encrypted messages' store is sealed under (Base64, itself kept encrypted). */
+    var secureMessagingKey: String?
+        get() = getStringSafe("secure_messaging_key", null)
+        set(value) = putStringSafe("secure_messaging_key", value)
+
+    /** UnifiedPush: the registration's secret token (every push event must carry it). */
+    var securePushToken: String?
+        get() = getStringSafe("secure_push_token", null)
+        set(value) = putStringSafe("secure_push_token", value)
+
+    /** UnifiedPush: the push app (package) registered with. */
+    var securePushDistributor: String?
+        get() = prefs.getString("secure_push_distributor", null)
+        set(value) = prefs.edit().apply { if (value == null) remove("secure_push_distributor") else putString("secure_push_distributor", value) }.apply()
+
+    /** The chat's input folds into a small button after a while untouched (the chat fills the room). */
+    var chatAutoFoldInput: Boolean
+        get() = prefs.getBoolean("chat_auto_fold_input", true)
+        set(value) = prefs.edit().putBoolean("chat_auto_fold_input", value).apply()
+
+    /** Chats and notifications keep running while the app is closed (a foreground service). */
+    var backgroundChats: Boolean
+        get() = prefs.getBoolean("background_chats", false)
+        set(value) = prefs.edit().putBoolean("background_chats", value).apply()
+
+    /** A followed channel with its bell on going live shows a notification. */
+    var notifyGoLive: Boolean
+        get() = prefs.getBoolean("notify_go_live", false)
+        set(value) = prefs.edit().putBoolean("notify_go_live", value).apply()
+
+    /** The channel's top gifters as small chips above the chat. */
+    var showChatLeaderboard: Boolean
+        get() = prefs.getBoolean("show_chat_leaderboard", true)
+        set(value) = prefs.edit().putBoolean("show_chat_leaderboard", value).apply()
 
     var emoteComboEnabled: Boolean
         get() = prefs.getBoolean("emote_combo_enabled", false)
@@ -618,22 +647,21 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getBoolean("low_battery_mode_enabled", false)
         set(value) = prefs.edit().putBoolean("low_battery_mode_enabled", value).apply()
 
-    // --- Battery saver: per-surface animation controls ---
     var chatEmotesAnimated: Boolean
         get() = prefs.getBoolean("chat_emotes_animated", true)
         set(value) = prefs.edit().putBoolean("chat_emotes_animated", value).apply()
 
-    // Frame-rate cap for animated chat emotes. Allowed values: 15, 30, 60.
+    // 15, 30 or 60 fps.
     var chatEmoteFps: Int
         get() = prefs.getInt("chat_emote_fps", 30)
         set(value) = prefs.edit().putInt("chat_emote_fps", value).apply()
 
-    // How the Active Chatters panel splits its list — a ChatterGrouping name.
+    // A ChatterGrouping name.
     var activeChattersGrouping: String
         get() = prefs.getString("active_chatters_grouping", "ROLE") ?: "ROLE"
         set(value) = prefs.edit().putString("active_chatters_grouping", value).apply()
 
-    // Ordering within each Active Chatters section — a ChatterSort name.
+    // A ChatterSort name.
     var activeChattersSort: String
         get() = prefs.getString("active_chatters_sort", "MESSAGES") ?: "MESSAGES"
         set(value) = prefs.edit().putString("active_chatters_sort", value).apply()
@@ -650,8 +678,7 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getBoolean("quick_panel_emotes_animated", true)
         set(value) = prefs.edit().putBoolean("quick_panel_emotes_animated", value).apply()
 
-    // --- Battery saver: individually toggleable effects (only apply while the master
-    // lowBatteryModeEnabled is ON). Default true = the master keeps its full behaviour. ---
+    // Battery-saver effects below only apply while lowBatteryModeEnabled is on.
     var batterySaverLimitQuality: Boolean
         get() = prefs.getBoolean("battery_saver_limit_quality", true)
         set(value) = prefs.edit().putBoolean("battery_saver_limit_quality", value).apply()
@@ -668,8 +695,6 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getBoolean("battery_saver_pause_chat_pip", true)
         set(value) = prefs.edit().putBoolean("battery_saver_pause_chat_pip", value).apply()
 
-    // ==================== Developer / Mock Mode ====================
-
     var mockModeEnabled: Boolean
         get() = prefs.getBoolean("mock_mode_enabled", false)
         set(value) = prefs.edit().putBoolean("mock_mode_enabled", value).apply()
@@ -678,13 +703,12 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getString("last_seen_whats_new_version", "") ?: ""
         set(value) = prefs.edit().putString("last_seen_whats_new_version", value).apply()
 
-    // Analytics (Privacy-focused - users can opt-out)
     var analyticsEnabled: Boolean
         get() = prefs.getBoolean("analytics_enabled", true)
         set(value) = prefs.edit().putBoolean("analytics_enabled", value).apply()
 
     var chatRefreshRate: Long
-        // Default 1500 ms. User-customised values are preserved; this only affects fresh installs.
+        // ms
         get() = prefs.getLong("chat_refresh_rate", 1500L)
         set(value) = prefs.edit().putLong("chat_refresh_rate", value).apply()
 
@@ -699,10 +723,9 @@ class AppPreferences(private val context: Context) {
 
     fun addRecentCategory(categoryName: String) {
         val current = getRecentCategories().toMutableList()
-        current.remove(categoryName) // Remove if exists to move to top
+        current.remove(categoryName)
         current.add(0, categoryName)
         
-        // Keep only top 10
         val limited = if (current.size > 10) current.take(10) else current
         recentCategoriesRaw = limited.joinToString(",")
     }
@@ -749,10 +772,21 @@ class AppPreferences(private val context: Context) {
         }
     }
 
+    fun removeSearchHistoryEntry(entry: HistoryEntry) {
+        val kept = getSearchHistoryItems().filterNot {
+            it.type == entry.type && when (entry.type) {
+                "query" -> it.query == entry.query
+                "channel" -> it.channelItem?.slug == entry.channelItem?.slug
+                "category" -> it.categoryItem?.slug == entry.categoryItem?.slug
+                else -> it.timestamp == entry.timestamp
+            }
+        }
+        searchHistoryRaw = gson.toJson(kept)
+    }
+
     fun addSearchHistoryEntry(entry: HistoryEntry) {
         val current = getSearchHistoryItems().toMutableList()
         
-        // Remove duplicates of same content
         current.removeAll { 
             when (entry.type) {
                 "query" -> it.type == "query" && it.query == entry.query
@@ -781,8 +815,6 @@ class AppPreferences(private val context: Context) {
     fun setAcceptedRuleHash(slug: String, hash: String) {
         prefs.edit().putString("chat_rules_accepted_$slug", hash).apply()
     }
-
-    // ==================== VOD Watch History ====================
 
     data class VodWatchState(
         val videoId: String,
@@ -817,14 +849,13 @@ class AppPreferences(private val context: Context) {
     fun saveVodProgress(state: VodWatchState) {
         val current = getVodWatchHistory().toMutableList()
         
-        // Remove existing entry for same video
         current.removeAll { it.videoId == state.videoId }
         
-        // Add new state to top
         current.add(0, state)
         
-        // Limit history size (e.g. 50 items)
-        val limited = if (current.size > 50) current.take(50) else current
+        // Same cap as the core (and the desktop app).
+        val keep = uniffi.kciktv_mobile.vodKeep().toInt()
+        val limited = if (current.size > keep) current.take(keep) else current
         
         vodWatchHistoryRaw = gson.toJson(limited)
     }
@@ -844,8 +875,6 @@ class AppPreferences(private val context: Context) {
             vodWatchHistoryRaw = gson.toJson(current)
         }
     }
-
-    // === Trusted Domains for Link Previews ===
 
     private val defaultTrustedDomains: Set<String>
         get() = dev.xacnio.kciktv.shared.util.Constants.Urls.TRUSTED_DOMAINS.toSet()
@@ -873,8 +902,7 @@ class AppPreferences(private val context: Context) {
         prefs.edit().remove("trusted_domains").apply()
     }
 
-    // === Network Proxy (Advanced) ===
-    // Only applied to kick.com, web.kick.com and search.kick.com traffic.
+    // Proxy applies only to kick.com, web.kick.com and search.kick.com traffic.
 
     var proxyEnabled: Boolean
         get() = prefs.getBoolean("proxy_enabled", false)
@@ -885,11 +913,7 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getString("proxy_type", "socks5") ?: "socks5"
         set(value) = prefs.edit().putString("proxy_type", value).apply()
 
-    /**
-     * "critical" (default) routes only the channel/video API endpoints that Kick can
-     * geo-block (api/v2/channels, api/v1/channels, api/v1/video) through the proxy.
-     * "all" routes every kick.com/web.kick.com/search.kick.com API call through it.
-     */
+    /** "critical" (default) proxies only Kick's geo-blockable channel/video endpoints; "all" proxies every Kick API call. */
     var proxyScope: String
         get() = prefs.getString("proxy_scope", "critical") ?: "critical"
         set(value) = prefs.edit().putString("proxy_scope", value).apply()
@@ -909,4 +933,14 @@ class AppPreferences(private val context: Context) {
     var proxyPassword: String?
         get() = getStringSafe("proxy_password", null)
         set(value) = putStringSafe("proxy_password", value)
+
+    /** The WireGuard `.conf` text, encrypted (it holds a private key). */
+    var wireGuardConf: String?
+        get() = getStringSafe("wireguard_conf", null)
+        set(value) = putStringSafe("wireguard_conf", value)
+
+    /** The `.conf`'s file name, for the settings row. */
+    var wireGuardName: String?
+        get() = prefs.getString("wireguard_name", null)
+        set(value) = prefs.edit().putString("wireguard_name", value).apply()
 }

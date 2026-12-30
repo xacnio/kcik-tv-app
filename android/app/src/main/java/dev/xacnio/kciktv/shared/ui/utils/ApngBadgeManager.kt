@@ -1,11 +1,3 @@
-/**
- * File: ApngBadgeManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Apng Badge.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.utils
 
 import android.graphics.drawable.Drawable
@@ -16,13 +8,7 @@ import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Manager for loading and caching APNG badges.
- *
- * Caches raw bytes per URL. Each ImageView gets its own APNGDrawable instance created
- * from the cached bytes — no ProxyDrawable needed because ImageView implements
- * Drawable.Callback and handles animation scheduling directly.
- */
+/** Caches APNG bytes per URL; each ImageView gets its own APNGDrawable (the ImageView is its Drawable.Callback). */
 object ApngBadgeManager {
     private const val MAX_CACHED_ENTRIES = 64
 
@@ -49,14 +35,12 @@ object ApngBadgeManager {
         targetView: View,
         onReady: (Drawable?) -> Unit
     ) {
-        // 1. Cache hit — build a fresh drawable from cached bytes (no re-download)
         val cachedBytes = synchronized(bytesCache) { bytesCache[url] }
         if (cachedBytes != null) {
             onReady(buildDrawable(cachedBytes, size))
             return
         }
 
-        // 2. Already loading — queue up
         synchronized(pendingLoads) {
             val pending = pendingLoads[url]
             if (pending != null) {
@@ -66,7 +50,6 @@ object ApngBadgeManager {
             pendingLoads[url] = mutableListOf(Pair(WeakReference(targetView), onReady))
         }
 
-        // 3. Download in background
         Thread {
             try {
                 val request = okhttp3.Request.Builder()
@@ -98,12 +81,11 @@ object ApngBadgeManager {
         }.start()
     }
 
-    /**
-     * Creates an APNGDrawable from bytes without starting it.
-     * The caller must call (drawable as Animatable).start() AFTER setImageDrawable()
-     * so the ImageView is already the drawable's callback when animation begins.
-     */
+    /** Not started: call (drawable as Animatable).start() after setImageDrawable() so the ImageView is its callback. */
     private fun buildDrawable(bytes: ByteArray, size: Int): Drawable? {
+        // A plain PNG / WebP / GIF badge goes through APNGDrawable as a blank drawable that
+        // still takes its size: an invisible gap in the chat line. Callers load those statically.
+        if (!isApng(bytes)) return null
         return try {
             val loader = object : com.github.penfeizhou.animation.loader.ByteBufferLoader() {
                 override fun getByteBuffer(): ByteBuffer = ByteBuffer.wrap(bytes)
@@ -115,6 +97,22 @@ object ApngBadgeManager {
             android.util.Log.e("ApngBadgeManager", "Failed to build APNGDrawable: ${e.message}")
             null
         }
+    }
+
+    /** True when the bytes are a PNG with an animation control chunk (acTL) before its image data. */
+    private fun isApng(bytes: ByteArray): Boolean {
+        val sig = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        if (bytes.size < 16 || (0 until 8).any { bytes[it] != sig[it] }) return false
+        var i = 8
+        while (i + 8 <= bytes.size) {
+            val len = ((bytes[i].toInt() and 0xFF) shl 24) or ((bytes[i + 1].toInt() and 0xFF) shl 16) or
+                ((bytes[i + 2].toInt() and 0xFF) shl 8) or (bytes[i + 3].toInt() and 0xFF)
+            val type = String(bytes, i + 4, 4, Charsets.US_ASCII)
+            if (type == "acTL") return true
+            if (type == "IDAT" || type == "IEND" || len < 0) return false
+            i += 12 + len
+        }
+        return false
     }
 
     fun clearCache() {

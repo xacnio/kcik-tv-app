@@ -28,6 +28,12 @@ import kotlinx.coroutines.withContext
 
 class QRScannerActivity : AppCompatActivity() {
 
+    companion object {
+        /** Scans a KCIKTV device link code (`kciktv-link:1:…`) and hands it back as [EXTRA_RESULT]. */
+        const val EXTRA_LINK_MODE = "kciktv_link_mode"
+        const val EXTRA_RESULT = "kciktv_scan_result"
+    }
+
     private lateinit var barcodeScannerView: DecoratedBarcodeView
     private lateinit var confirmationLayout: LinearLayout
     private lateinit var scanOverlay: View
@@ -44,7 +50,6 @@ class QRScannerActivity : AppCompatActivity() {
 
         prefs = AppPreferences(this)
         
-        // Bind Views
         barcodeScannerView = findViewById(R.id.barcode_scanner)
         confirmationLayout = findViewById(R.id.confirmation_layout)
         scanOverlay = findViewById(R.id.scan_overlay)
@@ -56,7 +61,6 @@ class QRScannerActivity : AppCompatActivity() {
             finish()
         }
         
-        // Setup Button Listeners
         btnCancel.setOnClickListener {
             resetScanner()
         }
@@ -84,8 +88,18 @@ class QRScannerActivity : AppCompatActivity() {
     }
 
     private fun processQrCode(text: String) {
+        if (intent.getBooleanExtra(EXTRA_LINK_MODE, false)) {
+            if (text.startsWith("kciktv-link:1:") || text.startsWith("kciktv-key:1:")) {
+                setResult(RESULT_OK, android.content.Intent().putExtra(EXTRA_RESULT, text))
+                finish()
+            } else {
+                Toast.makeText(this, R.string.secure_link_invalid, Toast.LENGTH_SHORT).show()
+                barcodeScannerView.postDelayed({ barcodeScannerView.resume() }, 1200)
+            }
+            return
+        }
         try {
-            // Handle case where text is just query params starting with ?
+            // Text may be just query params starting with ?
             val uriString = if (text.startsWith("?")) "http://dummy$text" else text
             val uri = uriString.toUri()
             
@@ -105,28 +119,23 @@ class QRScannerActivity : AppCompatActivity() {
     }
 
     private fun showConfirmationUI(uuid: String, code: String) {
-        // Stop camera preview
         barcodeScannerView.pause()
         barcodeScannerView.visibility = View.GONE
         scanOverlay.visibility = View.GONE
         
-        // Show confirmation UI
         confirmationLayout.visibility = View.VISIBLE
         tvCodeDisplay.text = code
         
-        // Setup confirmation action
         btnConfirm.setOnClickListener {
             sendRequest(uuid, code)
         }
     }
     
     private fun resetScanner() {
-        // Reset UI
         confirmationLayout.visibility = View.GONE
         barcodeScannerView.visibility = View.VISIBLE
         scanOverlay.visibility = View.VISIBLE
         
-        // Resume scanning
         barcodeScannerView.resume()
     }
 
@@ -138,7 +147,6 @@ class QRScannerActivity : AppCompatActivity() {
             return
         }
 
-        // Disable button to prevent double clicks
         btnConfirm.isEnabled = false
         
         scope.launch {
@@ -156,7 +164,6 @@ class QRScannerActivity : AppCompatActivity() {
                 } else {
                     val errorMsg = response.errorBody()?.string() ?: response.code().toString()
                     Toast.makeText(this@QRScannerActivity, getString(R.string.request_failed, errorMsg), Toast.LENGTH_LONG).show()
-                     // Re-enable on failure so they can try again or cancel
                     btnConfirm.isEnabled = true
                 }
             } catch (e: Exception) {

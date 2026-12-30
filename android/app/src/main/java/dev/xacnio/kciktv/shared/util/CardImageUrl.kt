@@ -1,11 +1,3 @@
-/**
- * File: CardImageUrl.kt
- *
- * Description: Builds resized CDN urls for collectible card art.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.util
 
 object CardImageUrl {
@@ -14,12 +6,7 @@ object CardImageUrl {
     const val NATIVE_WIDTH = 128
     const val NATIVE_HEIGHT = 169
 
-    /**
-     * Appends the CDN's inline resize params. Cards are fetched hundreds at a time on the
-     * collectibles grid, so serving them as small webp rather than full-size png matters.
-     * Urls that already carry a query string are left alone.
-     */
+    /** Adds the CDN's inline resize params (small webp, not full png); urls with a query string are left alone. */
     fun sized(url: String, width: Int = NATIVE_WIDTH, quality: Int = 75): String =
-        if (url.isEmpty() || url.contains('?')) url
-        else "$url?width=$width,format=webp,quality=$quality"
+        uniffi.kciktv_mobile.cdnSized(url, width.toUInt(), quality.toUInt())
 }

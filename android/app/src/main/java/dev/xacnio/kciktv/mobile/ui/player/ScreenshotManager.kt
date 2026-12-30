@@ -1,13 +1,3 @@
-/**
- * File: ScreenshotManager.kt
- *
- * Description: Manages capturing screenshots of the video content.
- * It attempts to capture the underlying SurfaceView or TextureView, provides visual/haptic feedback,
- * and saves the resulting image to the device's MediaStore gallery.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.graphics.Bitmap
@@ -23,22 +13,15 @@ import android.widget.Toast
 import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 import dev.xacnio.kciktv.R
 
-/**
- * Manages video screenshot capture and saving to gallery.
- */
 class ScreenshotManager(private val activity: MobilePlayerActivity) {
 
     companion object {
         private const val TAG = "ScreenshotManager"
     }
 
-    /**
-     * Captures a screenshot of the current video frame and saves it to gallery.
-     */
     fun captureVideoScreenshot() {
         val playerView = activity.binding.playerView
 
-        // Vibrate for feedback
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val vibratorManager = activity.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager
@@ -51,7 +34,6 @@ class ScreenshotManager(private val activity: MobilePlayerActivity) {
             }
         } catch (e: Exception) {}
 
-        // Flash effect
         val flashView = View(activity).apply {
             setBackgroundColor(Color.WHITE)
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
@@ -61,15 +43,13 @@ class ScreenshotManager(private val activity: MobilePlayerActivity) {
             activity.binding.videoContainer.removeView(flashView)
         }.start()
 
-        // Get SurfaceView child from PlayerView
         val surfaceView = findSurfaceView(playerView as ViewGroup)
 
         if (surfaceView != null && surfaceView.holder.surface.isValid) {
-            // Get original video resolution for high quality screenshot
+            // Capture at the stream resolution rather than the view size.
             var targetWidth = surfaceView.width
             var targetHeight = surfaceView.height
 
-            // IVS Player resolution
             activity.ivsPlayer?.quality?.let { quality ->
                 if (quality.width > 0 && quality.height > 0) {
                     targetWidth = quality.width
@@ -92,7 +72,7 @@ class ScreenshotManager(private val activity: MobilePlayerActivity) {
                 Toast.makeText(activity, activity.getString(R.string.android_version_not_supported), Toast.LENGTH_SHORT).show()
             }
         } else {
-            // Try fallback drawing (may not work for DRM or SurfaceView but good for UI)
+            // Fallback: draw the view hierarchy (SurfaceView/DRM content usually comes out blank).
             try {
                 val bitmap = Bitmap.createBitmap(playerView.width, playerView.height, Bitmap.Config.ARGB_8888)
                 val canvas = android.graphics.Canvas(bitmap)

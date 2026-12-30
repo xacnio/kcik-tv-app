@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind the feed header and the status bar. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#A60C0D10"
+        android:centerColor="#400C0D10"
+        android:endColor="#000C0D10" />
+</shape>

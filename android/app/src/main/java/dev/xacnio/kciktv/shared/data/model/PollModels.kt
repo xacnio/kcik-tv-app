@@ -1,11 +1,3 @@
-/**
- * File: PollModels.kt
- *
- * Description: Implementation of Poll Models functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

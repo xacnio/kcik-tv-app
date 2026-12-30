@@ -32,7 +32,7 @@ class ActivityFeedManager(private val activity: MobilePlayerActivity) {
         ActivityEventCategory.CHANNEL_ENGAGEMENT
     )
 
-    // --- Cache state (persists across sheet open/close for same channel) ----------------------
+    // Cache persists across sheet open/close for the same channel
 
     private var cachedEvents: List<ChannelEvent>? = null
     private var prefetchJob: Job? = null
@@ -64,10 +64,8 @@ class ActivityFeedManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    // --- Sheet --------------------------------------------------------------------------------
-
     fun showActivityFeed(slug: String) {
-        val dialog = BottomSheetDialog(activity, R.style.Theme_KcikTV_Dialog)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.Theme_KcikTV_Dialog)
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_activity_feed, null)
         dialog.setContentView(view)
         activity.trackBottomSheet(dialog)
@@ -169,7 +167,6 @@ class ActivityFeedManager(private val activity: MobilePlayerActivity) {
 
         closeButton.setOnClickListener { dialog.dismiss() }
 
-        // Show cached data immediately if available
         val cached = cachedEvents
         if (cached != null) {
             if (cached.isEmpty()) {
@@ -203,7 +200,6 @@ class ActivityFeedManager(private val activity: MobilePlayerActivity) {
             return
         }
 
-        // Still prefetching — wait for it
         if (isPrefetching) {
             loading.visibility = View.VISIBLE
             dialog.show()
@@ -231,7 +227,6 @@ class ActivityFeedManager(private val activity: MobilePlayerActivity) {
             return
         }
 
-        // No cache — fetch fresh
         loading.visibility = View.VISIBLE
         dialog.show()
         val token = prefs.authToken ?: return

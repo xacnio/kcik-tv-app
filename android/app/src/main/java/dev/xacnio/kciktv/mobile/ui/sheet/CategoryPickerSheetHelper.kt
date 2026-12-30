@@ -1,11 +1,3 @@
-/**
- * File: CategoryPickerSheetHelper.kt
- *
- * Description: Implementation of Category Picker Sheet Helper functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.sheet
 
 import android.content.Context
@@ -33,10 +25,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import dev.xacnio.kciktv.shared.util.CategoryUtils
 
-/**
- * Helper class for category picker bottom sheet.
- * Uses dialog_category_search_sheet layout.
- */
 class CategoryPickerSheetHelper(
     private val context: Context,
     private val layoutInflater: LayoutInflater,
@@ -64,26 +52,23 @@ class CategoryPickerSheetHelper(
             return
         }
         
-        val bottomSheetDialog = BottomSheetDialog(context)
+        val bottomSheetDialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(context)
         dialog = bottomSheetDialog
         
-        // Fix for landscape/tablet mode
+        // Landscape/tablets would otherwise open it collapsed
         bottomSheetDialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         bottomSheetDialog.behavior.skipCollapsed = true
         
-        // Use correct layout
         val view = layoutInflater.inflate(R.layout.dialog_category_search_sheet, null)
         
-        // Find Views from dialog_category_search_sheet.xml
         val searchInput = view.findViewById<EditText>(R.id.categorySearchInput)
-        val resultsRecycler = view.findViewById<RecyclerView>(R.id.categoryResultsRecycler) // Use the one we updated to RecyclerView
+        val resultsRecycler = view.findViewById<RecyclerView>(R.id.categoryResultsRecycler)
         val recentRecycler = view.findViewById<RecyclerView>(R.id.recentCategoriesRecycler)
         val recentTitle = view.findViewById<TextView>(R.id.recentCategoriesTitle)
         val loadingIndicator = view.findViewById<ProgressBar>(R.id.searchLoading)
         val emptyText = view.findViewById<TextView>(R.id.emptyResultsText)
         val clearButton = view.findViewById<ImageView>(R.id.btnClearSearch)
         
-        // Setup adapter
         val categories = mutableListOf<TopCategory>()
         val adapter = CategoryAdapter(categories) { category ->
             updateCategory(channelSlug, category, listener, bottomSheetDialog)
@@ -92,7 +77,6 @@ class CategoryPickerSheetHelper(
         resultsRecycler.layoutManager = LinearLayoutManager(context)
         resultsRecycler.adapter = adapter
         
-        // Setup Recent Categories
         val recentItems = prefs.getRecentCategories()
         if (recentItems.isNotEmpty()) {
             recentTitle?.visibility = View.VISIBLE
@@ -104,7 +88,6 @@ class CategoryPickerSheetHelper(
             }
         }
         
-        // Search functionality
         searchInput?.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -112,11 +95,9 @@ class CategoryPickerSheetHelper(
                 searchJob?.cancel()
                 val query = s?.toString()?.trim() ?: ""
                 
-                // Show/hide clear button
                 clearButton?.visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
                 
                 if (query.isEmpty()) {
-                    // Load top categories if query is empty
                     loadTopCategories(categories, adapter, loadingIndicator, emptyText)
                 } else {
                     searchJob = lifecycleScope.launch {
@@ -131,7 +112,6 @@ class CategoryPickerSheetHelper(
             searchInput?.setText("")
         }
         
-        // Initial load
         loadTopCategories(categories, adapter, loadingIndicator, emptyText)
         
         bottomSheetDialog.setContentView(view)
@@ -158,7 +138,6 @@ class CategoryPickerSheetHelper(
                         loadingIndicator?.visibility = View.GONE
                         emptyText?.visibility = if (categories.isEmpty()) View.VISIBLE else View.GONE
                         
-                        // If no categories found (should not happen for top), show empty
                         if (categories.isEmpty()) {
                              emptyText?.text = context.getString(R.string.category_not_found)
                         }
@@ -166,7 +145,6 @@ class CategoryPickerSheetHelper(
                 }.onFailure {
                     (context as? android.app.Activity)?.runOnUiThread {
                         loadingIndicator?.visibility = View.GONE
-                        // On failure keep empty or show error
                     }
                 }
             } catch (e: Exception) {
@@ -189,12 +167,6 @@ class CategoryPickerSheetHelper(
         
         lifecycleScope.launch {
             try {
-                // Assume searchCategories returns List<SearchResultItem.CategoryResult> or similar?
-                // Actually if unresolved, I should use searchChannels and filter?
-                // The error said `inferred type is List<CategoryInfo>`.
-                // So searchCategories exists in repository? But I don't see it in the file view of ChannelRepository.kt (it was truncated or I missed it).
-                // Let's assume I need to use searchChannels and map.
-                
                 val result = repository.searchChannels(query)
                 result.onSuccess { searchResults ->
                     (context as? android.app.Activity)?.runOnUiThread {
@@ -242,7 +214,6 @@ class CategoryPickerSheetHelper(
         
         lifecycleScope.launch {
             try {
-                // Assuming repository has updateStreamCategory
                 val result = repository.updateStreamCategory(channelSlug, token, category.id)
                 result.onSuccess {
                     (context as? android.app.Activity)?.runOnUiThread {
@@ -270,7 +241,6 @@ class CategoryPickerSheetHelper(
     ) : RecyclerView.Adapter<CategoryViewHolder>() {
         
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CategoryViewHolder {
-            // Using item_browse_category.xml
             val itemView = layoutInflater.inflate(R.layout.item_browse_category, parent, false)
             return CategoryViewHolder(itemView)
         }
@@ -280,9 +250,6 @@ class CategoryPickerSheetHelper(
             
             holder.name.text = category.name
             
-            // Viewers text removed as requested
-            
-            // Image (Prioritize SRC over SRCSET)
             val imageUrl = category.banner?.src ?: category.banner?.srcSet?.split(" ")?.firstOrNull() ?: ""
             
             Glide.with(context)

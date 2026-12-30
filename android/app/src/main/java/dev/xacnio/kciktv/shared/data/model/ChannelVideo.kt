@@ -1,20 +1,9 @@
-/**
- * File: ChannelVideo.kt
- *
- * Description: Implementation of Channel Video functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 import dev.xacnio.kciktv.shared.data.model.ChannelVideo
 import dev.xacnio.kciktv.shared.data.model.TopCategory
 
-/**
- * Channel video/VOD model matching Kick API structure
- */
 data class ChannelVideo(
     @SerializedName("id")
     internal val topId: Long?,
@@ -67,11 +56,9 @@ data class ChannelVideo(
     @SerializedName("livestream")
     val livestream: ChannelVideoLivestream?
 ) {
-    // Correct IDs mapping
     val id: Long? get() = topId ?: livestream?.id
     val liveStreamId: Long? get() = topLiveStreamId ?: livestream?.id
 
-    // Helper fields for backward compatibility with UI code (Adapter & Manager)
     val sessionTitle: String? get() = livestream?.sessionTitle ?: topSessionTitle
     val duration: Long? get() = livestream?.duration ?: topDuration
     val isLive: Boolean? get() = livestream?.isLive ?: topIsLive ?: false
@@ -88,12 +75,8 @@ data class ChannelVideo(
         return null
     }
     
-    // Video detail property used in some internal logic
     val video: ChannelVideoDetail? get() = ChannelVideoDetail(id, liveStreamId, uuid, createdAt)
 
-    /**
-     * Converts nested livestream channel data to ClipChannel for reuse
-     */
     val channel: ClipChannel? get() {
         val vChannel = livestream?.channel
         return if (vChannel != null) {

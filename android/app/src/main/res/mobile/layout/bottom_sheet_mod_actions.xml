@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#141414"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
     android:padding="16dp">
 
@@ -149,7 +149,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#333333"
+        android:background="@color/glass_hairline"
         android:layout_marginVertical="8dp"/>
 
     <!-- Create Poll -->
@@ -178,7 +178,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#333333"
+        android:background="@color/glass_hairline"
         android:layout_marginVertical="8dp"/>
         
     <TextView

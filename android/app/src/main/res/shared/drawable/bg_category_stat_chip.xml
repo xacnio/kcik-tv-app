@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A category stat (viewers, followers): a faint glass capsule with a light rim. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#14FFFFFF" />
+    <stroke android:width="1dp" android:color="#1FFFFFFF" />
+    <corners android:radius="999dp" />
+</shape>

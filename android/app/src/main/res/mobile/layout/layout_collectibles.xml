@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0E0E0E"
+    android:background="@color/page_bg"
     android:clickable="true"
     android:focusable="true">
 
@@ -14,17 +14,18 @@
         android:layout_height="56dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingHorizontal="8dp"
+        android:paddingHorizontal="12dp"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
         <ImageButton
             android:id="@+id/btnCollectiblesBack"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_glass_circle"
             android:padding="10dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_arrow_back"
             android:contentDescription="@string/back"
             android:tint="@color/white" />
@@ -32,10 +33,10 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="12dp"
             android:text="@string/collectibles_title"
             android:textColor="@color/white"
-            android:textSize="18sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <View
@@ -45,10 +46,11 @@
 
         <ImageButton
             android:id="@+id/btnCollectiblesClose"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_glass_circle"
             android:padding="10dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_close"
             android:contentDescription="@string/close"
             android:tint="@color/white" />
@@ -57,8 +59,8 @@
     <View
         android:id="@+id/collectiblesHeaderDivider"
         android:layout_width="0dp"
-        android:layout_height="1dp"
-        android:background="#262626"
+        android:layout_height="1px"
+        android:background="@color/glass_hairline"
         app:layout_constraintTop_toBottomOf="@id/collectiblesHeader"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
@@ -67,7 +69,7 @@
         android:id="@+id/collectiblesRecyclerView"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="8dp"
         android:paddingBottom="24dp"
         android:clipToPadding="false"
         android:scrollbars="none"
@@ -91,8 +93,8 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/collectibles_load_error"
-        android:textColor="#AAAAAA"
-        android:textSize="13sp"
+        android:textColor="#8C9099"
+        android:textSize="13.5sp"
         android:gravity="center"
         android:visibility="gone"
         app:layout_constraintTop_toBottomOf="@id/collectiblesHeaderDivider"

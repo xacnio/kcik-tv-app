@@ -1,11 +1,3 @@
-/**
- * File: QualityAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Quality lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.view.LayoutInflater

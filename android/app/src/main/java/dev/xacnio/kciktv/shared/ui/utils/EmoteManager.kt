@@ -1,11 +1,3 @@
-/**
- * File: EmoteManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Emote.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.utils
 
 import android.content.Context
@@ -30,27 +22,18 @@ import java.util.WeakHashMap
 import dev.xacnio.kciktv.shared.ui.adapter.ChatAdapter
 import dev.xacnio.kciktv.shared.util.Constants
 
-/**
- * Ultimate emote synchronization manager (Buffer Guard V6).
- * Fixes frozen emotes in TextViews by forcing view-level invalidation.
- */
+/** One shared animated master per emote id; views are invalidated directly so emotes inside TextView spans keep animating. */
 object EmoteManager {
     private const val EMOTE_BASE_URL = "https://files.kick.com/emotes/"
-    private val EMOTE_PATTERN = java.util.regex.Pattern.compile("\\[emote:(\\d+):([^\\]]+)\\]")
     
-    // Default frame interval (33ms ≈ 30fps) used for badges and as the chat-emote
-    // default. Emotes are tiny, so 30fps is visually indistinguishable from 60 here while
-    // roughly halving the per-frame decode + draw + invalidation work.
+    // 33ms ≈ 30fps: emotes are tiny, so 60fps looks the same at about twice the decode/draw work.
     private const val DEFAULT_FRAME_INTERVAL_MS = 33L
-    // Batch invalidation interval (matched to the default frame cap)
     private const val INVALIDATION_BATCH_MS = 33L
 
-    /** Animation surface category, so per-surface settings can be applied independently. */
     enum class Category { EMOTE, BADGE }
 
-    // --- Battery saver: per-surface animation settings (mirrored from AppPreferences) ---
-    // Whether animated chat emotes / subscriber badges play. When false the first decoded
-    // frame is shown statically. The quick-emote bar is gated separately in QuickEmoteAdapter.
+    // Battery saver per-surface settings (mirrored from AppPreferences): when off, the first frame shows statically.
+    // The quick-emote bar is gated in QuickEmoteAdapter.
     @Volatile var chatEmotesAnimated: Boolean = true
         private set
     @Volatile var badgesAnimated: Boolean = true
@@ -59,53 +42,27 @@ object EmoteManager {
     // Frame interval for animated chat emotes, derived from the user's FPS choice (15/30/60).
     @Volatile private var chatEmoteFrameIntervalMs: Long = DEFAULT_FRAME_INTERVAL_MS
     
-    /**
-     * Broader Battery Saver flag (quality cap, slower timers). No longer gates emote/badge
-     * animation — that is governed solely by the per-surface settings above so the two are
-     * independent. Still read by other UI (e.g. ShimmerLayout) to drop optional effects.
-     * Wired from prefs.lowBatteryModeEnabled at startup.
-     */
+    /** Broader Battery Saver flag (quality cap, slower timers); doesn't gate emote/badge animation. Read by e.g. ShimmerLayout. */
     @Volatile var lowBatteryMode: Boolean = false
 
-    /**
-     * Effective "disable shimmer (loading) animations" flag, read by ShimmerLayout.
-     * Mirrors prefs.lowBatteryModeEnabled && prefs.batterySaverDisableShimmer; set at
-     * startup and whenever the Battery Saver / shimmer toggles change.
-     */
+    /** prefs.lowBatteryModeEnabled && prefs.batterySaverDisableShimmer, read by ShimmerLayout. */
     @Volatile var shimmerDisabled: Boolean = false
 
-    /**
-     * When true, all shared emote master animations are stopped. Set while no chat
-     * surface is visible (screen off / app backgrounded): the per-emote decode +
-     * main-thread frame scheduling is the dominant background CPU cost, and nothing
-     * is on screen to animate. New entries created while paused start static and are
-     * woken by resumeAllAnimations(). Independent of [lowBatteryMode].
-     */
+    /** Set while no chat surface is visible (screen off / backgrounded); new entries start static until resumeAllAnimations(). */
     @Volatile var animationsPaused: Boolean = false
         private set
 
     private val emoteEntries = mutableMapOf<String, EmoteEntry>()
     private val activeTargets = mutableMapOf<String, Target<*>>()
 
-    /**
-     * Emotes drawn at their own aspect ratio instead of squashed into a square — collectibles,
-     * which are card-shaped. See [setAspectRatioEmotes].
-     */
+    /** Card-shaped emotes (collectibles), drawn at their own aspect ratio instead of square. */
     private val aspectRatioEmoteIds = Collections.synchronizedSet(mutableSetOf<String>())
 
-    /**
-     * Registers which emotes are card-shaped, by id — the channel's emote categories are the
-     * only place that says which are collectibles, so they push the ids here once loaded.
-     *
-     * @return true if the set changed, meaning stale-shaped cached entries were dropped and
-     *         anything already on screen must be rebound (emotes load in parallel with chat
-     *         history, so history routinely renders before this arrives).
-     */
+    /** Ids come from the channel's emote categories; true = changed, so rebind visible rows (history may have rendered first). */
     fun setAspectRatioEmotes(ids: Set<String>): Boolean {
         synchronized(aspectRatioEmoteIds) {
             if (aspectRatioEmoteIds == ids) return false
-            // Drop any entry already cached with the wrong shape, so it rebuilds on next use.
-            // Cheap: this only fires when the set actually changes, i.e. on channel switch.
+            // Drop entries cached with the wrong shape; this only happens on channel switch.
             val changed = (aspectRatioEmoteIds - ids) + (ids - aspectRatioEmoteIds)
             aspectRatioEmoteIds.clear()
             aspectRatioEmoteIds.addAll(ids)
@@ -117,12 +74,7 @@ object EmoteManager {
     private fun preservesAspect(emoteId: String): Boolean =
         synchronized(aspectRatioEmoteIds) { aspectRatioEmoteIds.contains(emoteId) }
 
-    /**
-     * Stops every shared emote animation. Call when no chat surface is visible
-     * (screen off / app backgrounded) — this halts the per-emote frame decode and
-     * the main-thread frame scheduling that otherwise keeps the UI thread busy in
-     * the background. Idempotent; pair with [resumeAllAnimations].
-     */
+    /** Call when no chat surface is visible; idempotent, pair with [resumeAllAnimations]. */
     fun pauseAllAnimations() {
         if (animationsPaused) return
         animationsPaused = true
@@ -138,12 +90,7 @@ object EmoteManager {
         for (entry in snapshot) entry.ensureRunning()
     }
 
-    /**
-     * Applies the battery-saver settings. The per-surface animation toggles only take
-     * effect while the Battery Saver master is ON; when it is OFF everything animates
-     * (the toggles are inert and shown disabled in the UI). FPS is independent and always
-     * applies. Reconciles existing entries, so it is safe to call at runtime.
-     */
+    /** Per-surface toggles only apply while the Battery Saver master is on; FPS always applies. Safe at runtime. */
     fun applyBatterySettings(
         masterEnabled: Boolean,
         chatEmotes: Boolean,
@@ -167,8 +114,7 @@ object EmoteManager {
     fun setBadgesAnimated(enabled: Boolean) {
         badgesAnimated = enabled
         if (enabled) {
-            // Drop badges that were loaded statically while disabled so they re-load as
-            // animated APNG on their next bind (a static BitmapDrawable can't animate).
+            // Static BitmapDrawables can't animate: drop them so the next bind loads the APNG.
             synchronized(emoteEntries) {
                 val it = emoteEntries.entries.iterator()
                 while (it.hasNext()) {
@@ -204,10 +150,10 @@ object EmoteManager {
         for (entry in snapshot) if (entry.category == category) action(entry)
     }
     
-    // Pending callbacks for emotes that are currently loading (original implementation for loadSynchronizedImage)
+    // Pending loads for loadSynchronizedImage
     private val pendingCallbacks = mutableMapOf<String, MutableList<Pair<WeakReference<View>, (Drawable) -> Unit>>>()
     
-    // Shared pending callbacks for synchronized emotes (receives EmoteEntry instead of Drawable)
+    // Pending loads for loadSynchronizedEmote (callbacks get the EmoteEntry)
     private val sharedPendingCallbacks = mutableMapOf<String, MutableList<Pair<WeakReference<View>, (EmoteEntry) -> Unit>>>()
 
     // Batched view invalidation — collects views and flushes every INVALIDATION_BATCH_MS
@@ -240,9 +186,7 @@ object EmoteManager {
         val category: Category = Category.EMOTE,
         preserveAspect: Boolean = false
     ) {
-        // Buffer is square by default; card-shaped collectibles keep their own aspect instead of
-        // being squashed. Height is the anchor — `size` becomes the art's height and width
-        // follows from its ratio, so a wide card doesn't shrink to fit a square.
+        // Collectibles keep their aspect: height is the anchor (`size`), width follows the art's ratio.
         val bufferWidth: Int
         val bufferHeight: Int
         val buffer: Bitmap
@@ -262,11 +206,9 @@ object EmoteManager {
             buffer = Bitmap.createBitmap(bufferWidth, bufferHeight, Bitmap.Config.ARGB_8888)
             bufferCanvas = Canvas(buffer)
         }
-        // Changed to Drawable to support both ProxyDrawable and ScalingProxyDrawable
         val viewers = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Drawable, Boolean>()))
         private val mainHandler = Handler(Looper.getMainLooper())
         @Volatile private var lastCaptureTime: Long = -1
-        // Track last invalidation dispatch time for throttling
         @Volatile private var lastInvalidationTime: Long = 0
 
         // Per-surface settings: badges use a fixed cap; chat emotes follow the user's FPS.
@@ -279,15 +221,12 @@ object EmoteManager {
         @androidx.annotation.Keep
         private val callback = object : Drawable.Callback {
             override fun invalidateDrawable(who: Drawable) {
-                // Throttle invalidation dispatches to avoid spamming views every GIF frame
                 val now = SystemClock.uptimeMillis()
                 if (now - lastInvalidationTime < frameIntervalMs()) return
                 lastInvalidationTime = now
 
-                // Only remove viewers whose view is garbage-collected (viewRef == null).
-                // Views that are temporarily off-screen (!isAttachedToWindow) are kept so
-                // the animation resumes automatically when the view re-attaches — no need
-                // to re-call loadSynchronizedEmote. pauseMaster only when ALL viewers are GC'd.
+                // Drop only GC'd viewers; detached ones are kept so the animation resumes on re-attach.
+                // pauseMaster only once every viewer is gone.
                 var hasAnyViewer = false
                 synchronized(viewers) {
                     val iterator = viewers.iterator()
@@ -323,7 +262,6 @@ object EmoteManager {
             override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {
                 mainHandler.removeCallbacks(what)
                 val delay = Math.max(0L, `when` - SystemClock.uptimeMillis())
-                // Enforce minimum frame delay for smooth pacing
                 val clampedDelay = Math.max(delay, frameIntervalMs())
                 mainHandler.postDelayed(what, clampedDelay)
             }
@@ -336,9 +274,7 @@ object EmoteManager {
         init {
             master.callback = callback
             master.setBounds(0, 0, bufferWidth, bufferHeight)
-            // Animation is governed purely by the per-surface settings (categoryAnimated),
-            // independent of the broader Battery Saver mode — so users can keep emotes
-            // animated while Battery Saver trims quality/timers, or vice versa.
+            // Only the per-surface settings gate animation, not Battery Saver mode.
             if (master is Animatable && !animationsPaused && categoryAnimated()) {
                 if (master is GifDrawable) {
                     master.setLoopCount(GifDrawable.LOOP_FOREVER)
@@ -347,13 +283,11 @@ object EmoteManager {
             }
         }
 
-        /** Add a proxy and ensure master animation is running. */
         fun attachViewer(proxy: Drawable) {
             viewers.add(proxy)
             ensureRunning()
         }
 
-        /** Restart master animation if it was paused while idle. */
         fun ensureRunning() {
             if (animationsPaused || !categoryAnimated()) return
             try {
@@ -376,15 +310,13 @@ object EmoteManager {
 
         fun captureFrame() {
             val currentTime = SystemClock.uptimeMillis()
-            // Only re-capture if at least the per-surface frame interval has passed
             if (currentTime - lastCaptureTime < frameIntervalMs()) return
             lastCaptureTime = currentTime
             try {
                 buffer.eraseColor(Color.TRANSPARENT)
                 master.draw(bufferCanvas)
             } catch (e: Exception) {
-                // This handles cases like "Buffer not large enough for pixels" if it throws
-                // or other rendering artifacts on specific Android versions
+                // e.g. "Buffer not large enough for pixels" on some Android versions
                 android.util.Log.e("EmoteManager", "Error capturing frame for $id: ${e.message}")
             }
         }
@@ -403,7 +335,7 @@ object EmoteManager {
 
         override fun draw(canvas: Canvas) {
             entry.captureFrame()
-            // We draw the pre-captured buffer which is already at its target size
+            // The buffer is already at its target size
             canvas.drawBitmap(entry.buffer, 0f, 0f, paint)
         }
 
@@ -424,10 +356,7 @@ object EmoteManager {
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
-    /**
-     * ScalingProxyDrawable - Scales the shared master buffer to the target display size.
-     * This allows all emote instances to share the same animation frame regardless of display size.
-     */
+    /** Draws the shared master buffer scaled to the display size. */
     internal class ScalingProxyDrawable(
         private val entry: EmoteEntry,
         view: View,
@@ -452,7 +381,6 @@ object EmoteManager {
 
         override fun draw(canvas: Canvas) {
             entry.captureFrame()
-            // Scale the master buffer to target size
             canvas.drawBitmap(entry.buffer, srcRect, dstRect, paint)
         }
 
@@ -473,26 +401,22 @@ object EmoteManager {
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
-    /**
-     * Loads an emote and returns a ProxyDrawable that shares animation state with all other instances.
-     * All emotes with the same ID share the same animation frame, regardless of display size.
-     */
+    /** Every instance of an emote id shares one animation frame, whatever its display size. */
     fun loadSynchronizedEmote(
         context: Context,
         emoteId: String,
         size: Int,
         targetView: View,
+        priority: com.bumptech.glide.Priority = com.bumptech.glide.Priority.NORMAL,
         onReady: (Drawable) -> Unit
     ) {
-        // Use ONLY emoteId as key - this ensures all sizes share the same animation
         val key = emoteId
         
-        // Master size for shared buffer (use largest common size for quality)
+        // Largest common size, for quality
         val masterSize = 48
         
         // Bounds come from the proxy's own intrinsics rather than a square `size`, or a
         // card-shaped emote would be stretched back out — chat spans size off these bounds.
-        // 1. Check if already loaded
         val entry = emoteEntries[key]
         if (entry != null) {
             val proxy = ScalingProxyDrawable(entry, targetView, size)
@@ -502,7 +426,6 @@ object EmoteManager {
             return
         }
 
-        // 2. Check if currently loading - add to shared pending queue
         val pending = sharedPendingCallbacks[key]
         if (pending != null) {
             pending.add(Pair(WeakReference(targetView), { loadedEntry: EmoteEntry ->
@@ -514,7 +437,6 @@ object EmoteManager {
             return
         }
 
-        // 3. Start new load
         sharedPendingCallbacks[key] = mutableListOf(Pair(WeakReference(targetView), { loadedEntry: EmoteEntry ->
             val proxy = ScalingProxyDrawable(loadedEntry, targetView, size)
             loadedEntry.attachViewer(proxy)
@@ -523,7 +445,7 @@ object EmoteManager {
         }))
 
         val url = "$EMOTE_BASE_URL$emoteId/fullsize"
-        loadInternalShared(context, url, key, masterSize)
+        loadInternalShared(context, url, key, masterSize, priority)
     }
 
     fun loadSynchronizedImage(
@@ -535,7 +457,6 @@ object EmoteManager {
     ) {
         val key = "url_${url.hashCode()}_$size"
         
-        // 1. Check if already loaded
         val entry = emoteEntries[key]
         if (entry != null) {
             val proxy = ProxyDrawable(entry, targetView)
@@ -545,14 +466,12 @@ object EmoteManager {
             return
         }
         
-        // 2. Check if currently loading - add to pending queue
         val pending = pendingCallbacks[key]
         if (pending != null) {
             pending.add(Pair(WeakReference(targetView), onReady))
             return
         }
         
-        // 3. Start new load
         pendingCallbacks[key] = mutableListOf(Pair(WeakReference(targetView), onReady))
         loadInternal(context, url, key, size, onReady)
     }
@@ -576,7 +495,6 @@ object EmoteManager {
                 val newEntry = EmoteEntry(key, resource, size)
                 emoteEntries[key] = newEntry
                 
-                // Notify all pending callbacks
                 val callbacks = pendingCallbacks.remove(key) ?: return
                 for ((viewRef, callback) in callbacks) {
                     val view = viewRef.get() ?: continue
@@ -610,16 +528,13 @@ object EmoteManager {
         Glide.with(context.applicationContext)
             .asDrawable()
             .load(glideUrl)
-            .signature(ObjectKey("v10_sync_render_$key")) // Bumped version to v10
+            .signature(ObjectKey("v10_sync_render_$key"))
             .diskCacheStrategy(DiskCacheStrategy.DATA)
-            .disallowHardwareConfig() // Important for BitmapShader and Span operations
+            .disallowHardwareConfig() // needed for BitmapShader/span drawing
             .into(target)
     }
 
-    /**
-     * Loads APNG animated badges. Glide reduces PNG to a static bitmap;
-     * penfeizhou APNGDrawable correctly plays APNG animation frames.
-     */
+    /** Glide flattens APNG to a static bitmap; penfeizhou's APNGDrawable plays it. */
     private fun loadInternalApng(url: String, key: String, size: Int) {
         val targetView = pendingCallbacks[key]?.firstOrNull()?.first?.get()
         if (targetView == null) {
@@ -628,9 +543,7 @@ object EmoteManager {
             return
         }
 
-        // Battery saver: when badge animation is off, an APNGDrawable that is never started
-        // decodes no frames and draws blank. Load the static first frame via Glide instead
-        // (non-animated PNG decoders render the APNG default image) so the badge is visible.
+        // An APNGDrawable that is never started draws blank, so load the static first frame via Glide.
         if (!badgesAnimated) {
             loadStaticBadge(targetView.context.applicationContext, url, key, size)
             return
@@ -655,17 +568,15 @@ object EmoteManager {
                     }
                 }
             } else {
-                android.util.Log.e("EmoteManager", "❌ Failed to load APNG badge: $url")
-                pendingCallbacks.remove(key)
+                // Plain PNG/WebP or failed APNG decode: load statically rather than leave a gap in the line.
+                val ctx = pendingCallbacks[key]?.firstNotNullOfOrNull { it.first.get() }?.context
+                if (ctx != null) loadStaticBadge(ctx.applicationContext, url, key, size)
+                else pendingCallbacks.remove(key)
             }
         }
     }
 
-    /**
-     * Loads a badge as a static (non-animated) drawable via Glide. Used when badge
-     * animation is disabled — guarantees a visible first frame without relying on
-     * APNGDrawable's start()-driven decode (which would otherwise render blank).
-     */
+    /** For disabled badge animation: an unstarted APNGDrawable would render blank. */
     private fun loadStaticBadge(context: Context, url: String, key: String, size: Int) {
         val glideUrl = com.bumptech.glide.load.model.GlideUrl(
             url,
@@ -703,10 +614,7 @@ object EmoteManager {
             })
     }
 
-    /**
-     * Shared loading function specifically for Badges (subscriber badges, etc).
-     * Bypasses PNG URL check and directly attempts APNG load.
-     */
+    /** Skips the PNG URL check and goes straight to the APNG load. */
     fun loadBadgeSynchronized(
         @Suppress("UNUSED_PARAMETER") context: Context,
         url: String,
@@ -735,15 +643,13 @@ object EmoteManager {
         loadInternalApng(url, key, size)
     }
 
-    /**
-     * Shared loading function that uses sharedPendingCallbacks.
-     * Callbacks receive EmoteEntry so they can create their own sized ProxyDrawable.
-     */
+    /** Callbacks get the EmoteEntry so each can make its own sized proxy. */
     private fun loadInternalShared(
         context: Context,
         url: String,
         key: String,
-        masterSize: Int
+        masterSize: Int,
+        priority: com.bumptech.glide.Priority = com.bumptech.glide.Priority.NORMAL,
     ) {
         val target = object : CustomTarget<Drawable>(masterSize, masterSize) {
             override fun onResourceReady(resource: Drawable, transition: Transition<in Drawable>?) {
@@ -757,7 +663,6 @@ object EmoteManager {
                 )
                 emoteEntries[key] = newEntry
                 
-                // Notify all shared pending callbacks with the EmoteEntry
                 val callbacks = sharedPendingCallbacks.remove(key) ?: return
                 for ((viewRef, callback) in callbacks) {
                     if (viewRef.get() == null) continue
@@ -788,15 +693,15 @@ object EmoteManager {
         Glide.with(context.applicationContext)
             .asDrawable()
             .load(glideUrl)
-            .signature(ObjectKey("v12_shared_sync_$key")) // New version for shared system
+            .signature(ObjectKey("v12_shared_sync_$key"))
             .diskCacheStrategy(DiskCacheStrategy.DATA)
             .disallowHardwareConfig()
+            .priority(priority)
             .into(target)
     }
 
     fun unregisterViewer(view: View) {
-        // Actively remove all proxy drawables associated with this view
-        // This prevents "ghost viewers" from accumulating when RecyclerView recycles
+        // Prevents ghost viewers piling up as RecyclerView recycles rows.
         for (entry in emoteEntries.values) {
             synchronized(entry.viewers) {
                 entry.viewers.removeAll { proxy ->
@@ -810,63 +715,56 @@ object EmoteManager {
         }
     }
 
-    /**
-     * Renders text with [emote:id:name] tags into a TextView using animated spans.
-     */
-    /**
-     * Tracks pending emote loads per TextView to batch layout updates.
-     * Key = view identity hash, Value = remaining load count
-     */
     private val pendingEmoteLoads = java.util.WeakHashMap<View, java.util.concurrent.atomic.AtomicInteger>()
 
     fun renderEmoteText(textView: android.widget.TextView, content: String, emoteSize: Int) {
-        val matcher = EMOTE_PATTERN.matcher(content)
         val resultText = StringBuilder()
         val emotePlaceholders = mutableListOf<Triple<Int, String, String>>()
         var lastEnd = 0
 
-        while (matcher.find()) {
-            resultText.append(content.substring(lastEnd, matcher.start()))
-            val emoteId = matcher.group(1) ?: continue
-            val emoteName = matcher.group(2) ?: continue
+        for (tag in dev.xacnio.kciktv.shared.util.EmoteTags.find(content)) {
+            resultText.append(content.substring(lastEnd, tag.start))
+            val emoteId = tag.idText
+            val emoteName = tag.name
             val actualPosition = resultText.length
-            // Object Replacement Character (U+FFFC) is the standard for inline objects like spans
+            // U+FFFC (object replacement character) holds the span's place
             resultText.append("\uFFFC")
             emotePlaceholders.add(Triple(actualPosition, emoteId, emoteName))
-            lastEnd = matcher.end()
+            lastEnd = tag.end
         }
         resultText.append(content.substring(lastEnd))
 
         val spannable = android.text.SpannableStringBuilder(resultText.toString())
         textView.setText(spannable, android.widget.TextView.BufferType.SPANNABLE)
+        // A recycled row shows other text by the time an emote loads: that load is dropped.
+        val token = Any()
+        textView.setTag(dev.xacnio.kciktv.R.id.emote_render_token, token)
 
         if (emotePlaceholders.isEmpty()) return
 
-        // Track how many emotes are still loading so we do ONE layout refresh at the end
+        // Counted so the layout refreshes once, after the last emote loads
         val remaining = java.util.concurrent.atomic.AtomicInteger(emotePlaceholders.size)
         pendingEmoteLoads[textView] = remaining
 
         for ((pos, emoteId, _) in emotePlaceholders) {
             loadSynchronizedEmote(textView.context, emoteId, emoteSize, textView) { sharedDrawable ->
+                if (textView.getTag(dev.xacnio.kciktv.R.id.emote_render_token) !== token) return@loadSynchronizedEmote
                 try {
                     val currentText = textView.text
                     if (currentText is android.text.Spannable && pos < currentText.length) {
-                        // Use the custom CenterImageSpan with margin
                         val span = try {
                            dev.xacnio.kciktv.shared.ui.adapter.ChatAdapter.CenterImageSpan(sharedDrawable, 4)
                          } catch (e: Exception) {
                            android.text.style.ImageSpan(sharedDrawable, android.text.style.ImageSpan.ALIGN_BOTTOM)
                          }
                          
-                         // Remove any existing span at this position first
                          currentText.getSpans(pos, pos + 1, android.text.style.ImageSpan::class.java).forEach {
                              currentText.removeSpan(it)
                          }
                          currentText.setSpan(span, pos, pos + 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                          
-                         // Only do the expensive layout refresh once when ALL emotes are loaded
                          if (remaining.decrementAndGet() <= 0) {
-                             // Force layout update to solve the "top line invisible" bug
+                             // Rebuilding the text forces a relayout; otherwise the top line can stay invisible.
                              val fresh = android.text.SpannableStringBuilder()
                              fresh.append(currentText.toString())
                              val allSpans = currentText.getSpans(0, currentText.length, Any::class.java)
@@ -875,7 +773,6 @@ object EmoteManager {
                                  val end = currentText.getSpanEnd(s)
                                  val flags = currentText.getSpanFlags(s)
                                  
-                                 // Clone CenterImageSpan to avoid caching issues
                                  val newSpan = if (s is dev.xacnio.kciktv.shared.ui.adapter.ChatAdapter.CenterImageSpan) {
                                      dev.xacnio.kciktv.shared.ui.adapter.ChatAdapter.CenterImageSpan(s.drawable, s.rightMargin)
                                  } else {
@@ -886,7 +783,6 @@ object EmoteManager {
                              textView.text = ""
                              textView.setText(fresh, android.widget.TextView.BufferType.SPANNABLE)
                          } else {
-                             // Lightweight invalidate for intermediate loads
                              textView.invalidate()
                          }
                     } else {

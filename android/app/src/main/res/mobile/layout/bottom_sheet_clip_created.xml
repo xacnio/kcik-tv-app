@@ -129,30 +129,24 @@
         app:layout_constraintTop_toBottomOf="@id/clipUrlInputLayout">
 
         <com.google.android.material.button.MaterialButton
+            style="@style/Widget.KCIKTV.Button.Pill"
             android:id="@+id/btnOpenClip"
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_weight="1"
             android:layout_marginEnd="8dp"
-            android:backgroundTint="#333333"
             android:text="@string/open_clip"
-            android:textColor="@android:color/white"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            app:cornerRadius="8dp" />
+            android:textSize="16sp" />
 
         <com.google.android.material.button.MaterialButton
+            style="@style/Widget.KCIKTV.Button.Primary"
             android:id="@+id/btnShareClip"
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:backgroundTint="#53FC18"
             android:text="@string/clip_share"
-            android:textColor="@android:color/black"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            app:cornerRadius="8dp" />
+            android:textSize="16sp" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -14,21 +14,75 @@
             android:layout_height="wrap_content">
 
             <!-- Categories Shimmer -->
+            <!-- Categories: the grid of covers (item_browse_category_grid), browse_category_columns per row -->
             <LinearLayout
                 android:id="@+id/shimmerCategoriesContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="8dp"
+                android:paddingHorizontal="11dp"
+                android:paddingTop="8dp"
                 android:visibility="gone">
-                <include layout="@layout/item_shimmer_browse_category"/>
-                <include layout="@layout/item_shimmer_browse_category"/>
-                <include layout="@layout/item_shimmer_browse_category"/>
-                <include layout="@layout/item_shimmer_browse_category"/>
-                <include layout="@layout/item_shimmer_browse_category"/>
-                <include layout="@layout/item_shimmer_browse_category"/>
-                <include layout="@layout/item_shimmer_browse_category"/>
-                <include layout="@layout/item_shimmer_browse_category"/>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                        <include layout="@layout/item_shimmer_browse_category_grid" />
+                    </FrameLayout>
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Live List Shimmer -->
@@ -125,15 +179,16 @@
                 android:orientation="vertical"
                 android:paddingBottom="80dp"
                 android:clipToPadding="false"
+                android:paddingHorizontal="8dp"
                 android:visibility="gone">
-                <include layout="@layout/item_shimmer_clip_list"/>
-                <include layout="@layout/item_shimmer_clip_list"/>
-                <include layout="@layout/item_shimmer_clip_list"/>
-                <include layout="@layout/item_shimmer_clip_list"/>
-                <include layout="@layout/item_shimmer_clip_list"/>
-                <include layout="@layout/item_shimmer_clip_list"/>
-                <include layout="@layout/item_shimmer_clip_list"/>
-                <include layout="@layout/item_shimmer_clip_list"/>
+                <include layout="@layout/item_shimmer_media_card"/>
+                <include layout="@layout/item_shimmer_media_card"/>
+                <include layout="@layout/item_shimmer_media_card"/>
+                <include layout="@layout/item_shimmer_media_card"/>
+                <include layout="@layout/item_shimmer_media_card"/>
+                <include layout="@layout/item_shimmer_media_card"/>
+                <include layout="@layout/item_shimmer_media_card"/>
+                <include layout="@layout/item_shimmer_media_card"/>
             </LinearLayout>
         </FrameLayout>
     </ScrollView>

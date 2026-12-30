@@ -82,7 +82,7 @@
         android:layout_height="1dp"
         android:layout_marginHorizontal="20dp"
         android:layout_marginVertical="16dp"
-        android:background="#1AFFFFFF" />
+        android:background="@color/glass_hairline" />
 
     <!-- Links -->
     

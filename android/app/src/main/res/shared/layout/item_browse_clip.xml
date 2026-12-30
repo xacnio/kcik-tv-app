@@ -1,85 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A clip in a grid: a rounded 16:9 thumbnail with its chips, the text beneath it on the page. -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="4dp"
-    app:cardBackgroundColor="@color/background_card"
-    app:cardCornerRadius="8dp"
-    app:cardElevation="2dp"
-    app:rippleColor="#2053FC18">
+    app:cardBackgroundColor="@android:color/transparent"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="0dp"
+    app:rippleColor="#1AFFFFFF"
+    app:strokeWidth="0dp">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="2dp">
 
-        <!-- Thumbnail Container -->
-        <FrameLayout
-            android:id="@+id/thumbnailContainer"
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            app:layout_constraintDimensionRatio="16:9"
-            app:layout_constraintTop_toTopOf="parent">
+            android:layout_height="wrap_content">
 
-            <ImageView
-                android:id="@+id/clipThumbnail"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scaleType="fitCenter"
-                android:background="@android:color/black"
-                tools:ignore="ContentDescription" />
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/thumbnailCard"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                app:cardBackgroundColor="#000000"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="0dp"
+                app:layout_constraintDimensionRatio="16:9"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:strokeColor="#14FFFFFF"
+                app:strokeWidth="1dp">
 
-            <!-- Duration Badge -->
-            <TextView
-                android:id="@+id/durationBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="bottom|end"
-                android:layout_margin="4dp"
-                android:background="@drawable/bg_badge_dark"
-                android:fontFamily="sans-serif-medium"
-                android:paddingHorizontal="4dp"
-                android:paddingVertical="1dp"
-                android:text="00:30"
-                android:textColor="@android:color/white"
-                android:textSize="10sp"
-                tools:ignore="HardcodedText" />
+                <FrameLayout
+                    android:id="@+id/thumbnailContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent">
 
-            <!-- Mature Badge -->
-            <TextView
-                android:id="@+id/matureBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|start"
-                android:layout_margin="4dp"
-                android:background="@drawable/bg_badge_red"
-                android:fontFamily="sans-serif-medium"
-                android:paddingHorizontal="4dp"
-                android:paddingVertical="1dp"
-                android:text="@string/rating_18_plus"
-                android:textColor="@android:color/white"
-                android:textSize="9sp"
-                android:visibility="gone"
-                tools:visibility="visible"
-                tools:ignore="HardcodedText" />
+                    <ImageView
+                        android:id="@+id/clipThumbnail"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@android:color/black"
+                        android:scaleType="fitCenter"
+                        tools:ignore="ContentDescription" />
 
-        </FrameLayout>
+                    <TextView
+                        android:id="@+id/matureBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="top|start"
+                        android:layout_margin="8dp"
+                        android:background="@drawable/bg_live_chip"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingHorizontal="7dp"
+                        android:paddingVertical="2dp"
+                        android:text="@string/rating_18_plus"
+                        android:textColor="@android:color/white"
+                        android:textSize="10.5sp"
+                        android:visibility="gone"
+                        tools:visibility="visible" />
 
-        <!-- Info Container -->
+                    <TextView
+                        android:id="@+id/durationBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="bottom|end"
+                        android:layout_margin="8dp"
+                        android:background="@drawable/bg_thumb_chip"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingHorizontal="7dp"
+                        android:paddingVertical="2dp"
+                        android:textColor="@android:color/white"
+                        android:textSize="11sp"
+                        tools:text="0:30" />
+                </FrameLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
         <LinearLayout
             android:id="@+id/infoContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
             android:orientation="horizontal"
-            android:padding="8dp"
-            app:layout_constraintTop_toBottomOf="@id/thumbnailContainer">
+            android:paddingHorizontal="2dp">
 
-            <!-- Channel Avatar -->
             <ImageView
                 android:id="@+id/channelAvatar"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:background="@drawable/bg_circle_placeholder"
                 android:scaleType="centerCrop"
                 tools:ignore="ContentDescription" />
@@ -87,11 +101,10 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:layout_marginStart="8dp"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
-                <!-- Clip Title -->
                 <TextView
                     android:id="@+id/clipTitle"
                     android:layout_width="match_parent"
@@ -100,33 +113,32 @@
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="2"
                     android:text="@string/video_default_title"
-                    android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
+                    android:textColor="#FFFFFF"
+                    android:textSize="13.5sp" />
 
-                <!-- Channel Name -->
                 <TextView
                     android:id="@+id/channelName"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:layout_marginTop="2dp"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp"
+                    android:textColor="#C7FFFFFF"
+                    android:textSize="12sp"
                     tools:text="channelName" />
 
-                <!-- Stats Row -->
                 <TextView
                     android:id="@+id/clipStats"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:textColor="#666666"
-                    android:textSize="10sp"
-                    tools:text="clipStats" />
-
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#8C9099"
+                    android:textSize="11.5sp"
+                    tools:text="12K views - 2 days ago" />
             </LinearLayout>
         </LinearLayout>
-    </androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

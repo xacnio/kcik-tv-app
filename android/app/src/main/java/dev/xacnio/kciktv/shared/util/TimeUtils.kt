@@ -1,20 +1,10 @@
-/**
- * File: TimeUtils.kt
- *
- * Description: Utility helper class providing static methods for Time.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.util
 
 import android.content.Context
 import dev.xacnio.kciktv.R
 
 object TimeUtils {
-    /**
-     * Formats duration in minutes into human readable string (e.g. "2d 5h 30m")
-     */
+    /** e.g. "2d 5h 30m". */
     fun formatDuration(context: Context, totalMinutes: Int): String {
         if (totalMinutes <= 0) return ""
 
@@ -31,9 +21,7 @@ object TimeUtils {
         return parts.joinToString(" ")
     }
 
-    /**
-     * Formats slow mode duration in seconds into human readable string (e.g. "1m 30s" or "30s")
-     */
+    /** e.g. "1m 30s". */
     fun formatSlowModeDuration(context: Context, totalSeconds: Int): String {
         if (totalSeconds <= 0) return ""
 
@@ -44,16 +32,13 @@ object TimeUtils {
         if (minutes > 0) parts.add(context.getString(R.string.duration_minutes, minutes))
         if (seconds > 0) parts.add(context.getString(R.string.duration_seconds, seconds))
         
-        // Fallback for exactly 0 seconds if the logic above results in empty
         if (parts.isEmpty() && totalSeconds == 0) {
             parts.add(context.getString(R.string.duration_seconds, 0))
         }
 
         return parts.joinToString(" ")
     }
-    /**
-     * Formats remaining time in milliseconds into localized human readable string (e.g. "1d 2h 30m 15s")
-     */
+    /** Localized, e.g. "1d 2h 30m 15s". */
     fun formatRemainingTime(context: Context, remainingMs: Long): String {
         if (remainingMs <= 0) return ""
 
@@ -71,38 +56,13 @@ object TimeUtils {
         return parts.joinToString(" ")
     }
     
-    /**
-     * Parses ISO date string to milliseconds
-     */
-
     fun parseIso8601ToMillis(isoDateString: String?): Long? {
         if (isoDateString.isNullOrEmpty()) return null
-        val cleaned = if (isoDateString.contains(".")) {
-             isoDateString.substringBefore(".") + "Z"
-        } else {
-             isoDateString
-        }
-        
-        // Try ISO format
-        try {
-            val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
-            format.timeZone = java.util.TimeZone.getTimeZone("UTC")
-            return format.parse(cleaned)?.time
-        } catch (e: Exception) {
-            // Try SQL format (yyyy-MM-dd HH:mm:ss)
-            try {
-                val format = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-                format.timeZone = java.util.TimeZone.getTimeZone("UTC")
-                return format.parse(isoDateString)?.time
-            } catch (e2: Exception) {
-                return null
-            }
-        }
+        // The Rust core's parser (ISO with or without fraction/offset, and `yyyy-MM-dd HH:mm:ss`); whole seconds.
+        val millis = uniffi.kciktv_mobile.parseIsoMillis(isoDateString) ?: return null
+        return Math.floorDiv(millis, 1000L) * 1000L
     }
 
-    /**
-     * Converts a timestamp to relative time like "2 hours ago"
-     */
     fun getRelativeTimeSpan(context: Context, timeMillis: Long): String {
         val now = System.currentTimeMillis()
         val diff = now - timeMillis
@@ -124,9 +84,6 @@ object TimeUtils {
         }
     }
 
-    /**
-     * Converts an ISO date string to relative time like "2 hours ago"
-     */
     fun getRelativeTimeSpan(context: Context, isoDateString: String?): String {
         val time = parseIso8601ToMillis(isoDateString) ?: return ""
         return getRelativeTimeSpan(context, time)

@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0E0E0E"
+    android:background="@color/page_bg"
     android:clickable="true"
     android:focusable="true">
 
@@ -14,7 +14,7 @@
         android:layout_height="56dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingHorizontal="8dp"
+        android:paddingHorizontal="12dp"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -23,7 +23,7 @@
             android:id="@+id/btnDropsBack"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:background="@drawable/bg_round_button"
             android:padding="10dp"
             android:src="@drawable/ic_arrow_back"
             android:contentDescription="@string/back"
@@ -32,11 +32,11 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="12dp"
             android:text="@string/drops_title"
             android:textColor="@color/white"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:textSize="20sp"
+            android:fontFamily="sans-serif-medium" />
 
         <View
             android:layout_width="0dp"
@@ -47,7 +47,7 @@
             android:id="@+id/btnDropsClose"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:background="@drawable/bg_round_button"
             android:padding="10dp"
             android:src="@drawable/ic_close"
             android:contentDescription="@string/close"
@@ -57,8 +57,8 @@
     <View
         android:id="@+id/dropsHeaderDivider"
         android:layout_width="0dp"
-        android:layout_height="1dp"
-        android:background="#262626"
+        android:layout_height="1px"
+        android:background="@color/glass_hairline"
         app:layout_constraintTop_toBottomOf="@id/dropsHeader"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
@@ -79,24 +79,28 @@
             android:id="@+id/dropsTabActive"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="24dp"
+            android:layout_marginEnd="8dp"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="7dp"
             android:text="@string/drops_tab_active"
             android:textColor="#53FC18"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textSize="14sp"
+            android:fontFamily="sans-serif-medium" />
 
         <TextView
             android:id="@+id/dropsTabEnded"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="7dp"
             android:text="@string/drops_tab_ended"
             android:textColor="#888888"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textSize="14sp"
+            android:fontFamily="sans-serif-medium" />
     </LinearLayout>
 
     <!-- Pull down to reload campaigns and progress -->
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    <dev.xacnio.kciktv.mobile.ui.glass.GlassRefreshLayout
         android:id="@+id/dropsSwipeRefresh"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -113,7 +117,7 @@
             android:paddingBottom="24dp"
             android:clipToPadding="false"
             android:scrollbars="none" />
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+    </dev.xacnio.kciktv.mobile.ui.glass.GlassRefreshLayout>
 
     <include
         android:id="@+id/dropsShimmer"

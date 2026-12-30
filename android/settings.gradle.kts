@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "KCIKTV"
 include(":app")
+// Pine built from source with 16 KB-aligned native code (see pine/NOTICE.md).
+include(":pine")

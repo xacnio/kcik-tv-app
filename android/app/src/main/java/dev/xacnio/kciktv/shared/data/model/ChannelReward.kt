@@ -1,12 +1,3 @@
-/**
- * File: ChannelReward.kt
- *
- * Description: Models for the moderator-facing reward queue feature. The shapes mirror the
- * Kick.com `api/v2/channels/{slug}/rewards` and `api/v2/channels/{slug}/redemptions` responses.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

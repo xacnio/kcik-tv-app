@@ -1,11 +1,3 @@
-/**
- * File: ChannelSessionManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Channel Session.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.session
 
 import android.util.Log
@@ -25,8 +17,7 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
 
     private val TAG = "ChannelSessionManager"
 
-    // Set by ChannelLoadManager when it pre-fetches these calls in parallel with getChannelDetails.
-    // Consumed (and cleared) at the start of startChannelSession to avoid duplicate network calls.
+    // Prefetched by ChannelLoadManager alongside getChannelDetails; consumed and cleared by startChannelSession.
     var pendingChatInfoDeferred: Deferred<Result<ChannelRepository.ChatInfo>>? = null
     var pendingUserMeDeferred: Deferred<Result<ChannelUserMeResponse>>? = null
 
@@ -42,15 +33,14 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
         activity.chatConnectionManager.disconnect()
         activity.overlayManager.disconnectViewerWebSocket()
 
-        // Reset slow mode for the new account (old account's send time is irrelevant)
+        // The old account's last send time doesn't apply to slow mode.
         state.lastMessageSentMillis = 0
         state.stopSlowModeCountdown()
 
-        // Reconnect chat and viewer WebSockets with the new account's token
         activity.chatConnectionManager.connectToChat(prefs.authToken ?: "", chatroomId, channelId, channel.livestreamId)
         activity.startViewerWebSocket(channelId.toString(), channel.slug, channel.livestreamId?.toString())
 
-        // Fetch /me in background to update mod/subscription/ban status
+        // /me carries mod, subscription and ban status.
         if (prefs.isLoggedIn && prefs.authToken != null) {
             activity.isCheckingBanStatus = true
             activity.runOnUiThread { activity.updateChatLoginState() }
@@ -110,7 +100,7 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
             activity.runOnUiThread { activity.updateChatLoginState() }
         }
 
-        // Reload emotes silently (no shimmer, no message clear)
+        // Silent: no shimmer, no message clear.
         activity.lifecycleScope.launch {
             activity.emotePanelManager.loadChannelEmotes(channel.slug)
         }
@@ -121,29 +111,28 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
         val prefs = activity.prefs
         val state = activity.chatStateManager
         
-        // Disconnect old chat
         activity.userMeJob?.cancel()
         activity.chatConnectionManager.disconnect()
         activity.overlayManager.disconnectViewerWebSocket()
         activity.chatUiManager.reset()
-        // Messages cleared in reset(), redundant clear removed
         
-        // Clear any previous chat error
         activity.currentChatErrorMessage = null
         binding.chatErrorContainer.visibility = View.GONE
         
-        // Reset ChatStateManager for new channel (clears chatroom, user state, etc.)
         state.resetForNewChannel()
-        // Activity-level poll field
         activity.currentPoll = null
         activity.overlayManager.resetForNewChannel()
         activity.rewardQueueManager.resetForChannel(channel.slug)
+        activity.chatSettingsSheetManager.warmUp()
         activity.activityFeedManager.resetCache()
         activity.modLogManager.resetCache()
 
-        // Clear stale emote categories immediately so the quick bar shows shimmer
-        // (not the previous channel's emotes) while the new session loads
+        // Clear now so the quick bar shows shimmer, not the previous channel's emotes.
         activity.emotePanelManager.resetForNewChannel()
+        // Show the emote list cached on disk now; loadChannelEmotes then only refreshes it.
+        activity.lifecycleScope.launch {
+            activity.emotePanelManager.preloadCachedEmotes(channel.slug)
+        }
         if (prefs.isLoggedIn) {
             binding.quickEmoteBarContainer.visibility = View.VISIBLE
             binding.quickEmoteShimmer.root.visibility = View.VISIBLE
@@ -159,12 +148,10 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
         binding.restorePoll.visibility = View.GONE
         activity.updateChatOverlayState()
         
-        // Show Loading Bar
         binding.chatShimmer.root.visibility = View.VISIBLE
         binding.chatRecyclerView.visibility = View.GONE
         binding.emptyChatText.visibility = View.GONE
 
-        // Reset mod/ban state and hide mod UI immediately for the new channel
         activity.isModeratorOrOwner = false
         activity.isChannelOwner = false
         activity.isBannedFromCurrentChannel = false
@@ -174,7 +161,7 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
         binding.modLogButton.visibility = View.GONE
         binding.chatBannedOverlay.visibility = View.GONE
 
-        // Fire /me immediately, parallel to getChatInfo — only needs channel slug
+        // Fire /me now, in parallel with getChatInfo; it only needs the slug.
         activity.isCheckingBanStatus = prefs.isLoggedIn && prefs.authToken != null
         activity.updateChatLoginState()
         if (prefs.isLoggedIn && prefs.authToken != null) {
@@ -260,15 +247,13 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
                     ?: activity.repository.getChatInfo(channel.slug, activity.prefs.authToken)
                 result.onSuccess { chatInfo ->
                     state.subscriberBadges = chatInfo.subscriberBadges
-                    activity.sentMessageRefs.clear() // Clear queue on channel change
+                    activity.sentMessageRefs.clear()
                     
-                    // Update numeric channel ID for emote locking logic
                     activity.runOnUiThread {
-                        // Show Quick Emote Shimmer (only for logged in users)
+                        // The bar was already put in its loading state when the session started and
+                        // may be showing the cached emotes by now: don't throw it back to the shimmer.
                         if (prefs.isLoggedIn) {
                             binding.quickEmoteBarContainer.visibility = View.VISIBLE
-                            binding.quickEmoteShimmer.root.visibility = View.VISIBLE
-                            binding.quickEmoteRecyclerView.visibility = View.GONE
                         } else {
                             binding.quickEmoteBarContainer.visibility = View.GONE
                         }
@@ -307,14 +292,12 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
                         }
                     }
                     
-                    // Update uptime from chatInfo if available
                     chatInfo.startTimeMillis?.let {
                         activity.playbackStatusManager.streamCreatedAtMillis = it
                         activity.playbackStatusManager.updateUptimeDisplay()
                     }
 
-                    // Follow status from chatInfo (used for updateContextualChannelInfo below);
-                    // authoritative value comes from the parallel /me call via activity.currentIsFollowing
+                    // The authoritative value comes from the parallel /me call (activity.currentIsFollowing).
                     var isFollowing = chatInfo.isFollowing
 
                     // If offline and owner, fetch fresh metadata from stream-info API
@@ -331,7 +314,6 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
                                             categorySlug = info.category?.slug ?: old.categorySlug,
                                             categoryId = info.category?.id ?: old.categoryId
                                         )
-                                        // Update the main UI fields if this is still the current channel
                                         if (activity.currentChannelIndex == index) {
                                             binding.infoStreamTitle.text = activity.allChannels[index].title
                                             binding.infoCategoryName.text = activity.allChannels[index].categoryName ?: activity.getString(R.string.off)
@@ -348,21 +330,17 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
                         activity.updateContextualChannelInfo(channel.username, chatInfo.verified, chatInfo.followersCount, isFollowing)
                     }
 
-                    // Check subscription status and fetch user identity if logged in
-                    // Load chat identity using manager
                     activity.currentChannelId = chatInfo.channelId
                     activity.chatIdentityManager.fetchChatIdentity(chatInfo.channelId)
 
-                    // Load emotes for this channel
                     launch {
                         activity.emotePanelManager.loadChannelEmotes(channel.slug)
                     }
 
                     activity.runOnUiThread {
-                        // Reset disconnection state for new channel - don't show messages on first connect
+                        // Don't show reconnect messages on the first connect.
                         activity.chatWasDisconnected = false
                         
-                        // Start buffering via Manager
                         activity.chatUiManager.startFlushing()
 
                         Log.d(TAG, "Initiating chat connection: chatroom=${chatInfo.chatroomId}, channel=${chatInfo.channelId}")
@@ -372,16 +350,14 @@ class ChannelSessionManager(private val activity: MobilePlayerActivity) {
                             activity.chatAdapter.setSubscriberBadges(state.subscriberBadges)
                         }
 
-                        // Load chat history using manager
                         activity.chatUiManager.loadChatHistory(chatInfo.channelId)
                         
-                        // Fetch Loyalty Points and Pinned Gifts
                         activity.runOnUiThread {
                             activity.fetchLoyaltyPoints()
                             activity.overlayManager.fetchPinnedGifts(chatInfo.channelId)
+                            activity.leaderboardSheetManager.loadStrip(chatInfo.channelId)
                         }
 
-                        // Start Viewer WebSocket
                         activity.startViewerWebSocket(chatInfo.channelId.toString(), channel.slug, channel.livestreamId?.toString())
                     }
                 }

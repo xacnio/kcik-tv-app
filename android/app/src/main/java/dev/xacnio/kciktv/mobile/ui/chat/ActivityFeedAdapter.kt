@@ -142,7 +142,6 @@ class ActivityFeedAdapter(private val context: Context) :
                         context.getString(R.string.activity_feed_celebrates, total)
                     else
                         context.getString(R.string.activity_feed_celebrates_plural, total)
-                    // Colorize "X month(s)" part
                     val monthToken = if (total == 1) "$total month" else "$total months"
                     subtitle.text = colorizeToken(baseStr, monthToken, GREEN_COLOR)
                     subtitle.visibility = View.VISIBLE

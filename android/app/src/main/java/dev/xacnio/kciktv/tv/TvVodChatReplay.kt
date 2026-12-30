@@ -1,13 +1,3 @@
-/**
- * File: TvVodChatReplay.kt
- *
- * Description: Chat replay for TV VOD / clip playback. Fetches historical chat around the
- * playback position (one minute ahead) and adds messages to a [ChatAdapter] as the video
- * reaches their time. A jump in the position (seek) clears the chat and refetches.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.tv
 
 import android.os.Handler
@@ -89,7 +79,6 @@ class TvVodChatReplay(
         lastPositionMs = pos
         if (bufferedUntilMs == 0L) bufferedUntilMs = now
 
-        // Show everything whose time has come.
         val due = mutableListOf<ChatMessage>()
         val it = pending.entries.iterator()
         while (it.hasNext()) {

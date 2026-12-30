@@ -1,20 +1,3 @@
-/**
- * File: ThermalMonitor.kt
- *
- * Description: Process-wide thermal pressure level. Hosts UI components read
- * `ThermalMonitor.level` to decide whether to skip optional animations (floating
- * emotes, combo bump effects) and to lengthen the chat flush interval. This
- * never touches stream quality — only auxiliary work that contributes to heat.
- *
- * Mapping (Android Q+ `PowerManager.OnThermalStatusChangedListener`):
- *   NONE, LIGHT       -> 0  (normal: no throttling)
- *   MODERATE          -> 1  (suspend floating emotes & combo bumps)
- *   SEVERE and above  -> 2  (also lengthen chat flush)
- *
- * Pre-Q devices stay at level 0 forever (no API).
- *
- * Author: Xacnio
- */
 package dev.xacnio.kciktv.shared.util
 
 import android.content.Context
@@ -31,16 +14,12 @@ object ThermalMonitor {
 
     private var listener: PowerManager.OnThermalStatusChangedListener? = null
 
-    /**
-     * Idempotent: subsequent calls with the same Context replace the listener
-     * (avoids leaking multiple registrations if the activity is recreated).
-     */
+    /** Idempotent: calling again replaces the previous listener. */
     fun start(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE)
             as? PowerManager ?: return
 
-        // Tear down any previous registration first.
         stop(context)
 
         val l = PowerManager.OnThermalStatusChangedListener { status ->

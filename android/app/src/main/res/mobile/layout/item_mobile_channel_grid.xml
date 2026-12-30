@@ -6,11 +6,11 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="4dp"
-    app:cardBackgroundColor="#1a1a1a"
-    app:cardCornerRadius="0dp"
-    app:cardElevation="1dp"
-    app:strokeWidth="0dp"
-    app:strokeColor="#53fc18">
+    app:cardBackgroundColor="@color/glass_surface"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="0dp"
+    app:strokeWidth="1px"
+    app:strokeColor="@color/glass_hairline">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -21,7 +21,7 @@
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardCornerRadius="8dp"
+            app:cardCornerRadius="14dp"
             app:cardElevation="0dp"
             app:cardBackgroundColor="#2a2a2a">
 

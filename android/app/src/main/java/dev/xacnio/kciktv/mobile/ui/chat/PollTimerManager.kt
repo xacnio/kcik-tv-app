@@ -1,13 +1,3 @@
-/**
- * File: PollTimerManager.kt
- *
- * Description: Handles the countdown timer logic for active polls.
- * It manages the visual progress bar and timer text updates, ensuring the UI reflects
- * the remaining time and triggers completion states when the poll ends.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.os.Handler
@@ -24,10 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-/**
- * Manages poll timer logic including starting, stopping, and handling poll completion.
- * Extracted from MobilePlayerActivity for better code organization.
- */
 class PollTimerManager(
     private val activity: MobilePlayerActivity,
     private val binding: ActivityMobilePlayerBinding,
@@ -37,11 +23,8 @@ class PollTimerManager(
     private val chatStateManager: ChatStateManager,
     private val mainHandler: Handler
 ) {
-    // The poll countdown displays mm:ss; visually 5 Hz is indistinguishable from 20 Hz,
-    // so use 200 ms ticks instead of 50 ms. In Low Battery mode we drop to 500 ms —
-    // still imperceptible on a mm:ss display, but halves Choreographer wakeups.
-    // Backed by the main looper Handler (no extra thread + no per-tick runOnUiThread
-    // post compared to java.util.Timer).
+    // mm:ss display, so 200 ms ticks (500 ms in Low Battery mode) look the same as 50 ms
+    // with far fewer Choreographer wakeups.
     private val TICK_MS: Long get() = if (prefs.lowBatteryModeEnabled && prefs.batterySaverSlowTimers) 500L else 200L
     private var activeTickRunnable: Runnable? = null
     private var pollAutoHideRunnable: Runnable? = null
@@ -51,9 +34,6 @@ class PollTimerManager(
         activeTickRunnable = null
     }
 
-    /**
-     * Start the poll countdown timer
-     */
     fun startPollTimer() {
         stopPollTimer()
         chatStateManager.isPollCompleting = false
@@ -87,9 +67,7 @@ class PollTimerManager(
         mainHandler.post(tick)
     }
 
-    /**
-     * Handle poll completion - show results and schedule auto-hide
-     */
+    /** Shows results, then schedules auto-hide. */
     fun handlePollCompletion(poll: PollData) {
         if (chatStateManager.isPollCompleting) return
         chatStateManager.isPollCompleting = true
@@ -99,7 +77,7 @@ class PollTimerManager(
         binding.pollStatusText.text = activity.getString(R.string.poll_result_title)
         binding.pollDurationProgress.visibility = View.VISIBLE
 
-        // Re-render UI to hide non-winners (Winners only)
+        // Re-render to show only the winners
         val resultPoll = poll.copy(remaining = 0)
         activity.updatePollUI(resultPoll)
 
@@ -128,17 +106,11 @@ class PollTimerManager(
         mainHandler.post(tick)
     }
 
-    /**
-     * Stop the poll timer
-     */
     fun stopPollTimer() {
         cancelActiveTick()
         pollAutoHideRunnable?.let { mainHandler.removeCallbacks(it) }
     }
 
-    /**
-     * Vote in the current poll
-     */
     fun voteInPoll(optionId: Int) {
         val slug = activity.currentChannel?.slug ?: return
         val token = prefs.authToken ?: return

@@ -1,92 +1,139 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Top of the collectibles page: the blurb, an inventory card with a progress rail, and the
+     All / Unlocked filter beside the sort control. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:paddingHorizontal="4dp">
 
-    <!-- Intro blurb -->
     <TextView
         android:id="@+id/collectiblesDescription"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="18dp"
-        android:paddingHorizontal="4dp"
+        android:layout_marginTop="14dp"
+        android:lineSpacingExtra="3dp"
         android:text="@string/collectibles_description"
-        android:textColor="#AAAAAA"
-        android:textSize="13sp"
-        android:lineSpacingExtra="3dp" />
+        android:textColor="#8C9099"
+        android:textSize="13.5sp" />
 
-    <!-- Inventory summary + sort control -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:paddingHorizontal="4dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_settings_group"
+        android:orientation="vertical"
+        android:padding="14dp">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/collectibles_inventory"
+                    android:textColor="@color/white"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/collectiblesInventoryCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textColor="#8C9099"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
 
             <TextView
+                android:id="@+id/collectiblesInventoryPercent"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/collectibles_inventory"
-                android:textColor="@color/white"
-                android:textSize="16sp"
+                android:fontFeatureSettings="tnum"
+                android:textColor="#53FC18"
+                android:textSize="18sp"
                 android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/collectiblesInventoryCount"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textColor="#808080"
-                android:textSize="12sp" />
         </LinearLayout>
 
+        <ProgressBar
+            android:id="@+id/collectiblesInventoryProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="12dp"
+            android:max="1000"
+            android:progressDrawable="@drawable/bg_level_progress" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
         <TextView
+            android:id="@+id/collectiblesFilterAll"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="@string/collectibles_sort_by"
-            android:textColor="#AAAAAA"
-            android:textSize="12sp" />
+            android:layout_height="34dp"
+            android:background="@drawable/bg_glass_chip"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center"
+            android:paddingHorizontal="14dp"
+            android:textColor="@color/white"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/collectiblesFilterOwned"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_glass_chip"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center"
+            android:paddingHorizontal="14dp"
+            android:textColor="@color/white"
+            android:textSize="13sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
         <LinearLayout
             android:id="@+id/collectiblesSortButton"
             android:layout_width="wrap_content"
             android:layout_height="34dp"
-            android:background="@drawable/bg_sort_button"
-            android:orientation="horizontal"
+            android:background="@drawable/bg_glass_chip"
             android:gravity="center_vertical"
-            android:paddingHorizontal="12dp">
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="10dp">
 
             <TextView
                 android:id="@+id/collectiblesSortLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/white"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textSize="13sp" />
 
             <ImageView
                 android:layout_width="14dp"
                 android:layout_height="14dp"
                 android:layout_marginStart="6dp"
+                android:importantForAccessibility="no"
                 android:src="@drawable/ic_chevron_down"
-                app:tint="#FFFFFF" />
+                app:tint="#8C9099" />
         </LinearLayout>
     </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="14dp"
-        android:background="#262626" />
-
 </LinearLayout>

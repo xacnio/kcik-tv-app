@@ -1,11 +1,3 @@
-/**
- * File: CreatePredictionBottomSheet.kt
- *
- * Description: Bottom Sheet implementation for displaying Create Prediction Bottom content.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.dialog
 
 import android.os.Bundle
@@ -85,10 +77,8 @@ class CreatePredictionBottomSheet : BottomSheetDialogFragment() {
                 behavior.skipCollapsed = true
                 behavior.isDraggable = false
                 
-                // Make the sheet fit properly with keyboard
                 sheet.fitsSystemWindows = true
             }
-            // Use ADJUST_PAN to push the entire dialog above the keyboard
             d.window?.setSoftInputMode(
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN or 
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
@@ -110,7 +100,7 @@ class CreatePredictionBottomSheet : BottomSheetDialogFragment() {
         val durationAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_item, durationOptions)
         durationAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         durationSpinner.adapter = durationAdapter
-        durationSpinner.setSelection(2) // Default: 2 dakika
+        durationSpinner.setSelection(2) // 2 minutes
 
         btnClose.setOnClickListener { dismiss() }
 

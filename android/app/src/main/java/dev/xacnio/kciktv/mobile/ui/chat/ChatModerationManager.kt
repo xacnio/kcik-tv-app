@@ -1,13 +1,3 @@
-/**
- * File: ChatModerationManager.kt
- *
- * Description: Facilitates moderation actions for privileged users.
- * It implements functionality for pinning messages, deleting messages, timing out users,
- * and banning users, handling both the UI confirmation interactions and the API requests.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.app.AlertDialog
@@ -21,15 +11,11 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-/**
- * Manages chat moderation actions: Pin, Delete, Timeout, Ban.
- */
 class ChatModerationManager(private val activity: MobilePlayerActivity) {
 
     private val prefs get() = activity.prefs
     private val repository get() = activity.repository
     private val currentChannel get() = activity.currentChannel
-    // Access currentChatroom via ChatStateManager to ensure we get the latest state
     private val currentChatroom get() = activity.chatStateManager.currentChatroom
 
     fun pinMessageToChannel(message: ChatMessage) {
@@ -48,7 +34,6 @@ class ChatModerationManager(private val activity: MobilePlayerActivity) {
         val slug = currentChannel?.slug ?: return
         val chatroomId = currentChatroom?.id ?: 0
 
-        // Construct message JSON for pinning
         val messageJson = """
         {
             "id": "${message.id}",
@@ -127,23 +112,71 @@ class ChatModerationManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    fun showBanConfirmationDialog(username: String) {
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.mod_ban_confirm_title)
-            .setMessage(activity.getString(R.string.mod_ban_confirm_msg, username))
-            .setPositiveButton(R.string.confirm) { _, _ ->
-                banUserFromChat(username)
+    /** Asks before banning, with the option to cross-ban in every channel the viewer moderates.
+     *  [withReason] opens a reason field (long press on Ban); null [slug] means the player's channel. */
+    fun showBanConfirmationDialog(username: String, slug: String? = null, withReason: Boolean = false) {
+        val sheet = dev.xacnio.kciktv.mobile.ui.chats.SecureSheet.open(
+            activity,
+            activity.getString(if (withReason) R.string.ban_with_reason else R.string.mod_ban_confirm_title),
+            activity.getString(R.string.mod_ban_confirm_msg, username),
+            R.drawable.ic_block,
+            dev.xacnio.kciktv.mobile.ui.chats.SecureSheet.RED,
+        )
+        val origin = slug?.takeIf { it.isNotEmpty() } ?: currentChannel?.slug
+        val reasonField = if (withReason) {
+            dev.xacnio.kciktv.mobile.ui.chats.SecureSheet.field(
+                activity,
+                activity.getString(R.string.xban_reason),
+                activity.getString(R.string.ban_reason_hint),
+                R.drawable.ic_chat_write,
+            ).also {
+                it.edit.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                dev.xacnio.kciktv.mobile.ui.chats.SecureSheet.add(sheet, it.view, 16f)
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        } else null
+        if (origin != null) {
+            dev.xacnio.kciktv.mobile.ui.chats.SecureSheet.add(
+                sheet,
+                dev.xacnio.kciktv.mobile.ui.chats.SecureSheet.button(activity, activity.getString(R.string.xban_title), icon = R.drawable.ic_shield).apply {
+                    setOnClickListener {
+                        sheet.dismiss()
+                        CrossBanSheet.show(activity, username, origin, reasonField?.text.orEmpty())
+                    }
+                    layoutParams = android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, (46 * activity.resources.displayMetrics.density).toInt())
+                    // How many channels it would reach, once Kick's list is in.
+                    val button = this
+                    val token = prefs.authToken
+                    if (token != null) activity.lifecycleScope.launch {
+                        CrossBanSheet.channels(token, prefs.username.orEmpty().lowercase()).onSuccess { list ->
+                            button.text = activity.getString(R.string.xban_with_count, CrossBanSheet.count(list, origin))
+                        }
+                    }
+                },
+                18f,
+            )
+        }
+        dev.xacnio.kciktv.mobile.ui.chats.SecureSheet.actions(
+            sheet,
+            activity.getString(R.string.cancel),
+            activity.getString(R.string.mod_ban_confirm_title),
+            dev.xacnio.kciktv.mobile.ui.chats.SecureSheet.RED,
+        ) {
+            sheet.dismiss()
+            banUserFromChat(username, slug, reasonField?.text)
+        }
+        sheet.show()
+        if (reasonField != null) {
+            sheet.dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+            reasonField.edit.requestFocus()
+        }
     }
 
-    fun banUserFromChat(username: String) {
+    fun banUserFromChat(username: String, channel: String? = null, reason: String? = null) {
         val token = prefs.authToken ?: return
-        val slug = currentChannel?.slug ?: return
+        val slug = channel?.takeIf { it.isNotEmpty() } ?: currentChannel?.slug ?: return
         
         activity.lifecycleScope.launch {
-            repository.banUser(slug, username, token).onSuccess {
+            repository.banUser(slug, username, token, reason).onSuccess {
                 activity.runOnUiThread {
                     Toast.makeText(activity, activity.getString(R.string.mod_ban_success, username), Toast.LENGTH_SHORT).show()
                 }

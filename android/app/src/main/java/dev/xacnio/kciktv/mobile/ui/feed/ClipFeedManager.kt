@@ -1,13 +1,3 @@
-/**
- * File: ClipFeedManager.kt
- *
- * Description: Manages the TikTok-style vertical clip feed experience.
- * It handles the ViewPager2 setup, a 3-player system for seamless playback and preloading,
- * pagination of clips, and user interactions like mute, share, and channel navigation.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.feed
 
 import android.content.Intent
@@ -35,15 +25,7 @@ import dev.xacnio.kciktv.shared.data.api.RetrofitClient
 import dev.xacnio.kciktv.shared.data.model.ChannelClip
 import dev.xacnio.kciktv.shared.data.model.ChannelItem
 
-/**
- * Manager class for TikTok-style vertical clip feed.
- * Allows swiping up/down to navigate between clips.
- * 
- * Uses a 3-player system:
- * - Current player: plays current clip
- * - Previous player: keeps previous clip ready for back navigation
- * - Next player: preloads next clip for instant forward navigation
- */
+/** Vertical clip feed; three players keep the current, previous and next clips ready. */
 class ClipFeedManager(private val activity: MobilePlayerActivity) {
     
     private val binding = activity.binding
@@ -53,22 +35,19 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
     private var feedAdapter: ClipFeedAdapter? = null
     private var clipsList = mutableListOf<ClipPlayDetails>()
     
-    // 3-player system
     private var player1: Player? = null
     private var player2: Player? = null
     private var player3: Player? = null
     
-    // Track which position each player is assigned to (-1 = idle/unassigned)
+    // Position each player serves (-1 = idle)
     private var player1Position = -1
     private var player2Position = -1
     private var player3Position = -1
     
-    // Current position and settings
     private var currentPosition = -1
     private var isMuted = false
     private var isAutoScrollEnabled = false
     
-    // Pagination state
     private var nextCursor: String? = null
     private var isLoading = false
     private var hasMore = true
@@ -78,33 +57,26 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
     private var currentChannelSlug: String? = null
     private var currentCategorySlug: String = "all"
     
-    // Filter state
     private var currentClipsSort = "view" // date, view
     private var currentClipsTime = "day"  // day, week, month, all
     
-    // Cache for last frames
     private val lastFrameCache = ConcurrentHashMap<Int, Bitmap>()
     
-    // Preload jobs for cancellation
     private var preloadNextJob: Job? = null
     private var preloadPrevJob: Job? = null
     
-    // Feed is "active" (loaded but may be hidden temporarily)
+    // Loaded, but may be hidden for a while
     var isFeedActive = false
         private set
     
-    // Feed is truly visible on screen (used for back press handling)
+    // Actually on screen (back press handling)
     val isFeedVisible: Boolean
         get() = isFeedActive && feedBinding?.root?.visibility == View.VISIBLE
 
     val feedRootView: View? get() = feedBinding?.root
     
-    // Track if playback was paused by lifecycle (app going to background)
     private var wasPausedByLifecycle = false
     
-    /**
-     * Called when the activity goes to background. Pauses video playback.
-     */
     fun onPause() {
         if (isFeedVisible && currentPosition >= 0) {
             val playerPair = getPlayerForPosition(currentPosition)
@@ -117,9 +89,7 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    /**
-     * Called when the activity comes to foreground. Resumes video playback if it was paused by lifecycle.
-     */
+    /** Resumes only if [onPause] paused it. */
     fun onResume() {
         if (isFeedVisible && wasPausedByLifecycle && currentPosition >= 0) {
             val playerPair = getPlayerForPosition(currentPosition)
@@ -129,9 +99,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    /**
-     * Opens the clip feed with the provided list of clips.
-     */
     fun openFeed(
         clips: List<ClipPlayDetails>, 
         startIndex: Int = 0, 
@@ -185,15 +152,11 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         lastFrameCache.clear()
     }
     
-    /**
-     * Creates a player listener for a specific player index
-     */
     private fun createPlayerListener(playerIndex: Int) = object : Player.Listener() {
         override fun onStateChanged(state: Player.State) {
             val position = getPlayerPosition(playerIndex)
             if (position < 0) return
             
-            // Loop functionality for clips or Auto Scroll
             if (state == Player.State.ENDED) {
                 if (isAutoScrollEnabled && currentPosition < clipsList.size - 1) {
                     activity.runOnUiThread {
@@ -206,7 +169,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                 return
             }
             
-            // Only handle UI updates for the current position
             if (position == currentPosition) {
                 val viewHolder = getViewHolder(position)
                 when (state) {
@@ -217,10 +179,8 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                                 viewHolder?.showPlayer()
                             }, 50)
                             
-                            // Keep screen on while playing in feed
                             activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                             
-                            // Update duration badge if available
                             val duration = getPlayer(playerIndex)?.duration ?: 0
                             if (duration > 0) {
                                 viewHolder?.updateTimeDisplay(getPlayer(playerIndex)?.position ?: 0, duration)
@@ -240,10 +200,9 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                     else -> {}
                 }
             } else {
-                // Background player (Preloading)
+                // Preloading player
                 if (state == Player.State.PLAYING) {
-                    // Pause immediately after starting to buffer the first frame
-                    // This ensures instant playback when swiped to, without auto-playing in background
+                    // Paused once it starts: the first frame is ready for a swipe without playing in the background
                     getPlayer(playerIndex)?.pause()
                     getPlayer(playerIndex)?.seekTo(0)
                 }
@@ -262,7 +221,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         }
 
         override fun onDurationChanged(duration: Long) {
-            // Update seekbar range
             val position = getPlayerPosition(playerIndex)
             if (position == currentPosition) {
                 val viewHolder = getViewHolder(position)
@@ -291,7 +249,7 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
             player1 = Player.Factory.create(activity).apply {
                 setMuted(true)
                 addListener(createPlayerListener(1))
-                setLooping(false) // Clips should loop
+                setLooping(false) // ENDED must fire for auto scroll
             }
         }
         if (player2 == null) {
@@ -382,57 +340,47 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         val clip = clipsList[position]
         val clipUrl = clip.videoUrl ?: clip.clipUrl ?: return
         
-        // Capture last frame from previous position
         if (previousPosition >= 0 && previousPosition != position) {
             captureLastFrame(previousPosition)
         }
         
-        // Check if we already have a player for this position
         val existingPlayer = getPlayerForPosition(position)
         
         if (existingPlayer != null) {
-            // Player already assigned to this position - just make it current
             val (_, player) = existingPlayer
             currentPosition = position
             startUpdatingTime(position)
             
-            // Show this player
             val viewHolder = getViewHolder(position)
             viewHolder?.attachPlayer(player)
             player.setMuted(isMuted)
-            // Sync mute UI
             viewHolder?.updateMuteIcon(isMuted)
             
             player.seekTo(0)
-            player.setLooping(false) // Ensure looping is disabled so ENDED state fires for Auto Scroll
+            player.setLooping(false) // ENDED must fire for auto scroll
             player.play()
             
             if (player.state == Player.State.PLAYING) {
                 viewHolder?.showPlayer()
             }
             
-            // Stop the previous position's player if different
             if (previousPosition >= 0 && previousPosition != position) {
                 val prevPlayer = getPlayerForPosition(previousPosition)
                 prevPlayer?.second?.pause()
                 getViewHolder(previousPosition)?.showThumbnail()
             }
             
-            // Preload neighbors
             preloadNeighbors(position)
             return
         }
         
-        // No player for this position - need to load
         val viewHolder = getViewHolder(position)
         
-        // Show cached frame or thumbnail
         val cachedFrame = lastFrameCache[position]
         if (cachedFrame != null && !cachedFrame.isRecycled) {
             viewHolder?.showLastFrame(cachedFrame)
         }
         
-        // Stop previous stream
         if (previousPosition >= 0 && previousPosition != position) {
             val prevPlayer = getPlayerForPosition(previousPosition)
             prevPlayer?.second?.pause()
@@ -442,21 +390,18 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         currentPosition = position
         startUpdatingTime(position)
         
-        // Get a player to use
         var playerToUse = getIdlePlayer()
         
         if (playerToUse == null) {
-            // Need to reuse a player - get the one furthest from current position
+            // Reuse the player furthest from the current position
             val keepPositions = setOf(position - 1, position, position + 1).filter { it >= 0 }.toSet()
             playerToUse = getPlayerToRelease(position, keepPositions)
             
             if (playerToUse != null) {
-                // Stop and release the player from its current position
                 playerToUse.second.pause()
                 setPlayerPosition(playerToUse.first, -1)
             }
         }
-         // Fallback if strictly all players are somehow locked/null (should not happen with logic above)
         if (playerToUse == null) {
             player1?.pause()
             player1Position = -1
@@ -466,7 +411,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         val (playerIndex, player) = playerToUse
         setPlayerPosition(playerIndex, position)
         
-        // Load the clip
         loadAndPlay(player, position, clipUrl, viewHolder)
     }
     
@@ -482,7 +426,7 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         player.load(android.net.Uri.parse(url))
         player.play()
         player.setMuted(isMuted)
-        viewHolder?.updateMuteIcon(isMuted) // Sync UI
+        viewHolder?.updateMuteIcon(isMuted)
         
         if (player.state == Player.State.PLAYING) {
             activity.runOnUiThread {
@@ -491,20 +435,14 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Preload neighbors
         preloadNeighbors(position)
     }
     
-    /**
-     * Preload next and previous clips
-     */
     private fun preloadNeighbors(currentPos: Int) {
-        // Preload next
         if (currentPos + 1 < clipsList.size) {
             preloadPosition(currentPos + 1)
         }
         
-        // Preload previous (if exists)
         if (currentPos - 1 >= 0) {
             preloadPosition(currentPos - 1)
         }
@@ -513,17 +451,14 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
     private fun preloadPosition(position: Int) {
         if (position < 0 || position >= clipsList.size) return
         
-        // Already has a player?
         if (getPlayerForPosition(position) != null) return
         
         val clip = clipsList[position]
         val url = clip.videoUrl ?: clip.clipUrl ?: return
         
-        // Get an idle player or release one
         var playerToUse = getIdlePlayer()
         
         if (playerToUse == null) {
-            // Need to release a player - get the one furthest from current
             val keepPositions = setOf(currentPosition - 1, currentPosition, currentPosition + 1)
                 .filter { it >= 0 }.toSet()
             playerToUse = getPlayerToRelease(currentPosition, keepPositions)
@@ -623,8 +558,15 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                     language = "tr"
                 )
                 
-                // Pause instead of close
-                getPlayerForPosition(currentPosition)?.second?.pause()
+                // The frame on screen flies into the player.
+                getCurrentViewHolder()?.binding?.clipPlayerTexture?.let { tex ->
+                    if (tex.isAvailable) {
+                        dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.fromBitmap(tex, runCatching { tex.bitmap }.getOrNull(), cornerDp = 14f)
+                    }
+                }
+                // Hidden, not closed: back from the player returns to it (it would
+                // otherwise stay "visible" under the player and take the first back).
+                pauseAndHideFeed()
                 
                 activity.playClip(clip, channel)
             },
@@ -644,13 +586,10 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                 toggleScale()
             },
             onViewAttached = { position, holder ->
-                // Apply insets padding (status bar + nav bar)
                 holder.applyInsetsPadding(currentStatusBarHeight, currentNavBarHeight)
                 
-                // Apply persistent scale mode
                 holder.setScaleMode(activity.prefs.isClipContentFullscreen)
 
-                // Show cached frame if available
                 lastFrameCache[position]?.let { bitmap ->
                     if (!bitmap.isRecycled) holder.showLastFrame(bitmap)
                 }
@@ -699,7 +638,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
     }
     
     private fun startUpdatingTime(position: Int) {
-        // Simple polling for seekbar update
         activity.lifecycleScope.launch {
             while (position == currentPosition && isFeedVisible) {
                 val player = getPlayerForPosition(position)?.second
@@ -713,7 +651,7 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                         }
                     }
                 }
-                kotlinx.coroutines.delay(50) // Update every 50ms for smooth UI
+                kotlinx.coroutines.delay(50)
             }
         }
     }
@@ -721,15 +659,12 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
     private fun toggleMute() {
         isMuted = !isMuted
         
-        // Update all players immediately
         player1?.setMuted(isMuted)
         player2?.setMuted(isMuted)
         player3?.setMuted(isMuted)
         
-        // Update adapter state (flag only)
         feedAdapter?.setMuted(isMuted)
         
-        // Provide immediate visual feedback for the current item
         getViewHolder(currentPosition)?.updateMuteIcon(isMuted, true)
     }
     
@@ -737,7 +672,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         feedBinding?.clipFeedViewPager?.apply {
             offscreenPageLimit = 1
             
-            // Unregister old callback if exists
             viewPagerCallback?.let { unregisterOnPageChangeCallback(it) }
             
             val callback = object : ViewPager2.OnPageChangeCallback() {
@@ -745,7 +679,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                     super.onPageSelected(position)
                     playClipAtPosition(position)
                     
-                    // Load more when reaching near the end
                     if (position >= clipsList.size - 3 && !isLoading && hasMore) {
                         loadNextPage()
                     }
@@ -754,7 +687,7 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
             viewPagerCallback = callback
             registerOnPageChangeCallback(callback)
 
-            // Use post to ensure the adapter is settled before changing item
+            // Posted so the adapter settles before the item changes
             post {
                 setCurrentItem(startIndex, false)
             }
@@ -771,37 +704,27 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         isFeedActive = true
     }
     
-    /**
-     * Pauses playback and hides the feed temporarily (e.g., when opening Channel Profile).
-     * Feed can be resumed later with resumeFeed().
-     */
+    /** Hides without destroying (e.g. for a channel profile); [resumeFeed] brings it back. */
     fun pauseAndHideFeed() {
-        // Pause current playback
         getPlayerForPosition(currentPosition)?.second?.pause()
         
-        // Clear screen on flag when hidden
         activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // Hide feed but don't destroy it
-        // isFeedActive remains true so resumeFeed() knows there's an active session
+        // isFeedActive stays true so resumeFeed() finds the session
         feedBinding?.root?.visibility = View.GONE
     }
     
-    /**
-     * Resumes the feed after it was hidden by pauseAndHideFeed().
-     */
     fun resumeFeed() {
         if (!isFeedActive) return
         
         feedBinding?.root?.visibility = View.VISIBLE
         feedBinding?.root?.bringToFront()
         
-        // Resume playback
         if (currentPosition >= 0) {
             getPlayerForPosition(currentPosition)?.second?.play()
         }
         
-        // Hide other views but preserve previouslyVisibleView for correct back navigation
+        // previouslyVisibleView is preserved for back navigation
         val savedPreviousView = previouslyVisibleView
         hideOtherViews()
         previouslyVisibleView = savedPreviousView
@@ -857,13 +780,12 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         currentPosition = -1
         clearCaches()
         
-        // Clear screen on flag
         activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         feedBinding?.root?.visibility = View.GONE
         isFeedActive = false
         
-        // Restore previous state - prioritize Category Details if that was the origin
+        // Category Details wins if the feed was opened from there
         val shouldReturnToCategoryDetails = previouslyVisibleView == binding.categoryDetailsContainer.root ||
                                             activity.browseManager.isCategoryDetailsVisible ||
                                             currentCategorySlug != "all"
@@ -901,13 +823,12 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
     }
     
     private fun showMoreOptions(clip: ClipPlayDetails) {
-        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity)
         val view = LayoutInflater.from(activity).inflate(R.layout.bottom_sheet_clip_options, null, false)
         dialog.setContentView(view)
         dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         dialog.behavior.skipCollapsed = true
         
-        // Auto Scroll
         val switchAutoScroll = view.findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switchAutoScroll)
         val optionAutoScroll = view.findViewById<View>(R.id.optionAutoScroll)
         
@@ -923,7 +844,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
             isAutoScrollEnabled = isChecked
         }
 
-        // Download
         view.findViewById<View>(R.id.optionDownload).setOnClickListener {
             dialog.dismiss()
             downloadClip(clip)
@@ -975,7 +895,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         
         activity.lifecycleScope.launch(Dispatchers.IO) {
             try {
-                // Create KCIK folder
                 val kcikFolder = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "KCIK")
                 if (!kcikFolder.exists()) {
                     kcikFolder.mkdirs()
@@ -1018,7 +937,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                             fos.write(buffer, 0, bytesRead)
                             downloadedBytes += bytesRead
                             
-                            // Log progress every 10%
                             if (contentLength > 0) {
                                 val progress = ((downloadedBytes * 100) / contentLength).toInt()
                                 if (progress >= lastProgress + 10) {
@@ -1030,7 +948,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                     }
                 }
                 
-                // Notify media scanner
                 android.media.MediaScannerConnection.scanFile(
                     activity,
                     arrayOf(outputFile.absolutePath),
@@ -1054,7 +971,7 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
     }
 
     private fun showFilterOptions() {
-        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity)
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_clips_filter, null)
         dialog.setContentView(view)
         dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
@@ -1063,11 +980,8 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         val sortChipGroup = view.findViewById<com.google.android.material.chip.ChipGroup>(R.id.sortChipGroup)
         val timeChipGroup = view.findViewById<com.google.android.material.chip.ChipGroup>(R.id.timeChipGroup)
 
-        // Hide view mode as it's not applicable here
         view.findViewById<android.view.View>(R.id.viewModeGroup)?.visibility = android.view.View.GONE
         
-        // Find and hide the label for view mode if possible
-        // (This depends on the exact structure, but we'll try to find the label)
         try {
             val root = view as android.view.ViewGroup
             for (i in 0 until root.childCount) {
@@ -1078,7 +992,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
             }
         } catch (e: Exception) {}
 
-        // Set current selection
         when (currentClipsSort) {
             "date" -> sortChipGroup?.check(R.id.chipSortDate)
             "view" -> sortChipGroup?.check(R.id.chipSortViews)
@@ -1134,7 +1047,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         val newMode = !activity.prefs.isClipContentFullscreen
         activity.prefs.isClipContentFullscreen = newMode
         
-        // Update all visible ViewHolders
         val recyclerView = feedBinding?.clipFeedViewPager?.getChildAt(0) as? androidx.recyclerview.widget.RecyclerView
         recyclerView?.let { rv ->
              for (i in 0 until rv.childCount) {
@@ -1167,17 +1079,15 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
     private fun loadCategories() {
         activity.lifecycleScope.launch(Dispatchers.IO) {
             try {
-                // Hardcoded "All" + "Just Chatting" first
+                // "All" and "Just Chatting" always come first
                 val initialList = mutableListOf(
                     FeedCategory(activity.getString(R.string.clip_filter_all), "all", true),
                     FeedCategory(activity.getString(R.string.clip_category_just_chatting), "just-chatting", false)
                 )
 
-                // Fetch top categories
                 val response = RetrofitClient.channelService.getTopCategories()
                 if (response.isSuccessful) {
                     val topCats = response.body() ?: emptyList()
-                    // Filter duplicates
                     topCats.forEach { cat ->
                         if (cat.slug != "just-chatting" && cat.slug != "irl") {
                              initialList.add(FeedCategory(cat.name, cat.slug, false))
@@ -1240,10 +1150,9 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                 val converted = responseData.first
                 val newCursor = responseData.second
                 withContext(Dispatchers.Main) {
-                    // Crucial: Reset state before notifying change
+                    // Players must be reset before the list changes
                     resetPlayersForNewList()
                     
-                    // Update the backing list
                     clipsList.clear()
                     clipsList.addAll(converted)
                     
@@ -1252,10 +1161,9 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                         feedAdapter?.notifyDataSetChanged()
                         
                         if (converted.isNotEmpty()) {
-                            // Reset ViewPager to first item
                             feedBinding?.clipFeedViewPager?.setCurrentItem(0, false)
                             
-                            // Delay playback start to ensure first VH is bound/attached
+                            // Posted so the first ViewHolder is bound before playback
                             feedBinding?.clipFeedViewPager?.post {
                                 playClipAtPosition(0)
                             }
@@ -1320,7 +1228,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                 val newCursor = responseData.second
                 
                 withContext(Dispatchers.Main) {
-                    // Filter out duplicates
                     val existingIds = clipsList.map { it.id }.toSet()
                     val uniqueNewClips = newClips.filter { it.id !in existingIds }
                     
@@ -1336,7 +1243,7 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                         nextCursor = newCursor
                         hasMore = !newCursor.isNullOrEmpty()
                     } else if (newCursor != null && newCursor != nextCursor) {
-                        // If all clips were duplicates but we have a new cursor, try next page automatically
+                        // All duplicates: fetch the next page right away
                         nextCursor = newCursor
                         isLoading = false
                         loadNextPage()
@@ -1452,7 +1359,7 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
     }
 
     private fun setupGlobalListeners() {
-        // Listen for layout changes (resize, split screen) to update grid/feed constraints dynamically
+        // Resize or split screen
         feedBinding?.root?.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             val w = right - left
             val h = bottom - top
@@ -1464,7 +1371,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Apply navigation bar insets for bottom padding
         feedBinding?.root?.setOnApplyWindowInsetsListener { _, insets ->
             val statusBarHeight: Int
             val navBarHeight: Int
@@ -1479,11 +1385,9 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
                 navBarHeight = insets.systemWindowInsetBottom
             }
             
-            // Store insets for ViewHolder padding
             currentStatusBarHeight = statusBarHeight
             currentNavBarHeight = navBarHeight
             
-            // Apply to all visible ViewHolders
             applyInsetsPaddingToVisibleItems()
             
             insets
@@ -1510,14 +1414,10 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         return false
     }
     
-    /**
-     * Updates the layout constraints for all visible ViewHolders when screen size changes.
-     * Should be called from onConfigurationChanged in the activity.
-     */
+    /** Call from the activity's onConfigurationChanged. */
     fun updateLayout(@Suppress("UNUSED_PARAMETER") config: android.content.res.Configuration? = null, width: Int = -1, height: Int = -1) {
         if (!isFeedActive || feedBinding == null) return
         
-        // Calculate dimensions if not provided
         var w = width
         var h = height
         if (w <= 0 || h <= 0) {
@@ -1530,13 +1430,10 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Apply constraints to the manager's UI wrapper (categories, viewpager)
         applyManagerWidthConstraint(w, h)
         
-        // Get the RecyclerView from ViewPager2
         val recyclerView = feedBinding?.clipFeedViewPager?.getChildAt(0) as? androidx.recyclerview.widget.RecyclerView ?: return
         
-        // Update all visible ViewHolders
         for (i in 0 until recyclerView.childCount) {
             val viewHolder = recyclerView.getChildViewHolder(recyclerView.getChildAt(i))
             if (viewHolder is ClipFeedAdapter.ClipViewHolder) {
@@ -1551,14 +1448,11 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
         val displayMetrics = context.resources.displayMetrics
         val isPortrait = height > width
         
-        // Check if tablet (sw600dp+)
         val sw600dp = (600 * displayMetrics.density).toInt()
         val minDimension = minOf(width, height)
         val isTablet = minDimension >= sw600dp
         
-        // Determine target width logic
-        // Landscape or Tablet Portrait: Constrain width
-        // Phone Portrait: Full Width
+        // Constrained in landscape and on portrait tablets; phones in portrait use the full width
         val shouldConstrain = !isPortrait || isTablet
         
         val targetWidth = if (shouldConstrain) {
@@ -1568,7 +1462,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
              android.widget.FrameLayout.LayoutParams.MATCH_PARENT
         }
         
-        // Update ViewPager
         val viewPager = feedBinding?.clipFeedViewPager
         val pagerParams = viewPager?.layoutParams as? android.widget.FrameLayout.LayoutParams
         if (viewPager != null && pagerParams != null) {
@@ -1577,7 +1470,6 @@ class ClipFeedManager(private val activity: MobilePlayerActivity) {
             viewPager.layoutParams = pagerParams
         }
 
-        // Update Categories
         val categories = feedBinding?.rvCategories
         val catParams = categories?.layoutParams as? android.widget.FrameLayout.LayoutParams
         if (categories != null && catParams != null) {

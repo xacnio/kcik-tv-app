@@ -1,13 +1,3 @@
-/**
- * File: ChatStateManager.kt
- *
- * Description: A central repository for the runtime state of the chat system.
- * It maintains critical data such as the current chatroom configuration, user moderation status,
- * active polls, and message timers, serving as a source of truth for UI components.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.content.Context
@@ -27,17 +17,12 @@ import kotlinx.coroutines.Job
 import java.util.regex.Pattern
 import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 
-/**
- * Manages chat state and slow mode functionality.
- * This class encapsulates the chat-related state that was previously in MobilePlayerActivity.
- */
 class ChatStateManager(
     private val context: Context,
     val prefs: AppPreferences
 ) {
     private val TAG = "ChatStateManager"
     
-    // Chat State
     var currentChatroomId: Long? = null
         private set
     var currentChatroom: ChatroomInfo? = null
@@ -46,11 +31,9 @@ class ChatStateManager(
     var currentUserSender: ChatSender? = null
     var currentChatErrorMessage: String? = null
     
-    // Slow Mode State
     var lastMessageSentMillis: Long = 0
     private val mainHandler = Handler(Looper.getMainLooper())
     
-    // Moderation State
     var isModeratorOrOwner = false
     var isChannelOwner = false
     var isBannedFromCurrentChannel = false
@@ -58,31 +41,23 @@ class ChatStateManager(
     var isPermanentBan = false
     var timeoutExpirationMillis: Long = 0
     
-    // Subscription State
     var isSubscribedToCurrentChannel = false
     var subscriberBadges: Map<Int, String> = emptyMap()
     
-    // Following State
     var isFollowingCurrentChannel = false
     var followingSince: String? = null  // ISO date string
     
-    // Reply State
     var currentReplyMessageId: String? = null
     var currentReplyMessage: ChatMessage? = null
     
-    // Sent message tracking
     private val sentMessageRefs = java.util.Collections.synchronizedList(mutableListOf<String>())
     
-    // Emote conversion
     var isEmoteConverting = false
-    val emoteTagPattern: Pattern = Pattern.compile("\\[emote:(\\d+):([^\\]]+)\\]")
 
-    // Poll & Prediction State
     var currentPoll: PollData? = null
     var currentPrediction: dev.xacnio.kciktv.shared.data.model.PredictionData? = null
     var pinnedGifts = mutableListOf<PinnedGift>()
     
-    // Overlay UI State
     var isPinnedMessageActive = false
     var isPinnedMessageExpanded = true
     var isPinnedMessageHiddenByManual = false
@@ -97,26 +72,18 @@ class ChatStateManager(
     var currentPredictionEndTime: Long = 0L
     var selectedOutcomeId: String? = null
     
-    // Callbacks
     var onSlowModeCountdownUpdate: ((Int) -> Unit)? = null
     var onSlowModeFinished: (() -> Unit)? = null
     var onBanStatusChanged: ((Boolean, Boolean, Long) -> Unit)? = null
     
-    // Slow mode countdown runnable
     private var slowModeCountdownRunnable: Runnable? = null
     private var timeoutCountdownRunnable: Runnable? = null
     
-    /**
-     * Update chatroom info
-     */
     fun updateChatroom(chatroom: ChatroomInfo) {
         currentChatroom = chatroom
         currentChatroomId = chatroom.id
     }
     
-    /**
-     * Reset chat state for a new channel
-     */
     fun resetForNewChannel() {
         currentChatroomId = null
         currentChatroom = null
@@ -152,9 +119,6 @@ class ChatStateManager(
         selectedOutcomeId = null
     }
     
-    /**
-     * Called when a message is sent - tracks the message ref and starts slow mode countdown
-     */
     fun onMessageSent(messageRef: String?) {
         lastMessageSentMillis = System.currentTimeMillis()
         messageRef?.let { sentMessageRefs.add(it) }
@@ -166,24 +130,16 @@ class ChatStateManager(
         startSlowModeCountdown()
     }
     
-    /**
-     * Check if a sent message should be confirmed (from this device)
-     */
+    /** True if [messageRef] was sent from this device. */
     fun shouldConfirmSentMessage(messageRef: String?): Boolean {
         if (messageRef == null) return false
         return sentMessageRefs.contains(messageRef)
     }
     
-    /**
-     * Confirm a sent message was received
-     */
     fun confirmSentMessage(messageRef: String) {
         sentMessageRefs.remove(messageRef)
     }
     
-    /**
-     * Start slow mode countdown
-     */
     fun startSlowModeCountdown() {
         stopSlowModeCountdown()
         
@@ -209,27 +165,19 @@ class ChatStateManager(
         mainHandler.post(slowModeCountdownRunnable!!)
     }
     
-    /**
-     * Stop slow mode countdown
-     */
     fun stopSlowModeCountdown() {
         slowModeCountdownRunnable?.let { mainHandler.removeCallbacks(it) }
         slowModeCountdownRunnable = null
     }
     
-    /**
-     * Start timeout countdown
-     */
     fun startTimeoutCountdown() {
         stopTimeoutCountdown()
         
         timeoutCountdownRunnable = object : Runnable {
             override fun run() {
                 if (isBannedFromCurrentChannel && !isPermanentBan && timeoutExpirationMillis > System.currentTimeMillis()) {
-                    // Still timed out - continue countdown
                     mainHandler.postDelayed(this, 1000)
                 } else if (isBannedFromCurrentChannel && !isPermanentBan && timeoutExpirationMillis <= System.currentTimeMillis() && timeoutExpirationMillis > 0) {
-                    // Timeout expired
                     isBannedFromCurrentChannel = false
                     onBanStatusChanged?.invoke(false, false, 0)
                 }
@@ -239,17 +187,12 @@ class ChatStateManager(
         mainHandler.post(timeoutCountdownRunnable!!)
     }
     
-    /**
-     * Stop timeout countdown
-     */
     fun stopTimeoutCountdown() {
         timeoutCountdownRunnable?.let { mainHandler.removeCallbacks(it) }
         timeoutCountdownRunnable = null
     }
     
-    /**
-     * Calculate remaining timeout time formatted as HH:MM:SS
-     */
+    /** Remaining timeout as HH:MM:SS. */
     fun getFormattedTimeoutRemaining(): String? {
         if (!isBannedFromCurrentChannel || isPermanentBan) return null
         
@@ -263,9 +206,6 @@ class ChatStateManager(
         return String.format(java.util.Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
     }
     
-    /**
-     * Check if user is locked from sending messages due to chat mode
-     */
     fun isUserLockedByChatMode(): Boolean {
         if (!prefs.isLoggedIn) return true
         if (isBannedFromCurrentChannel) return true
@@ -273,23 +213,17 @@ class ChatStateManager(
         
         val chatroom = currentChatroom ?: return false
         
-        // Subscriber only mode
         if (chatroom.subscribersMode == true && !isSubscribedToCurrentChannel && !isModeratorOrOwner) {
             return true
         }
         
-        // Followers only mode
         if (chatroom.followersMode == true) {
-            // Would need to check follow status and duration
-            // For now, assume not locked if we're following
+            // TODO: check follow status and duration
         }
         
         return false
     }
     
-    /**
-     * Check if slow mode is currently active for the user
-     */
     fun isSlowModeActive(): Boolean {
         val slowModeEnabled = currentChatroom?.slowMode == true
         if (!slowModeEnabled || isModeratorOrOwner) return false
@@ -301,9 +235,6 @@ class ChatStateManager(
         return elapsed < interval
     }
     
-    /**
-     * Set ban status
-     */
     fun setBanStatus(isBanned: Boolean, isPermanent: Boolean, expiresAtMillis: Long) {
         isBannedFromCurrentChannel = isBanned
         isPermanentBan = isPermanent
@@ -320,9 +251,6 @@ class ChatStateManager(
         isModeratorOrOwner = isMod
     }
     
-    /**
-     * Cleanup resources
-     */
     fun cleanup() {
         stopSlowModeCountdown()
         stopTimeoutCountdown()

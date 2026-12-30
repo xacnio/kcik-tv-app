@@ -1,13 +1,3 @@
-/**
- * File: ChatConnectionManager.kt
- *
- * Description: Manages the WebSocket connection lifecycle for the chat system.
- * It handles connecting to Kick's realtime (Centrifugo) WebSocket, managing subscriptions to public and private channels,
- * and implementing auto-reconnect logic to ensure persistent chat connectivity.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.util.Log
@@ -56,7 +46,7 @@ class ChatConnectionManager(private val activity: MobilePlayerActivity) {
              chatWebSocket = KcikChatWebSocket(
                  activity.applicationContext,
                  onMessageReceived = chatListener@{ message ->
-                     // Update identity cache (cheap — prefs.username is in-memory cached)
+                     // prefs.username is cached in memory, so this is cheap
                      if (message.sender.username == prefs.username) {
                          chatStateManager.currentUserSender = message.sender
                      }
@@ -108,7 +98,6 @@ class ChatConnectionManager(private val activity: MobilePlayerActivity) {
                          activity.binding.chatConnectionProgress.visibility = View.GONE
                          activity.binding.chatConnectionContainer.isClickable = true
                          activity.binding.chatConnectionContainer.setOnClickListener {
-                             // Immediately show reconnecting UI before starting new connection
                              activity.binding.chatConnectionProgress.visibility = View.VISIBLE
                              activity.binding.chatConnectionContainer.isClickable = false
                              connectToChat(token, chatroomId, channelId, currentLivestreamId)
@@ -118,7 +107,8 @@ class ChatConnectionManager(private val activity: MobilePlayerActivity) {
              )
              
              chatWebSocket?.connect()
-             // Subscribe to channels immediately
+             // The Chats list leaves this chat's unread count and mentions to the player.
+             dev.xacnio.kciktv.shared.chats.ChatsHub.setPlayerChatroom(chatroomId)
              chatWebSocket?.subscribeToChat(chatroomId)
              chatWebSocket?.subscribeToChannelEvents(channelId)
              chatWebSocket?.subscribeToPredictions(channelId)

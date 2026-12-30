@@ -1,13 +1,3 @@
-/**
- * File: ClipFeedAdapter.kt
- *
- * Description: RecyclerView Adapter for the vertical Clip Feed (Shorts/TikTok style).
- * It manages the binding of clip video data, surface texture lifecycle for playback,
- * and user interactions such as pause-on-hold, mute toggling, and scaling.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.feed
 
 import android.graphics.Bitmap
@@ -31,8 +21,8 @@ import dev.xacnio.kciktv.shared.util.Constants
 
 class ClipFeedAdapter(
     private val clips: MutableList<ClipPlayDetails>,
-    private val onClipHold: (Boolean) -> Unit, // True for pause, False for resume
-    private val onClipTap: () -> Unit, // Mute/Unmute
+    private val onClipHold: (Boolean) -> Unit, // true pauses, false resumes
+    private val onClipTap: () -> Unit, // toggles mute
     private val onShareClick: (ClipPlayDetails) -> Unit,
     private val onFilterClick: () -> Unit,
     private val onChannelClick: (ClipPlayDetails) -> Unit,
@@ -135,10 +125,7 @@ class ClipFeedAdapter(
             }
         }
         
-        /**
-         * Sets the video scale mode
-         * @param fullscreen true = fit to screen height (centered, 16:9/9:16 - center crop), false = fit width (top/center aligned with margin)
-         */
+        /** true fills the screen (center crop); false fits the width, top aligned. */
         fun setScaleMode(fullscreen: Boolean) {
             isCurrentlyFullscreen = fullscreen
             val iconRes = if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen
@@ -146,7 +133,22 @@ class ClipFeedAdapter(
             applyScaleTransform()
         }
 
+        /** The glass buttons blur the video and the blurred thumbnail behind them. */
+        private fun wireGlass(video: View) {
+            val under = { listOf<View>(video, binding.backgroundImage) }
+            fun walk(v: View) {
+                if (v is dev.xacnio.kciktv.mobile.ui.glass.GlassHost) v.glass.sources = under
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(binding.root)
+            // Those on the video itself: the frame under them (the video is their parent)
+            val frame = { listOf<View>(binding.clipPlayerTexture, binding.lastFrameImage) }
+            (binding.visualMuteIndicator as? dev.xacnio.kciktv.mobile.ui.glass.GlassHost)?.glass?.sources = frame
+            (binding.playIcon as? dev.xacnio.kciktv.mobile.ui.glass.GlassHost)?.glass?.sources = frame
+        }
+
         init {
+            wireGlass(binding.clipPreviewContainer)
             binding.clipPlayerTexture.surfaceTextureListener = surfaceTextureListener
             
             var startX = 0f
@@ -171,12 +173,12 @@ class ClipFeedAdapter(
                         startY = event.y
                         isLongPressActive = false
                         isSwiping = false
-                        handler.postDelayed(longPressRunnable, 180) // Slightly faster threshold
+                        handler.postDelayed(longPressRunnable, 180)
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
                         val dx = Math.abs(event.x - startX)
                         val dy = Math.abs(event.y - startY)
-                        // Use a slightly larger slop for tap detection to ignore minor jitters
+                        // 1.5x slop ignores minor jitter
                         if (dx > slop * 1.5f || dy > slop * 1.5f) {
                             if (!isSwiping) {
                                 isSwiping = true
@@ -191,7 +193,6 @@ class ClipFeedAdapter(
                             isLongPressActive = false
                             toggleOverlay(true)
                         } else if (!isSwiping && event.action == android.view.MotionEvent.ACTION_UP) {
-                            // TAP! Call immediately
                             onClipTap()
                         }
                         v.performClick()
@@ -200,7 +201,6 @@ class ClipFeedAdapter(
                 true
             }
 
-            // Seekbar listener
             binding.clipSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser && clipDuration > 0) {
@@ -223,11 +223,7 @@ class ClipFeedAdapter(
             })
         }
         
-        /**
-         * Applies width constraint for tablet/portrait mode.
-         * In portrait orientation or on tablets (600dp+), the feed content
-         * is centered and constrained to 9:16 aspect ratio for optimal vertical video viewing.
-         */
+        /** In landscape and on portrait tablets the feed is constrained to 9:16, centered over a background. */
         fun applyFeedWidthConstraint(parentWidth: Int = -1, parentHeight: Int = -1) {
             val context = binding.root.context
             val resources = context.resources
@@ -248,7 +244,6 @@ class ClipFeedAdapter(
 
             val isPortrait = screenHeight > screenWidth
             
-            // Check if tablet (sw600dp+)
             val sw600dp = (600 * displayMetrics.density).toInt()
             val minDimension = minOf(screenWidth, screenHeight)
             val isTablet = minDimension >= sw600dp
@@ -257,21 +252,18 @@ class ClipFeedAdapter(
             val params = wrapper.layoutParams as? FrameLayout.LayoutParams ?: return
             
             if (!isPortrait) {
-                // Landscape (Any device): constrain width and show background
                 val maxWidth = (screenHeight * 9f / 16f).toInt()
                 params.width = minOf(maxWidth, screenWidth)
                 params.height = FrameLayout.LayoutParams.MATCH_PARENT
                 params.gravity = android.view.Gravity.CENTER
                 wrapper.setBackgroundResource(R.drawable.bg_feed_content_wrapper)
             } else if (isTablet) {
-                // Portrait Tablet: constrain width and show background
                 val maxWidth = (screenHeight * 9f / 16f).toInt()
                 params.width = minOf(maxWidth, screenWidth)
                 params.height = FrameLayout.LayoutParams.MATCH_PARENT
                 params.gravity = android.view.Gravity.CENTER
                 wrapper.setBackgroundResource(R.drawable.bg_feed_content_wrapper)
             } else {
-                // Phone: use full width, no background
                 params.width = FrameLayout.LayoutParams.MATCH_PARENT
                 params.height = FrameLayout.LayoutParams.MATCH_PARENT
                 params.gravity = android.view.Gravity.CENTER
@@ -284,9 +276,7 @@ class ClipFeedAdapter(
         fun bind(clip: ClipPlayDetails) {
             val context = binding.root.context
             
-            // Apply tablet/portrait width constraint for vertical feed
             applyFeedWidthConstraint()
-            // Load blurred background
             val defaultThumb = Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
             val thumbUrl = clip.thumbnailUrl ?: defaultThumb
             
@@ -296,21 +286,18 @@ class ClipFeedAdapter(
                 .error(Glide.with(context).load(defaultThumb).transform(CenterCrop(), BlurTransformation(25, 3)))
                 .into(binding.backgroundImage)
 
-            // Thumbnail
             Glide.with(context)
                 .load(thumbUrl)
                 .centerCrop()
                 .error(Glide.with(context).load(defaultThumb).centerCrop())
                 .into(binding.clipThumbnail)
 
-            // Load channel avatar
             clip.channel?.let { channel ->
                 Glide.with(context)
                     .load(channel.getEffectiveProfilePicUrl())
                     .circleCrop()
                     .into(binding.channelAvatar)
             }
-            // Clip info
             binding.channelName.text = clip.channel?.username ?: clip.channel?.slug ?: ""
             binding.clipTitle.text = clip.title ?: context.getString(R.string.untitled_clip)
             if (!clip.creator?.username.isNullOrEmpty()) {
@@ -321,7 +308,6 @@ class ClipFeedAdapter(
             }
             currentCreatorName = clip.creator?.username
 
-            // Views
             val views = clip.views ?: clip.viewCount ?: 0
             binding.viewsCount.text = when {
                 views >= 1000000 -> String.format("%.1fM", views / 1000000.0)
@@ -329,10 +315,8 @@ class ClipFeedAdapter(
                 else -> views.toString()
             }
 
-            // Mute state
             updateMuteIcon(isMuted, false)
             
-            // Reset player state
             currentPlayer?.setSurface(null)
             currentPlayer = null
             currentSurface = null
@@ -342,7 +326,6 @@ class ClipFeedAdapter(
             videoW = 0
             videoH = 0
             
-            // Scale Toggle
             val scaleIcon = if (isCurrentlyFullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen
             binding.ivScaleType.setImageResource(scaleIcon)
             
@@ -350,14 +333,12 @@ class ClipFeedAdapter(
                  onScaleToggle()
             }
             
-            // Reset view state
             binding.clipPlayerTexture.visibility = View.GONE
             binding.clipPlayerTexture.alpha = 1f
             binding.lastFrameImage.visibility = View.GONE
             binding.playOverlay.visibility = View.GONE
             binding.clipSeekBar.progress = 0
 
-            // Click listeners
             binding.channelAvatar.setOnClickListener {
                 onChannelClick(clip)
             }
@@ -404,7 +385,6 @@ class ClipFeedAdapter(
             binding.clipSeekBar.visibility = visibility
             binding.timeDisplay.visibility = visibility
             
-            // Gradients
             binding.root.findViewById<View>(R.id.feedTopGradient)?.visibility = visibility
             binding.root.findViewById<View>(R.id.feedBottomGradient)?.visibility = visibility
         }
@@ -420,7 +400,7 @@ class ClipFeedAdapter(
             
             val hasDimensions = videoW > 0 && videoH > 0
             
-            // Use wrapper dimensions instead of root dimensions for tablet/portrait mode
+            // The wrapper, not the root: it is narrower on tablets and in landscape
             val wrapperW = binding.feedContentWrapper.width
             val wrapperH = binding.feedContentWrapper.height
             val containerW = if (wrapperW > 0) wrapperW else binding.root.width
@@ -428,32 +408,34 @@ class ClipFeedAdapter(
             
             val density = binding.root.context.resources.displayMetrics.density
             if (isCurrentlyFullscreen && hasDimensions && containerW > 0 && containerH > 0) {
-                 // FILL / COVER using Layout Sizing logic
-                 // Remove Aspect Ratio constraint
+                 // Fill/cover: the oversized container is centered and clipped
                  params.dimensionRatio = null
                  
-                 // Center the oversized container
                  params.startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
                  params.endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
                  params.topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
                  params.bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                 params.topMargin = 0 // No gap in full screen
+                 params.topMargin = 0
+                 params.marginStart = 0
+                 params.marginEnd = 0
+                 setCardCorners(binding.clipPreviewContainer, 0f)
                  
                  val videoRatio = videoW.toFloat() / videoH.toFloat()
                  val containerRatio = containerW.toFloat() / containerH.toFloat()
                  
                  if (containerRatio > videoRatio) {
-                     // Container Wider. Match Width. Height grows (but will be clipped).
+                     // Container wider: match width, the height overflows (clipped)
                      params.width = containerW
                      params.height = (containerW / videoRatio).toInt()
                  } else {
-                     // Container Taller. Match Height. Width grows (but will be clipped).
+                     // Container taller: match height, the width overflows (clipped)
                      params.height = containerH
                      params.width = (containerH * videoRatio).toInt()
                  }
             } else {
-                // FIT / RATIO (Top Aligned)
-                params.width = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.MATCH_PARENT
+                // Fit, top aligned
+                val vertical = hasDimensions && videoH > videoW
+                params.width = if (vertical) androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.MATCH_PARENT else 0
                 params.height = 0
                 val ratio = if (hasDimensions) "${videoW}:${videoH}" else "16:9"
                 params.dimensionRatio = "H,$ratio"
@@ -463,8 +445,20 @@ class ClipFeedAdapter(
                 params.topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
                 params.bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
                 
-                // Restore the gap for non-fullscreen mode
-                params.topMargin = (60 * density).toInt()
+                if (vertical) {
+                    // A vertical clip already fills the phone: centred, edge to edge, no card
+                    params.bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                    params.topMargin = 0
+                    params.marginStart = 0
+                    params.marginEnd = 0
+                    setCardCorners(binding.clipPreviewContainer, 0f)
+                } else {
+                    // A rounded card under the header (8dp + 40dp under the status bar)
+                    params.topMargin = (62 * density).toInt() + statusInset
+                    params.marginStart = (10 * density).toInt()
+                    params.marginEnd = (10 * density).toInt()
+                    setCardCorners(binding.clipPreviewContainer, 14 * density)
+                }
             }
             binding.clipPreviewContainer.layoutParams = params
         }
@@ -591,7 +585,6 @@ class ClipFeedAdapter(
             currentPlayer = player
             player.addListener(sizeListener)
             
-            // Check initial size
             player.quality.let { quality ->
                 if (quality.width > 0 && quality.height > 0) {
                     videoW = quality.width
@@ -647,34 +640,49 @@ class ClipFeedAdapter(
         }
 
         fun isReady(): Boolean = binding.clipPlayerTexture.isAvailable
+
+        private var statusInset = 0
+
+        /** Rounds the clip card; 0 makes it a plain rectangle again (fill mode, vertical clip). */
+        private fun setCardCorners(view: View, radius: Float) {
+            if (radius <= 0f) {
+                view.clipToOutline = false
+                view.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                return
+            }
+            view.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, radius)
+                }
+            }
+            view.clipToOutline = true
+        }
         
-        /**
-         * Applies status bar and navigation bar padding to UI elements
-         */
         fun applyInsetsPadding(statusBarHeight: Int, navBarHeight: Int) {
-            // Update top margins for header elements (status bar padding)
+            val density = binding.root.context.resources.displayMetrics.density
+            val changed = statusInset != statusBarHeight
+            statusInset = statusBarHeight
+
             binding.ivScaleType.let { view ->
                 val params = view.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-                params?.topMargin = 8 + statusBarHeight // Original 8dp + status bar
+                params?.topMargin = (8 * density).toInt() + statusBarHeight
                 view.layoutParams = params
             }
 
-            // headerFilterContainer uses constraintTop_toTopOf="@id/ivScaleType" so no need to modify
-
-            // Update bottom margins for UI elements (nav bar padding)
+            // The info and the actions sit on the seek bar, which carries the nav bar
             binding.bottomInfoContainer.let { container ->
                 val params = container.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-                params?.bottomMargin = 4 + navBarHeight // Original 4dp + nav bar
+                params?.bottomMargin = (12 * density).toInt()
                 container.layoutParams = params
             }
 
             binding.actionsContainer.let { container ->
                 val params = container.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-                params?.bottomMargin = 120 + navBarHeight // Original 120dp + nav bar
+                params?.bottomMargin = (12 * density).toInt()
                 container.layoutParams = params
             }
+            if (changed) applyScaleTransform()
 
-            // Apply to seekbar
             binding.clipSeekBar.let { seekBar ->
                 val params = seekBar.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
                 params?.bottomMargin = navBarHeight

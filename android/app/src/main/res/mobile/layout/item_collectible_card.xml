@@ -1,51 +1,90 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- A collectible: the card in a frame edged by its rarity (when owned), its rarity below. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="3dp">
+    android:background="@drawable/bg_search_row"
+    android:orientation="vertical"
+    android:padding="4dp">
 
-    <!-- Card art is natively 128x169, so the cell matches that ratio exactly and fitCenter
-         has nothing to letterbox. -->
-    <FrameLayout
-        android:id="@+id/collectibleCardBox"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        app:layout_constraintDimensionRatio="H,128:169"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
+    <!-- Card art is natively 128x169, so the frame keeps that ratio. -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
 
-        <!-- Placeholder while the art loads, exactly the size of the art it stands in for -->
-        <dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout
-            android:id="@+id/collectibleShimmer"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent">
+        <FrameLayout
+            android:id="@+id/collectibleCardBox"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:background="@drawable/bg_collectible_frame"
+            android:clipToOutline="true"
+            android:padding="2dp"
+            app:layout_constraintDimensionRatio="H,128:169"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
 
-            <View
+            <dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout
+                android:id="@+id/collectibleShimmer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_shimmer_card" />
+            </dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout>
+
+            <ImageView
+                android:id="@+id/collectibleCardImage"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@drawable/bg_shimmer_card" />
-        </dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout>
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter" />
 
-        <ImageView
-            android:id="@+id/collectibleCardImage"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="fitCenter" />
+            <!-- Only on cards the user hasn't unlocked yet -->
+            <TextView
+                android:id="@+id/collectibleLockBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_lock_pill"
+                android:contentDescription="@string/collectibles_locked"
+                android:drawableStart="@drawable/ic_lock"
+                android:drawablePadding="4dp"
+                android:drawableTint="#C8CCD2"
+                android:gravity="center"
+                android:paddingStart="8dp"
+                android:paddingEnd="10dp"
+                android:text="@string/collectibles_locked"
+                android:textColor="#C8CCD2"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
-        <!-- Shown only on cards the user hasn't unlocked yet -->
-        <ImageView
-            android:id="@+id/collectibleLockBadge"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:layout_gravity="top|end"
-            android:layout_margin="5dp"
-            android:padding="3dp"
-            android:background="@drawable/bg_lock_badge"
-            android:src="@drawable/ic_lock"
-            android:contentDescription="@string/collectibles_locked"
-            android:tint="@color/white" />
-    </FrameLayout>
+    <LinearLayout
+        android:id="@+id/collectibleRarityRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="2dp"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+        <View
+            android:id="@+id/collectibleRarityDot"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginEnd="6dp" />
+
+        <TextView
+            android:id="@+id/collectibleRarityName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

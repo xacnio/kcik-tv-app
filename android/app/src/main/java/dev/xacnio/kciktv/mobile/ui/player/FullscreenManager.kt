@@ -1,13 +1,3 @@
-/**
- * File: FullscreenManager.kt
- *
- * Description: Manages the standard Fullscreen mode state and transitions.
- * It handles screen orientation changes, layout parameter adjustments for the video player,
- * and immersive mode toggles (hiding system bars) when entering or exiting fullscreen.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.content.pm.ActivityInfo
@@ -16,9 +6,6 @@ import android.view.View
 import android.view.WindowManager
 import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 
-/**
- * Manages fullscreen mode transitions and immersive mode for the player.
- */
 class FullscreenManager(private val activity: MobilePlayerActivity) {
 
     var isFullscreen = false
@@ -33,11 +20,9 @@ class FullscreenManager(private val activity: MobilePlayerActivity) {
             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
         
-        // Hide non-video elements
         activity.binding.actionBar.visibility = View.GONE
         activity.binding.chatContainer.visibility = View.GONE
         
-        // Expand video to full screen
         val params = activity.binding.videoContainer.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
         params.dimensionRatio = null
         params.height = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.MATCH_PARENT
@@ -56,11 +41,9 @@ class FullscreenManager(private val activity: MobilePlayerActivity) {
             else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         
-        // Show elements
         activity.binding.actionBar.visibility = View.VISIBLE
         activity.binding.chatContainer.visibility = View.VISIBLE
         
-        // Restore video ratio
         val params = activity.binding.videoContainer.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
         params.dimensionRatio = "H,16:9"
         params.height = 0

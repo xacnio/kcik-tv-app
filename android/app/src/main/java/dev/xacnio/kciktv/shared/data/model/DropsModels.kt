@@ -1,11 +1,3 @@
-/**
- * File: DropsModels.kt
- *
- * Description: Models for Kick Drops campaigns (web.kick.com/api/v1/drops/campaigns).
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

@@ -1,11 +1,3 @@
-/**
- * File: MarkdownUtils.kt
- *
- * Description: Utility helper class providing static methods for Markdown.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.util
 
 import dev.xacnio.kciktv.mobile.util.DialogUtils

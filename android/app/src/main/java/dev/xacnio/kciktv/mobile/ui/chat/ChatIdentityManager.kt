@@ -1,13 +1,3 @@
-/**
- * File: ChatIdentityManager.kt
- *
- * Description: Responsible for fetching and maintaining the current user's chat identity.
- * It retrieves user-specific data such as username color, badges, and subscription status
- * for the current channel, ensuring the user is correctly represented in the chat.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import dev.xacnio.kciktv.mobile.ui.chat.ChatStateManager
@@ -20,9 +10,6 @@ import dev.xacnio.kciktv.shared.data.repository.ChannelRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * Manages chat identity and subscription status.
- */
 class ChatIdentityManager(
     private val repository: ChannelRepository,
     private val prefs: AppPreferences,
@@ -42,10 +29,7 @@ class ChatIdentityManager(
         )
     }
 
-    /**
-     * If enabled in settings, swaps the current user's chat name color to a different random
-     * color from the profile palette and persists it. Called after a chat message is sent.
-     */
+    /** If enabled, swaps the user's name color to another random palette color after sending a message. */
     fun randomizeNameColorAfterMessage(channelId: Long) {
         if (!prefs.chatRandomizeNameColorOnSend) return
         val userId = prefs.userId
@@ -69,9 +53,11 @@ class ChatIdentityManager(
         }
     }
 
-    fun fetchChatIdentity(channelId: Long) {
+    /** [onDone] gets the user's chat identity for the channel, or null if it couldn't be fetched. */
+    fun fetchChatIdentity(channelId: Long, onDone: ((ChatSender?) -> Unit)? = null) {
         if (!prefs.isLoggedIn) {
             updateState(false, null)
+            onDone?.invoke(null)
             return
         }
 
@@ -95,7 +81,9 @@ class ChatIdentityManager(
                                 ?.sortedBy { it.sortOrder ?: Int.MAX_VALUE }
                                 ?.map { ChatBadge(type = it.type ?: "", text = it.text, count = it.count) }
                                 ?: emptyList(),
+                            // Only the displayed badges, as on a chat message.
                             badgesV2 = identity?.badgesV2
+                                ?.filter { it.selected == true }
                                 ?.sortedBy { it.sortOrder ?: Int.MAX_VALUE }
                                 ?.map {
                                     dev.xacnio.kciktv.shared.data.model.ChatBadgeV2(
@@ -111,9 +99,11 @@ class ChatIdentityManager(
                         
                         updateState(isSubscribed, sender)
                         onSubscriptionUpdate()
+                        onDone?.invoke(sender)
                         
                     }.onFailure {
                         Log.e(TAG, "Failed to fetch chat identity", it)
+                        onDone?.invoke(null)
                     }
             }
         } else {

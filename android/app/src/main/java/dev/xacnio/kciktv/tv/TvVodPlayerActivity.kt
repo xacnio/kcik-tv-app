@@ -1,16 +1,3 @@
-/**
- * File: TvVodPlayerActivity.kt
- *
- * Description: Fullscreen past-broadcast (VOD) playback for Android TV.
- * OK / play-pause toggles playback, left / right (and rewind / fast-forward) seek,
- * holding them seeks faster. Down moves to the Chat / Speed / Quality actions, Back leaves them
- * and then returns to the channel profile. Chat is replayed in sync with the video.
- * Also plays clips, and the ongoing broadcast from its DVR archive ("rewind" from live).
- * Watch progress is shared with the mobile UI through [AppPreferences].
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.tv
 
 import android.content.Context
@@ -569,8 +556,6 @@ class TvVodPlayerActivity : FragmentActivity() {
         }
     }
 
-    // --- Video format ---
-
     private var fillScreen = false
 
     private fun setFillScreen(fill: Boolean, save: Boolean = true) {
@@ -586,8 +571,6 @@ class TvVodPlayerActivity : FragmentActivity() {
         binding.root.requestFocus()
         scheduleHudHide()
     }
-
-    // --- Quality ---
 
     private fun showQualityMenu() {
         val p = player ?: return
@@ -659,8 +642,6 @@ class TvVodPlayerActivity : FragmentActivity() {
         }
         binding.btnVodQuality.actionLabel.text = label
     }
-
-    // --- Chat replay ---
 
     private fun setChatVisible(visible: Boolean, save: Boolean = true) {
         chatVisible = visible

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Loading placeholder of item_browse_category_grid: the same 3:4 cover and the same two text
+     lines (transparent text keeps their exact height), so the grid lands where it was. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="5dp"
+    android:orientation="vertical">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:background="@drawable/bg_shimmer_block"
+            app:layout_constraintDimensionRatio="H,3:4"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:paddingHorizontal="2dp"
+            android:text="@string/cat_just_chatting"
+            android:textColor="@android:color/transparent"
+            android:textSize="13.5sp" />
+        <View
+            android:layout_width="80dp"
+            android:layout_height="11dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="2dp"
+            android:background="@drawable/bg_shimmer_line" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="1dp">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:paddingHorizontal="2dp"
+            android:paddingBottom="6dp"
+            android:text="@string/cat_just_chatting"
+            android:textColor="@android:color/transparent"
+            android:textSize="12sp" />
+        <View
+            android:layout_width="54dp"
+            android:layout_height="9dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginTop="3dp"
+            android:background="@drawable/bg_shimmer_line" />
+    </FrameLayout>
+</LinearLayout>

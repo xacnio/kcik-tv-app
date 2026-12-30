@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Soft light behind the gift on the KICKs stage. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="50%p"
+        android:startColor="#3353FC18"
+        android:centerColor="#1400E5FF"
+        android:endColor="#0000E5FF" />
+</shape>

@@ -1,11 +1,3 @@
-/**
- * File: FeedCategoryAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Feed Category lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.graphics.Color

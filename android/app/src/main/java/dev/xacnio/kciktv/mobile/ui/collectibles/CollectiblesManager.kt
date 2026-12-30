@@ -1,12 +1,3 @@
-/**
- * File: CollectiblesManager.kt
- *
- * Description: Manages the Collectibles page — the user's full card inventory, grouped and
- * sorted, showing which cards have been unlocked.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.collectibles
 
 import android.util.Log
@@ -45,6 +36,7 @@ class CollectiblesManager(
 
     private var isSetup = false
     private var sortMode = SortMode.RARITY
+    private var ownedOnly = false
     private var cards: List<CollectibleCard> = emptyList()
     private var adapter: CollectiblesAdapter? = null
     private var screenBefore: MobilePlayerActivity.AppScreen = MobilePlayerActivity.AppScreen.HOME
@@ -55,15 +47,13 @@ class CollectiblesManager(
     fun show() {
         if (!isSetup) setup()
 
-        // Remember where to hand control back to — this page overlays whatever was showing
-        // rather than replacing it, so closing just restores the previous screen's state.
+        // This page overlays the previous screen, so remember what to hand control back to.
         if (!isVisible) {
             screenBefore = activity.currentScreen
             headerVisibilityBefore = binding.mobileHeader.visibility
         }
 
-        // The global header sits at elevation 30dp — above this container — and this page has
-        // its own header anyway, so take it out while we're up.
+        // The global header (elevation 30dp) would sit above this page, which has its own header.
         binding.mobileHeader.visibility = View.GONE
         container.root.visibility = View.VISIBLE
         isVisible = true
@@ -80,11 +70,7 @@ class CollectiblesManager(
         activity.setCurrentScreen(screenBefore)
     }
 
-    /**
-     * Hides the page without restoring the previous screen — for callers that are navigating
-     * somewhere themselves and just need this overlay out of the way. They set header
-     * visibility themselves, so it isn't restored here.
-     */
+    /** Doesn't restore the previous screen or the header; the caller navigates itself. */
     fun hide() {
         if (!isVisible) return
         container.root.visibility = View.GONE
@@ -96,7 +82,12 @@ class CollectiblesManager(
 
         val collectiblesAdapter = CollectiblesAdapter(
             onSortClick = { anchor -> showSortMenu(anchor) },
-            onCardClick = { card -> showCardZoom(card) }
+            onCardClick = { card -> showCardZoom(card) },
+            onFilter = { owned ->
+                ownedOnly = owned
+                applyData()
+            },
+            rarityName = { r -> activity.getString(rarityNameRes(r.lowercase(Locale.US))) }
         )
         adapter = collectiblesAdapter
         recyclerView.adapter = collectiblesAdapter
@@ -147,16 +138,21 @@ class CollectiblesManager(
             CollectiblesAdapter.Item.Inventory(
                 unlocked = cards.count { it.owned },
                 total = cards.size,
-                sortLabel = activity.getString(sortLabelRes(sortMode))
+                sortLabel = activity.getString(sortLabelRes(sortMode)),
+                ownedOnly = ownedOnly
             )
         )
 
         groupCards().forEach { (title, groupCards) ->
+            val tint = if (sortMode == SortMode.RARITY) {
+                groupCards.firstOrNull()?.rarity?.let { RarityColors.of(it) }
+            } else null
             items.add(
                 CollectiblesAdapter.Item.Section(
                     title = title,
                     unlocked = groupCards.count { it.owned },
-                    total = groupCards.size
+                    total = groupCards.size,
+                    tint = tint
                 )
             )
             groupCards.forEach { items.add(CollectiblesAdapter.Item.Card(it)) }
@@ -165,20 +161,21 @@ class CollectiblesManager(
         adapter?.submit(items)
     }
 
-    /** Rarest first. Unknown rarities rank last rather than jumping to the top. */
+    /** Unknown rarities rank last. */
     private fun rarityRank(card: CollectibleCard): Int {
         val index = RARITY_ORDER.indexOf(card.rarity?.lowercase(Locale.US))
         return if (index >= 0) index else RARITY_ORDER.size
     }
 
-    /** Owned cards lead, rarest first within each half. Shared by all sort modes. */
+    /** Owned cards first, rarest first within each half. */
     private fun sortedForDisplay(group: List<CollectibleCard>): List<CollectibleCard> =
         group.sortedWith(
             compareByDescending<CollectibleCard> { it.owned }.thenBy { rarityRank(it) }
         )
 
-    /** Groups the cards into titled sections according to the active sort mode. */
-    private fun groupCards(): List<Pair<String, List<CollectibleCard>>> = when (sortMode) {
+    private fun groupCards(): List<Pair<String, List<CollectibleCard>>> {
+        val cards = if (ownedOnly) this.cards.filter { it.owned } else this.cards
+        return when (sortMode) {
         SortMode.RARITY -> RARITY_ORDER.mapNotNull { rarity ->
             val group = cards.filter { it.rarity?.lowercase(Locale.US) == rarity }
             if (group.isEmpty()) null else activity.getString(rarityNameRes(rarity)) to sortedForDisplay(group)
@@ -195,6 +192,7 @@ class CollectiblesManager(
                 )
                 title to sortedForDisplay(group)
             }
+        }
         }
     }
 

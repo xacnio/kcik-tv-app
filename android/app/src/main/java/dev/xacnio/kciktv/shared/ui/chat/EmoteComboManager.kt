@@ -1,11 +1,3 @@
-/**
- * File: EmoteComboManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Emote Combo.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.chat
 
 import android.animation.Animator
@@ -27,24 +19,18 @@ import dev.xacnio.kciktv.shared.data.prefs.AppPreferences
 import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
 
-/**
- * Manages emote combos (streaks) in the chat.
- * Shows a visual counter when an emote is spammed.
- */
+/** Shows a streak counter when the same emote is spammed. */
 class EmoteComboManager(
     private val context: Context,
     private val container: ViewGroup,
     private val prefs: AppPreferences
 ) {
     
-    // Config
-    private val COMBO_THRESHOLD = 5 // Minimum count to show combo
+    private val COMBO_THRESHOLD = 5
     private val COMBO_TIMEOUT_MS = 4000L // Time without new emotes before combo fades out
-    private val MAX_VISIBLE_COMBOS = 3 // Max concurrent combos shown
+    private val MAX_VISIBLE_COMBOS = 3
     
-    // State
     private val activeCombos = ConcurrentHashMap<String, ComboState>()
-    private val emotePattern = Pattern.compile("\\[emote:(\\d+):([^\\]]+)\\]")
     private val mainHandler = Handler(Looper.getMainLooper())
     
     data class ComboState(
@@ -59,38 +45,25 @@ class EmoteComboManager(
     fun processMessage(messageContent: String) {
         if (!prefs.emoteComboEnabled) return
 
-        // Under thermal pressure, drop the combo system entirely. It runs scale/bump
-        // animations + creates inflated views on every Nth duplicate — pure cosmetic
-        // overhead that's safe to suspend until the device cools.
+        // Cosmetic only: suspended under thermal pressure.
         if (dev.xacnio.kciktv.shared.util.ThermalMonitor.level >= 1) return
 
-        // Clean up message
         val trimmed = messageContent.trim()
         
-        // Find all emotes
-        val matcher = emotePattern.matcher(trimmed)
-        val emotesFound = mutableListOf<Pair<String, String>>()
+        val tags = dev.xacnio.kciktv.shared.util.EmoteTags.find(trimmed)
+        val emotesFound = tags.map { it.idText to it.name }
         
-        while (matcher.find()) {
-            val emoteId = matcher.group(1) ?: continue
-            val emoteName = matcher.group(2) ?: "emote"
-            emotesFound.add(emoteId to emoteName)
-        }
-        
-        // If no emotes found, ignore
         if (emotesFound.isEmpty()) return
         
-        // Check if message consists ONLY of emotes (plus spaces)
-        val textWithoutEmotes = emotePattern.matcher(trimmed).replaceAll("").trim()
-        if (textWithoutEmotes.isNotEmpty()) return // Contains other text, ignore for combo
+        // Only messages made of nothing but emotes count
+        val textWithoutEmotes = dev.xacnio.kciktv.shared.util.EmoteTags.replace(trimmed) { "" }.trim()
+        if (textWithoutEmotes.isNotEmpty()) return
         
-        // Check if all emotes are the SAME emote
         val firstEmoteId = emotesFound[0].first
         val allSame = emotesFound.all { it.first == firstEmoteId }
         
         if (allSame) {
-            // Valid combo hit! Count as +1 regardless of how many emotes are in the message (anti-spam)
-            // Or count as +1 per message (standard combo behavior)
+            // +1 per message, however many emotes it holds
             handleEmoteOccurrence(firstEmoteId, emotesFound[0].second)
         }
     }
@@ -104,14 +77,12 @@ class EmoteComboManager(
             combo.count++
             combo.lastUpdateTime = System.currentTimeMillis()
             
-            // Reset timeout
             combo.timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
             combo.timeoutRunnable = Runnable {
                 removeCombo(emoteId)
             }
             mainHandler.postDelayed(combo.timeoutRunnable!!, COMBO_TIMEOUT_MS)
             
-            // Show or Update UI
             if (combo.count >= COMBO_THRESHOLD) {
                 updateComboUI(combo)
             }
@@ -120,20 +91,15 @@ class EmoteComboManager(
     
     private fun updateComboUI(combo: ComboState) {
         if (combo.view == null) {
-            // Check limits first
             if (container.childCount >= MAX_VISIBLE_COMBOS) {
-                // If we have too many, don't show new ones unless they have higher count than existing?
-                // For simplicity, just ignore new ones for now or remove oldest
                 return 
             }
             createComboView(combo)
         } else {
-            // Update existing view
             val view = combo.view!!
             val countText = view.findViewById<TextView>(R.id.comboCount)
-            countText.text = "x${combo.count}" // Add 'x' prefix to count for style
+            countText.text = "x${combo.count}"
             
-            // Bump animation
             playBumpAnimation(view)
         }
     }
@@ -147,16 +113,13 @@ class EmoteComboManager(
         
         countText.text = "x${combo.count}"
         
-        // Load Emote
-        val size = (32 * context.resources.displayMetrics.density).toInt() // Reduced size
+        val size = (32 * context.resources.displayMetrics.density).toInt()
         EmoteManager.loadSynchronizedEmote(context, combo.emoteId, size, emoteImage) { drawable ->
             emoteImage.setImageDrawable(drawable)
         }
         
-        // Add to container with entry animation
         container.addView(view)
         
-        // Entry Animation (Slide in from right + Scale up)
         view.translationX = 200f
         view.scaleX = 0.5f
         view.scaleY = 0.5f
@@ -173,9 +136,6 @@ class EmoteComboManager(
     }
     
     private fun playBumpAnimation(view: View) {
-        // Cancel any pending animations on scale to avoid conflict? 
-        // ViewPropertyAnimator handles this automatically for the same properties
-        
         view.animate()
             .scaleX(1.2f)
             .scaleY(1.2f)
@@ -190,7 +150,6 @@ class EmoteComboManager(
             }
             .start()
             
-        // Flash count color?
         val countText = view.findViewById<TextView>(R.id.comboCount)
         countText.animate()
             .scaleX(1.3f)
@@ -210,7 +169,6 @@ class EmoteComboManager(
         val combo = activeCombos[emoteId] ?: return
         
         combo.view?.let { view ->
-            // Exit animation - just fade out smoothly
             view.animate()
                 .alpha(0f)
                 .setDuration(250)

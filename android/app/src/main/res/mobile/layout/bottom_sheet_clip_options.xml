@@ -26,7 +26,7 @@
         android:gravity="center"
         android:layout_marginBottom="16dp" />
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1AFFFFFF" />
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" />
 
     <!-- Auto Scroll Option -->
     <LinearLayout
@@ -61,7 +61,7 @@
             app:thumbTint="#FFFFFF"/>
     </LinearLayout>
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1AFFFFFF" android:layout_marginHorizontal="24dp"/>
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/glass_hairline" android:layout_marginHorizontal="24dp"/>
 
     <!-- Save Video Option -->
     <LinearLayout

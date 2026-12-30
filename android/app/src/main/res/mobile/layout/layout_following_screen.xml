@@ -4,10 +4,10 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black">
+    android:background="@color/page_bg">
 
     <!-- Pull to Refresh -->
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    <dev.xacnio.kciktv.mobile.ui.glass.GlassRefreshLayout
         android:id="@+id/followingSwipeRefresh"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -31,21 +31,38 @@
                 android:paddingBottom="16dp">
 
                 <!-- Header -->
+                <!-- Header: the title and, under it, how many are live (its line is kept even while
+                     empty so nothing moves when the count arrives) -->
                 <LinearLayout
                     android:id="@+id/followingHeader"
                     android:layout_width="match_parent"
-                    android:layout_height="56dp"
+                    android:layout_height="wrap_content"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp">
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="6dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/following"
                         android:textColor="#FFFFFF"
-                        android:textSize="20sp"
-                        android:textStyle="bold" />
+                        android:textSize="28sp" />
+
+                    <TextView
+                        android:id="@+id/followingSummary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:drawablePadding="7dp"
+                        android:gravity="center_vertical"
+                        android:textColor="#8C9099"
+                        android:textSize="14sp"
+                        android:visibility="invisible"
+                        tools:text="12 kanal şu an canlı"
+                        tools:visibility="visible" />
                 </LinearLayout>
 
                 <!-- Continue Watching Section -->
@@ -70,18 +87,20 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
                             android:text="@string/continue_watching"
                             android:textColor="#FFFFFF"
-                            android:textSize="18sp"
-                            android:textStyle="bold" />
+                            android:textSize="20sp" />
 
                         <ImageView
                             android:id="@+id/followingHistoryClearButton"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="38dp"
+                            android:layout_height="38dp"
+                            android:background="@drawable/bg_glass_circle"
+                            android:contentDescription="@string/clear_action"
+                            android:padding="10dp"
                             android:src="@drawable/ic_delete"
-                            app:tint="#AAAAAA"
-                            android:foreground="?attr/selectableItemBackgroundBorderless"
+                            app:tint="#C7FFFFFF"
                             android:clickable="true"
                             android:focusable="true"/>
                     </LinearLayout>
@@ -111,10 +130,10 @@
                         android:layout_height="wrap_content"
                         android:paddingHorizontal="16dp"
                         android:paddingVertical="8dp"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/tab_categories"
                         android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
+                        android:textSize="20sp" />
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/followingCategoriesRecycler"
@@ -125,6 +144,281 @@
                         android:orientation="horizontal"
                         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
                         tools:listitem="@layout/item_browse_category" />
+
+                    <!-- While they load: cards of item_home_category's exact size, in its place -->
+                    <dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout
+                        android:id="@+id/followingCategoriesSkeleton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="12dp">
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="132dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                app:cardBackgroundColor="@color/glass_surface"
+                                app:cardCornerRadius="18dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="#14FFFFFF"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical">
+
+                                    <View
+                                        android:layout_width="match_parent"
+                                        android:layout_height="176dp"
+                                        android:background="#1C1F24" />
+
+                                    <!-- Same text sizes and paddings as the card's two lines: same height -->
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content">
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:fontFamily="sans-serif-medium"
+                                            android:maxLines="1"
+                                            android:paddingHorizontal="10dp"
+                                            android:paddingTop="9dp"
+                                            android:text="@string/cat_just_chatting"
+                                            android:textColor="@android:color/transparent"
+                                            android:textSize="14sp" />
+                                        <View
+                                            android:layout_width="86dp"
+                                            android:layout_height="11dp"
+                                            android:layout_gravity="bottom"
+                                            android:layout_marginStart="10dp"
+                                            android:layout_marginBottom="3dp"
+                                            android:background="@drawable/bg_shimmer_line" />
+                                    </FrameLayout>
+
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content">
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:maxLines="1"
+                                            android:paddingHorizontal="10dp"
+                                            android:paddingTop="1dp"
+                                            android:paddingBottom="10dp"
+                                            android:text="@string/cat_just_chatting"
+                                            android:textColor="@android:color/transparent"
+                                            android:textSize="12sp" />
+                                        <View
+                                            android:layout_width="58dp"
+                                            android:layout_height="9dp"
+                                            android:layout_marginStart="10dp"
+                                            android:layout_marginTop="4dp"
+                                            android:background="@drawable/bg_shimmer_line" />
+                                    </FrameLayout>
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="132dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                app:cardBackgroundColor="@color/glass_surface"
+                                app:cardCornerRadius="18dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="#14FFFFFF"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical">
+
+                                    <View
+                                        android:layout_width="match_parent"
+                                        android:layout_height="176dp"
+                                        android:background="#1C1F24" />
+
+                                    <!-- Same text sizes and paddings as the card's two lines: same height -->
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content">
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:fontFamily="sans-serif-medium"
+                                            android:maxLines="1"
+                                            android:paddingHorizontal="10dp"
+                                            android:paddingTop="9dp"
+                                            android:text="@string/cat_just_chatting"
+                                            android:textColor="@android:color/transparent"
+                                            android:textSize="14sp" />
+                                        <View
+                                            android:layout_width="86dp"
+                                            android:layout_height="11dp"
+                                            android:layout_gravity="bottom"
+                                            android:layout_marginStart="10dp"
+                                            android:layout_marginBottom="3dp"
+                                            android:background="@drawable/bg_shimmer_line" />
+                                    </FrameLayout>
+
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content">
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:maxLines="1"
+                                            android:paddingHorizontal="10dp"
+                                            android:paddingTop="1dp"
+                                            android:paddingBottom="10dp"
+                                            android:text="@string/cat_just_chatting"
+                                            android:textColor="@android:color/transparent"
+                                            android:textSize="12sp" />
+                                        <View
+                                            android:layout_width="58dp"
+                                            android:layout_height="9dp"
+                                            android:layout_marginStart="10dp"
+                                            android:layout_marginTop="4dp"
+                                            android:background="@drawable/bg_shimmer_line" />
+                                    </FrameLayout>
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="132dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                app:cardBackgroundColor="@color/glass_surface"
+                                app:cardCornerRadius="18dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="#14FFFFFF"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical">
+
+                                    <View
+                                        android:layout_width="match_parent"
+                                        android:layout_height="176dp"
+                                        android:background="#1C1F24" />
+
+                                    <!-- Same text sizes and paddings as the card's two lines: same height -->
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content">
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:fontFamily="sans-serif-medium"
+                                            android:maxLines="1"
+                                            android:paddingHorizontal="10dp"
+                                            android:paddingTop="9dp"
+                                            android:text="@string/cat_just_chatting"
+                                            android:textColor="@android:color/transparent"
+                                            android:textSize="14sp" />
+                                        <View
+                                            android:layout_width="86dp"
+                                            android:layout_height="11dp"
+                                            android:layout_gravity="bottom"
+                                            android:layout_marginStart="10dp"
+                                            android:layout_marginBottom="3dp"
+                                            android:background="@drawable/bg_shimmer_line" />
+                                    </FrameLayout>
+
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content">
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:maxLines="1"
+                                            android:paddingHorizontal="10dp"
+                                            android:paddingTop="1dp"
+                                            android:paddingBottom="10dp"
+                                            android:text="@string/cat_just_chatting"
+                                            android:textColor="@android:color/transparent"
+                                            android:textSize="12sp" />
+                                        <View
+                                            android:layout_width="58dp"
+                                            android:layout_height="9dp"
+                                            android:layout_marginStart="10dp"
+                                            android:layout_marginTop="4dp"
+                                            android:background="@drawable/bg_shimmer_line" />
+                                    </FrameLayout>
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="132dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                app:cardBackgroundColor="@color/glass_surface"
+                                app:cardCornerRadius="18dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="#14FFFFFF"
+                                app:strokeWidth="1dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical">
+
+                                    <View
+                                        android:layout_width="match_parent"
+                                        android:layout_height="176dp"
+                                        android:background="#1C1F24" />
+
+                                    <!-- Same text sizes and paddings as the card's two lines: same height -->
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content">
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:fontFamily="sans-serif-medium"
+                                            android:maxLines="1"
+                                            android:paddingHorizontal="10dp"
+                                            android:paddingTop="9dp"
+                                            android:text="@string/cat_just_chatting"
+                                            android:textColor="@android:color/transparent"
+                                            android:textSize="14sp" />
+                                        <View
+                                            android:layout_width="86dp"
+                                            android:layout_height="11dp"
+                                            android:layout_gravity="bottom"
+                                            android:layout_marginStart="10dp"
+                                            android:layout_marginBottom="3dp"
+                                            android:background="@drawable/bg_shimmer_line" />
+                                    </FrameLayout>
+
+                                    <FrameLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content">
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:maxLines="1"
+                                            android:paddingHorizontal="10dp"
+                                            android:paddingTop="1dp"
+                                            android:paddingBottom="10dp"
+                                            android:text="@string/cat_just_chatting"
+                                            android:textColor="@android:color/transparent"
+                                            android:textSize="12sp" />
+                                        <View
+                                            android:layout_width="58dp"
+                                            android:layout_height="9dp"
+                                            android:layout_marginStart="10dp"
+                                            android:layout_marginTop="4dp"
+                                            android:background="@drawable/bg_shimmer_line" />
+                                    </FrameLayout>
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+                    </dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout>
                 </LinearLayout>
 
                 <!-- Shimmer Skeleton -->
@@ -143,16 +437,44 @@
                     android:visibility="gone"
                     tools:visibility="visible">
 
-                    <!-- Section Header -->
-                    <TextView
+                    <!-- Section Header: a red live dot and the title -->
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
                         android:paddingHorizontal="16dp"
-                        android:paddingVertical="12dp"
-                        android:text="@string/home_featured_title"
-                        android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
+                        android:paddingTop="12dp"
+                        android:paddingBottom="8dp">
+
+                        <View
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:layout_marginEnd="10dp"
+                            android:background="@drawable/bg_live_dot" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/home_featured_title"
+                            android:textColor="#FFFFFF"
+                            android:textSize="20sp" />
+
+                        <TextView
+                            android:id="@+id/followingLiveCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="22dp"
+                            android:layout_marginStart="10dp"
+                            android:background="@drawable/bg_count_chip"
+                            android:gravity="center"
+                            android:minWidth="22dp"
+                            android:paddingHorizontal="8dp"
+                            android:textColor="#C7FFFFFF"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            tools:text="12" />
+                    </LinearLayout>
 
                     <!-- Vertical RecyclerView for Live Channels (Big Cards) -->
                     <androidx.recyclerview.widget.RecyclerView
@@ -160,9 +482,9 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:clipToPadding="false"
-                        android:paddingHorizontal="16dp"
+                        android:paddingHorizontal="12dp"
                         android:nestedScrollingEnabled="false"
-                        tools:listitem="@layout/item_home_channel_card" />
+                        tools:listitem="@layout/item_following_channel_card" />
                 </LinearLayout>
 
                 <!-- Offline Channels Section -->
@@ -176,23 +498,46 @@
                     tools:visibility="visible">
 
                     <!-- Section Header -->
-                    <TextView
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
                         android:paddingHorizontal="16dp"
-                        android:paddingVertical="12dp"
-                        android:text="@string/offline_channels_title"
-                        android:textColor="#AAAAAA"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
+                        android:paddingVertical="12dp">
 
-                    <!-- Vertical RecyclerView for Offline Channels (Compact List) -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/offline_channels_title"
+                            android:textColor="#FFFFFF"
+                            android:textSize="20sp" />
+
+                        <TextView
+                            android:id="@+id/followingOfflineCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="22dp"
+                            android:layout_marginStart="10dp"
+                            android:background="@drawable/bg_count_chip"
+                            android:gravity="center"
+                            android:minWidth="22dp"
+                            android:paddingHorizontal="8dp"
+                            android:textColor="#C7FFFFFF"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            tools:text="48" />
+                    </LinearLayout>
+
+                    <!-- Offline channels: rows grouped on one rounded surface -->
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/followingOfflineRecycler"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="12dp"
+                        android:background="@drawable/bg_list_group"
                         android:clipToPadding="false"
-                        android:paddingHorizontal="8dp"
+                        android:padding="6dp"
                         android:nestedScrollingEnabled="false" />
                 </LinearLayout>
 
@@ -203,14 +548,12 @@
                     android:layout_marginTop="16dp">
 
                     <com.google.android.material.button.MaterialButton
+                        style="@style/Widget.KCIKTV.Button.Pill"
                         android:id="@+id/followingLoadMoreButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/load_more"
-                        android:textColor="#FFFFFF"
                         android:visibility="gone"
-                        app:backgroundTint="#2A2A2A"
-                        app:cornerRadius="8dp"
                         tools:visibility="visible" />
 
                     <ProgressBar
@@ -238,7 +581,7 @@
                         android:layout_width="80dp"
                         android:layout_height="80dp"
                         android:src="@drawable/ic_heart"
-                        app:tint="#333333" />
+                        app:tint="#3A3D44" />
 
                     <TextView
                         android:id="@+id/followingEmptyStateText"
@@ -246,26 +589,24 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
                         android:text="@string/following_empty_state"
-                        android:textColor="#888888"
-                        android:textSize="16sp"
+                        android:textColor="#8C9099"
+                        android:textSize="15sp"
                         android:gravity="center" />
                         
                     <com.google.android.material.button.MaterialButton
+                        style="@style/Widget.KCIKTV.Button.Primary"
                         android:id="@+id/followingLoginButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
                         android:text="@string/login_button"
-                        android:textColor="#FFFFFF"
-                        app:backgroundTint="@color/brand_green"
-                        app:cornerRadius="4dp"
                         android:visibility="gone"
                         tools:visibility="visible" />
                 </LinearLayout>
 
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+    </dev.xacnio.kciktv.mobile.ui.glass.GlassRefreshLayout>
 
 
 

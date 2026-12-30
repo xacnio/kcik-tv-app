@@ -1,19 +1,9 @@
-/**
- * File: ChannelDetailResponse.kt
- *
- * Description: Implementation of Channel Detail Response functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 import dev.xacnio.kciktv.shared.data.model.ChannelDetailResponse
 
-/**
- * Channel details API response (kick.com/api/v2/channels/{slug})
- */
+/** kick.com/api/v2/channels/{slug} */
 data class ChannelDetailResponse(
     @SerializedName("id")
     val id: Long?,
@@ -66,22 +56,13 @@ data class ChannelDetailResponse(
     @SerializedName("previous_livestreams")
     val previousLivestreams: List<PreviousLivestream>?
 ) {
-    /**
-     * Returns the profile picture URL or a consistent default one if null
-     */
     fun getEffectiveProfilePicUrl(): String {
         val pfp = user?.profilePic
         if (!pfp.isNullOrEmpty()) return pfp
-        // Use a consistent default avatar based on username string hash (1-6)
         val username = user?.username ?: slug ?: ""
-        val hash = username.hashCode()
-        val index = (if (hash < 0) -hash else hash) % 6 + 1
-        return "https://kick.com/img/default-profile-pictures/default-avatar-$index.webp"
+        return uniffi.kciktv_mobile.defaultAvatarUrl(username)
     }
 
-    /**
-     * Returns the banner image URL or a default Kick banner if null
-     */
     fun getEffectiveBannerUrl(): String {
         val banner = bannerImage?.url ?: offlineBannerImage?.src
         if (!banner.isNullOrEmpty()) return banner
@@ -242,9 +223,7 @@ data class LivestreamDetail(
     val isMature: Boolean?
 )
 
-/**
- * Livestream API response (kick.com/api/v2/channels/{slug}/livestream)
- */
+/** kick.com/api/v2/channels/{slug}/livestream */
 data class LivestreamResponse(
     @SerializedName("id")
     val id: Long?,
@@ -287,9 +266,7 @@ data class LivestreamResponseWrapper(
     @SerializedName("data")
     val data: LivestreamResponse?
 )
-/**
- * Stream info API response (kick.com/api/v2/channels/{slug}/stream-info)
- */
+/** kick.com/api/v2/channels/{slug}/stream-info */
 data class StreamInfoResponse(
     @SerializedName("stream_title")
     val streamTitle: String?,
@@ -306,9 +283,7 @@ data class StreamInfoResponse(
     @SerializedName("tags")
     val tags: List<String>?
 )
-/**
- * Category Search API response (search.kick.com)
- */
+/** Category search response from search.kick.com. */
 data class CategorySearchResponse(
     @SerializedName("hits")
     val hits: List<CategorySearchHit>?

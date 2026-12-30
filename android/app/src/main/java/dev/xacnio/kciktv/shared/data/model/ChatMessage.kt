@@ -1,19 +1,8 @@
-/**
- * File: ChatMessage.kt
- *
- * Description: Implementation of Chat Message functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 import dev.xacnio.kciktv.shared.data.model.ChatMessage
 
-/**
- * Kick chat mesaj modeli
- */
 data class ChatMessage(
     val id: String,
     val content: String,
@@ -29,8 +18,8 @@ data class ChatMessage(
     val rewardData: RewardRedeemedEventData? = null,
     val celebrationData: CelebrationData? = null,
     val giftData: KicksGiftedEventData? = null,
-    val targetUsername: String? = null, // For ban/unban messages - clickable username (target user)
-    val moderatorUsername: String? = null // For ban/unban messages - clickable moderator name
+    val targetUsername: String? = null, // ban/unban messages only
+    val moderatorUsername: String? = null // ban/unban messages only
 )
 enum class MessageType {
     CHAT,
@@ -103,9 +92,6 @@ data class ChatBadgeV2(
     @com.google.gson.annotations.SerializedName("metadata") val metadata: BadgeV2Metadata? = null
 )
 
-/**
- * Pusher WebSocket chat event data
- */
 data class PusherChatEvent(
     @SerializedName("id")
     val id: String?,
@@ -198,15 +184,12 @@ data class PusherBadge(
     val count: Int?
 )
 
-/**
- * Pusher wrapper event
- */
 data class PusherEvent(
     @SerializedName("event")
     val event: String?,
     
     @SerializedName("data")
-    val data: String?, // JSON string, needs secondary parsing
+    val data: String?, // itself a JSON string, parsed a second time
     
     @SerializedName("channel")
     val channel: String?
@@ -248,7 +231,7 @@ data class ChatroomUpdatedEventData(
 data class ChatModeStatus(
     @SerializedName("enabled") val enabled: Boolean,
     @SerializedName("message_interval") val messageInterval: Int? = null,
-    @SerializedName("min_duration") val minDuration: Int? = null  // For followers mode
+    @SerializedName("min_duration") val minDuration: Int? = null // followers mode
 )
 
 data class ChatModeEventData(

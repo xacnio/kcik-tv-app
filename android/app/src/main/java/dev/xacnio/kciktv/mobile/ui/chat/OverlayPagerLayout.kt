@@ -1,11 +1,3 @@
-/**
- * File: OverlayPagerLayout.kt
- *
- * Description: Swipeable container for the chat overlay cards (pinned message, poll, prediction).
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.content.Context
@@ -18,11 +10,8 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import kotlin.math.abs
 
-/**
- * Drag-to-page container for the overlay cards. Both gestures are claimed in
- * [onInterceptTouchEvent] because the cards are clickable and would otherwise swallow them:
- * drag sideways to change card, drag up to dismiss. Taps still reach the children.
- */
+/** Drag-to-page container for overlay cards: sideways changes card, up dismisses. Gestures are claimed in
+ *  [onInterceptTouchEvent] since the clickable cards would swallow them; taps still reach the children. */
 class OverlayPagerLayout @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,

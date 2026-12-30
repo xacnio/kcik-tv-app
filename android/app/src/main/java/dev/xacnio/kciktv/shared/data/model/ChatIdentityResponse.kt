@@ -1,20 +1,9 @@
-/**
- * File: ChatIdentityResponse.kt
- *
- * Description: Implementation of Chat Identity Response functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 import dev.xacnio.kciktv.shared.data.model.ChatIdentityResponse
 
-/**
- * Response for chat identity API
- * https://kick.com/api/v2/channels/{channel_id}/users/{user_id}/identity
- */
+/** kick.com/api/v2/channels/{channel_id}/users/{user_id}/identity */
 data class ChatIdentityResponse(
     @SerializedName("status") val status: ChatIdentityStatus?,
     @SerializedName("data") val data: ChatIdentityData?

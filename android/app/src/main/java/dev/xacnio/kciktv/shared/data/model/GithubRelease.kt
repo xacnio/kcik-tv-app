@@ -1,11 +1,3 @@
-/**
- * File: GithubRelease.kt
- *
- * Description: Implementation of Github Release functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

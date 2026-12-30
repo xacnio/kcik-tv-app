@@ -4,12 +4,7 @@ import dev.xacnio.kciktv.shared.data.model.*
 import kotlinx.coroutines.*
 import kotlin.random.Random
 
-/**
- * Produces a continuous stream of fake chat messages on a coroutine dispatcher.
- * Used only when MockConfig.enabled is true, in place of the real WebSocket.
- *
- * Call [start] to begin emitting and [stop] to cancel.
- */
+/** Fake chat stream used in place of the real WebSocket in mock mode. */
 class MockChatSource(
     private val chatroomId: Long,
     private val onMessage: (ChatMessage) -> Unit

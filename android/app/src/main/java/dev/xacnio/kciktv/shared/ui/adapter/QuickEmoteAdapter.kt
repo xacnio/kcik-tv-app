@@ -1,21 +1,3 @@
-/**
- * File: QuickEmoteAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Quick Emote lists.
- *
- *  Loading strategy:
- *    - onFirstImageReady fires as soon as the first bitmap/drawable in the current
- *      batch arrives on the main thread.  QuickEmoteBarManager uses this to keep
- *      the shimmer visible until real content is ready (INVISIBLE RecyclerView trick).
- *    - Per-slot: emotePlaceholder View is separate from ImageView so Glide's internal
- *      ImageView.clear() cannot make it disappear.  Generation counter prevents stale
- *      callbacks from a recycled holder from hiding a fresh placeholder.
- *    - Glide listener returns true (handled) so we set the bitmap ourselves before
- *      making the ImageView visible — zero gap between hide-placeholder and show-image.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.graphics.Bitmap
@@ -43,11 +25,7 @@ class QuickEmoteAdapter(
     private var isSubscribedToCurrentChannel: Boolean = false
     private var currentChannelId: Long? = null
 
-    /**
-     * Fires on the main thread when the reveal threshold of the current emote batch
-     * finishes loading.  Used by QuickEmoteBarManager to hide the shimmer and
-     * reveal the RecyclerView exactly when there is something to show.
-     */
+    /** Main thread; fires once the first [revealThreshold] images of a batch have loaded. */
     var onFirstImageReady: (() -> Unit)? = null
     private var firstImageFired = false
     private var imagesLoadedCount = 0
@@ -64,10 +42,17 @@ class QuickEmoteAdapter(
         currentChannelId = channelId
     }
 
+    /** Whether [list] is exactly what is shown now (same emotes, same order). */
+    fun sameIds(list: List<Emote>): Boolean =
+        list.size == emotes.size && list.indices.all { list[it].id == emotes[it].id }
+
+    /** The emotes on the bar now, most used first. */
+    val shown: List<Emote> get() = emotes.toList()
+
     fun setEmotes(newEmotes: List<Emote>) {
-        firstImageFired = false          // reset for the new batch
+        firstImageFired = false
         imagesLoadedCount = 0
-        revealThreshold = Math.min(newEmotes.size, 6)
+        revealThreshold = Math.min(newEmotes.size, 4)
         emotes.clear()
         emotes.addAll(newEmotes)
         notifyDataSetChanged()
@@ -120,7 +105,6 @@ class QuickEmoteAdapter(
             emoteImage.visibility = View.VISIBLE
             
             imagesLoadedCount++
-            // Notify the manager that the threshold number of images is loaded.
             if (imagesLoadedCount >= revealThreshold) {
                 if (!firstImageFired) {
                     firstImageFired = true
@@ -143,7 +127,9 @@ class QuickEmoteAdapter(
                     itemView.context,
                     emote.id.toString(),
                     size,
-                    emoteImage
+                    emoteImage,
+                    // Ahead of chat history's badges and emotes in Glide's queue.
+                    com.bumptech.glide.Priority.IMMEDIATE,
                 ) { sharedDrawable ->
                     if (myGen == generation) {
                         emoteImage.setImageDrawable(sharedDrawable)
@@ -163,6 +149,7 @@ class QuickEmoteAdapter(
                     .asDrawable()
                     .load(glideUrl)
                     .dontAnimate()
+                    .priority(com.bumptech.glide.Priority.IMMEDIATE)
                     .signature(com.bumptech.glide.signature.ObjectKey("v12_shared_sync_${emote.id}"))
                     .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.DATA)
                     .listener(object : RequestListener<Drawable> {

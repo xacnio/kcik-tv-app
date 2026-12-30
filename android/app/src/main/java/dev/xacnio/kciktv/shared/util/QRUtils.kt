@@ -1,11 +1,3 @@
-/**
- * File: QRUtils.kt
- *
- * Description: Utility helper class providing static methods for QR.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.util
 
 import android.graphics.Bitmap

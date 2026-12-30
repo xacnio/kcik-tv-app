@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small swap badge on the account avatar (tap the avatar to switch accounts). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#FF2A2D33" />
+    <stroke android:width="1.5dp" android:color="#FF17181B" />
+</shape>

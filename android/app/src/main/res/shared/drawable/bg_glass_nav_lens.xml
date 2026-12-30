@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The lens under the selected bottom-bar tab: a lighter glass bubble with a bright rim. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="999dp" />
+    <gradient
+        android:angle="270"
+        android:startColor="#2EFFFFFF"
+        android:endColor="#14FFFFFF" />
+    <stroke android:width="1dp" android:color="#24FFFFFF" />
+</shape>

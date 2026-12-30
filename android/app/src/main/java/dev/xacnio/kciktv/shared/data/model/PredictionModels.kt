@@ -1,11 +1,3 @@
-/**
- * File: PredictionModels.kt
- *
- * Description: Implementation of Prediction Models functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
@@ -22,7 +14,7 @@ data class PredictionData(
     @SerializedName("state") val state: String?, // ACTIVE, LOCKED, RESOLVED, CANCELLED
     @SerializedName("outcomes") val outcomes: List<PredictionOutcome>?,
     @SerializedName("duration") val duration: Int?,
-    @SerializedName("remaining") val remaining: Int?, // We'll compute this or get from API if available
+    @SerializedName("remaining") val remaining: Int?,
     @SerializedName("created_at") val createdAt: String?,
     @SerializedName("updated_at") val updated_at: String?,
     @SerializedName("winning_outcome_id") val winningOutcomeId: String? = null,

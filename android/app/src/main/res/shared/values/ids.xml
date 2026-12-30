@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="chat_animation_pending" type="id" />
+    <!-- The text a TextView shows emotes for (EmoteManager.renderEmoteText): late loads for older text are dropped. -->
+    <item name="emote_render_token" type="id" />
 </resources>

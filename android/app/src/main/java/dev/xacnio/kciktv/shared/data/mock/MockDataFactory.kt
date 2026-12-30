@@ -6,10 +6,6 @@ import kotlin.random.Random
 
 object MockDataFactory {
 
-    // ------------------------------------------------------------------
-    // Helpers
-    // ------------------------------------------------------------------
-
     private fun nowIso(): String {
         val sdf = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
         sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
@@ -27,10 +23,6 @@ object MockDataFactory {
         (slug.fold(0L) { a, c -> a * 31 + c.code } and 0x7FFF_FFFFL) + 1_000L
 
     private fun chatroomIdFromSlug(slug: String): Long = idFromSlug(slug) + 500_000L
-
-    // ------------------------------------------------------------------
-    // Single channel
-    // ------------------------------------------------------------------
 
     private fun buildLiveStreamItem(slug: String, rng: Random): LiveStreamItem {
         val username = MockDataPools.randomUsername(rng)
@@ -60,10 +52,6 @@ object MockDataFactory {
         )
     }
 
-    // ------------------------------------------------------------------
-    // Livestreams list  (web.kick.com/api/v1/livestreams)
-    // ------------------------------------------------------------------
-
     fun buildLiveStreamsResponse(count: Int = MockConfig.LIVE_STREAM_COUNT): LiveStreamsResponse {
         val items = (0 until count).map { i ->
             val slug = "mock-channel-$i"
@@ -76,10 +64,6 @@ object MockDataFactory {
             message = "Success"
         )
     }
-
-    // ------------------------------------------------------------------
-    // Following channels
-    // ------------------------------------------------------------------
 
     fun buildFollowedChannelsResponse(count: Int = MockConfig.FOLLOWING_COUNT): FollowedChannelsResponse {
         val channels = (0 until count).map { i ->
@@ -100,7 +84,6 @@ object MockDataFactory {
         return FollowedChannelsResponse(nextCursor = null, channels = channels)
     }
 
-    // Following v1 (List<LiveStreamItem>)
     fun buildFollowingV1(count: Int = MockConfig.FOLLOWING_COUNT): List<LiveStreamItem> {
         return (0 until count)
             .filter { it % 3 != 0 } // ~2/3 live
@@ -109,10 +92,6 @@ object MockDataFactory {
                 buildLiveStreamItem(slug, MockDataPools.rng(slug))
             }
     }
-
-    // ------------------------------------------------------------------
-    // Channel detail  (kick.com/api/v2/channels/{slug})
-    // ------------------------------------------------------------------
 
     fun buildChannelDetailResponse(slug: String): ChannelDetailResponse {
         val rng = MockDataPools.rng(slug)
@@ -181,10 +160,6 @@ object MockDataFactory {
         )
     }
 
-    // ------------------------------------------------------------------
-    // Livestream wrapper  (kick.com/api/v2/channels/{slug}/livestream)
-    // ------------------------------------------------------------------
-
     fun buildLivestreamWrapper(slug: String): LivestreamResponseWrapper {
         val rng = MockDataPools.rng(slug)
         val cat = MockDataPools.randomCategory(rng)
@@ -207,10 +182,6 @@ object MockDataFactory {
             )
         )
     }
-
-    // ------------------------------------------------------------------
-    // Chat history  (web.kick.com/api/v1/chat/{id}/history)
-    // ------------------------------------------------------------------
 
     fun buildChatHistory(chatroomId: Long, count: Int = MockConfig.HISTORY_SIZE): ChatHistoryResponse {
         val rng = Random(chatroomId)
@@ -253,10 +224,6 @@ object MockDataFactory {
         return ChatHistoryResponse(data = historyData, messages = null, pinnedMessageWrapper = null, cursor = null)
     }
 
-    // ------------------------------------------------------------------
-    // Top categories
-    // ------------------------------------------------------------------
-
     fun buildTopCategories(): List<TopCategory> =
         MockDataPools.categories.mapIndexed { _, cat ->
             val rng = Random(cat.id)
@@ -279,10 +246,6 @@ object MockDataFactory {
             )
         }
 
-    // ------------------------------------------------------------------
-    // Subcategories
-    // ------------------------------------------------------------------
-
     fun buildSubcategoriesResponse(): SubcategoriesResponse =
         SubcategoriesResponse(
             currentPage = 1,
@@ -290,10 +253,6 @@ object MockDataFactory {
             nextPageUrl = null,
             prevPageUrl = null
         )
-
-    // ------------------------------------------------------------------
-    // Search
-    // ------------------------------------------------------------------
 
     fun buildSearchResponse(query: String): MultiSearchResponse {
         val rng = Random(query.hashCode().toLong())
@@ -345,10 +304,6 @@ object MockDataFactory {
         )
     }
 
-    // ------------------------------------------------------------------
-    // Chat settings
-    // ------------------------------------------------------------------
-
     fun buildChatSettingsResponse(channelId: Long): ChatSettingsResponse =
         ChatSettingsResponse(
             data = ChatSettingsData(
@@ -364,18 +319,10 @@ object MockDataFactory {
             message = "Success"
         )
 
-    // ------------------------------------------------------------------
-    // Viewer count
-    // ------------------------------------------------------------------
-
     fun buildViewerCount(livestreamId: Long): List<ViewerCountItem> {
         val rng = Random(livestreamId)
         return listOf(ViewerCountItem(id = livestreamId, viewers = rng.nextInt(200, 50_000)))
     }
-
-    // ------------------------------------------------------------------
-    // User level (gamification)
-    // ------------------------------------------------------------------
 
     fun buildUserLevelResponse(userId: Long): UserLevelResponse =
         UserLevelResponse(
@@ -389,10 +336,6 @@ object MockDataFactory {
             ),
             message = "Success"
         )
-
-    // ------------------------------------------------------------------
-    // Auth user (kick.com/api/v1/user)
-    // ------------------------------------------------------------------
 
     fun buildUserResponse(): UserResponse =
         UserResponse(
@@ -408,10 +351,6 @@ object MockDataFactory {
             streamerChannel = null
         )
 
-    // ------------------------------------------------------------------
-    // Send message  (returns the sent message echoed back)
-    // ------------------------------------------------------------------
-
     fun buildSentMessageJson(content: String, userId: Long, username: String): String {
         val msgId = "mock-sent-${System.currentTimeMillis()}"
         val sdf = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
@@ -420,56 +359,24 @@ object MockDataFactory {
         return """{"data":{"id":"$msgId","content":"$content","type":"message","created_at":"$now","sender":{"id":$userId,"username":"$username","identity":{"color":"#1E90FF","badges":[],"badges_v2":[]}}}}"""
     }
 
-    // ------------------------------------------------------------------
-    // Current viewers (List<ViewerCountItem>)
-    // ------------------------------------------------------------------
-
     fun buildCurrentViewers(livestreamId: Long): String {
         val rng = Random(livestreamId)
         return """[{"id":$livestreamId,"viewers":${rng.nextInt(200, 50_000)}}]"""
     }
 
-    // ------------------------------------------------------------------
-    // GitHub releases — always "up to date"
-    // ------------------------------------------------------------------
-
     fun buildGithubReleases(): String = "[]"
-
-    // ------------------------------------------------------------------
-    // Channel points
-    // ------------------------------------------------------------------
 
     fun buildChannelPointsJson(): String = """{"data":{"points":1250}}"""
 
-    // ------------------------------------------------------------------
-    // Loyalty rewards (empty list — no rewards to show)
-    // ------------------------------------------------------------------
-
     fun buildLoyaltyRewardsJson(): String = """{"data":[]}"""
-
-    // ------------------------------------------------------------------
-    // Channel links (empty)
-    // ------------------------------------------------------------------
 
     fun buildChannelLinksJson(): String = "[]"
 
-    // ------------------------------------------------------------------
-    // Chat rules (none)
-    // ------------------------------------------------------------------
-
     fun buildChatRulesJson(): String = """{"data":{"rules":null}}"""
-
-    // ------------------------------------------------------------------
-    // Videos / Clips (empty lists)
-    // ------------------------------------------------------------------
 
     fun buildVideosJson(): String = "[]"
 
     fun buildClipsJson(): String = """{"clips":[],"nextCursor":null}"""
-
-    // ------------------------------------------------------------------
-    // Category detail (subcategory)
-    // ------------------------------------------------------------------
 
     fun buildSubcategoryDetail(slug: String): TopCategory {
         val cat = MockDataPools.categories.find { it.slug == slug }
@@ -489,18 +396,10 @@ object MockDataFactory {
         )
     }
 
-    // ------------------------------------------------------------------
-    // Followed categories (top 5)
-    // ------------------------------------------------------------------
-
     fun buildFollowedCategoriesJson(): String {
         val cats = buildTopCategories().take(5)
         return com.google.gson.Gson().toJson(cats)
     }
-
-    // ------------------------------------------------------------------
-    // Stream info
-    // ------------------------------------------------------------------
 
     fun buildStreamInfoJson(slug: String): String {
         val rng = MockDataPools.rng(slug)

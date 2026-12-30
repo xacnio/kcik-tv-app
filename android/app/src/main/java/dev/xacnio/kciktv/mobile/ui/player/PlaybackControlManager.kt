@@ -1,13 +1,3 @@
-/**
- * File: PlaybackControlManager.kt
- *
- * Description: Manages the interactive playback UI controls.
- * It handles the SeekBar logic (including DVR buffering visualization), Play/Pause interactions,
- * Rewind/Forward buttons, and the "Maximize" gesture for the mini player.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.os.Handler
@@ -29,9 +19,8 @@ class PlaybackControlManager(
         override fun run() {
             updateSeekBarProgress()
             if (activity.playerManager.ivsPlayer?.state == Player.State.PLAYING) {
-                // In pure live mode (no DVR, no VOD/Clip) the seekbar is hidden and uptime is
-                // already refreshed by PlaybackStatusManager.uptimeRunnable. Re-running this
-                // every second only re-sets unchanged visibility/padding -> waste CPU & power.
+                // Pure live (no DVR/VOD): the seekbar is hidden and uptime is refreshed by
+                // PlaybackStatusManager, so skip the per-second refresh.
                 val isVodOrClip = activity.isVodPlaying
                 val isDvrActive = activity.dvrPlaybackUrl != null
                 if (isVodOrClip || isDvrActive) {
@@ -48,14 +37,12 @@ class PlaybackControlManager(
         binding.playerSeekBar.max = 1000
         binding.playerSeekBar.progress = 1000 // Start at 100% for live streams
 
-        // Maximize on tap (mini player to full screen)
         binding.videoContainer.findViewById<View>(R.id.miniPlayerMaximizeArea)?.setOnClickListener {
              if (activity.miniPlayerManager.isMiniPlayerMode) {
                  activity.exitMiniPlayerMode()
              }
         }
         
-        // Clip Button
         binding.clipButton.setOnClickListener {
             activity.currentChannel?.let { activity.clipManager.handleClipRequest(it) }
         }
@@ -64,12 +51,11 @@ class PlaybackControlManager(
             true
         }
 
-        // Rewind Button
         binding.rewindButton.setOnClickListener {
             activity.handleRewindRequest()
         }
 
-        // Forward 10s (only works in VOD mode)
+        // Forward 10s; VOD only.
         binding.forwardButton.setOnClickListener {
             activity.playerManager.ivsPlayer?.let { player ->
                 val duration = player.duration
@@ -82,14 +68,12 @@ class PlaybackControlManager(
             }
         }
 
-        // SeekBar
         binding.playerSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
                      val player = activity.playerManager.ivsPlayer ?: return
                      val duration = player.duration
                      
-                     // Determine playback mode
                      val isVodOrClipMode = activity.isVodPlaying // This is true for both VOD and Clip modes
                      val isDvrActive = !isVodOrClipMode && activity.dvrPlaybackUrl != null && activity.currentStreamUrl == activity.dvrPlaybackUrl
                      val createdAt = activity.playbackStatusManager.streamCreatedAtMillis
@@ -99,7 +83,6 @@ class PlaybackControlManager(
 
                      when {
                          isVodOrClipMode -> {
-                             // VOD/Clip Mode: Use player duration directly
                              if (duration > 0) {
                                  val seekPosMs = (duration * progress) / 1000
                                  previewSeconds = seekPosMs / 1000
@@ -120,7 +103,6 @@ class PlaybackControlManager(
                          }
                      }
                      
-                     // Update UI with Preview Time
                      if (previewSeconds >= 0 && (duration > 0 || createdAt != null)) {
                          val timeStr = activity.formatStreamTime(previewSeconds)
                          if (isVodOrClipMode || isDvrActive) {
@@ -140,10 +122,8 @@ class PlaybackControlManager(
                          }
                      }
 
-                     // Seek Logic - Different paths for VOD/Clip vs DVR
                      when {
                          isVodOrClipMode -> {
-                             // VOD/Clip: Seek directly using player duration
                              if (duration > 0) {
                                  val seekPos = (duration * progress) / 1000
                                  player.seekTo(seekPos)
@@ -182,14 +162,9 @@ class PlaybackControlManager(
                          val now = System.currentTimeMillis()
                          val total = now - start
                          val seekPos = (total * progress) / 1000
-                         // Pass absolute position for accurate switch
                          activity.liveDvrManager.handleRewindRequest(null, seekPos)
                     } else {
-                         // Convert back to percentage 0-100 logic for fallback if needed, or update dvr manager to handle 1000 scale
-                         // Assuming handleRewindRequest(Int) expects %, we should scale it back or update DvrManager.
-                         // Let's pass null and use seekPos if possible, or scale down.
-                         // But for now, let's just use the seekPos logic above which is better.
-                         // If we MUST use percentage, we scale it.
+                         // No stream start time: fall back to a percentage (seekbar max is 1000).
                          activity.liveDvrManager.handleRewindRequest(progress / 10) 
                     }
                     return
@@ -204,10 +179,7 @@ class PlaybackControlManager(
         })
     }
     
-    // Extracted from activity, logic kept same
     private fun setupInfoPanelListeners() {
-        // Implementation will be moved here or delegated if it touches too many UI elements
-        // For now, let's keep it simple as it wasn't fully shown in the activity view
         binding.infoPanel.setOnClickListener { 
             activity.channelProfileManager.openChannelProfile(activity.currentChannel?.slug ?: "")
         }
@@ -223,10 +195,8 @@ class PlaybackControlManager(
     }
 
     fun updateSeekBarProgress() {
-        // Skip UI updates if in mini player mode
         if (activity.miniPlayerManager.isMiniPlayerMode) return
         
-        // Skip seekbar visibility updates in theatre mode
         val isTheatreMode = activity.fullscreenToggleManager.isTheatreMode
         
         activity.playerManager.ivsPlayer?.let { player ->
@@ -235,10 +205,8 @@ class PlaybackControlManager(
             val isDvrMode = activity.currentStreamUrl == activity.dvrPlaybackUrl && activity.dvrPlaybackUrl != null
             val isVodPlaying = activity.isVodPlaying
             
-            // For VOD/Clip mode, VodManager.updateVodProgress() handles seekbar updates
-            // This function only handles DVR and Live modes
+            // VodManager.updateVodProgress() drives the seekbar for VOD/Clip; this handles DVR and live.
             if (isVodPlaying) {
-                // Just ensure controls are visible for VOD/Clip (but not in theatre mode)
                 if (!isTheatreMode) binding.playerSeekBar.visibility = View.VISIBLE
                 binding.playerSeekBar.isEnabled = true
                 binding.rewindButton.visibility = View.VISIBLE
@@ -256,7 +224,6 @@ class PlaybackControlManager(
             
             val isVodMode = isDvrMode || isVodPlaying
             
-            // Use CreatedAt for Total Duration in DVR mode
             val createdAt = activity.playbackStatusManager.streamCreatedAtMillis
             
             // Only use CreatedAt for DVR mode, NOT VOD/Clips (isVodPlaying includes both)
@@ -274,7 +241,6 @@ class PlaybackControlManager(
                 
                 binding.playerSeekBar.progress = progress
                 binding.playerSeekBar.secondaryProgress = bufferedProgress
-                // Seek bar is already visible in VOD mode from handleRewindRequest() (but not in theatre mode)
                 if (!isTheatreMode) binding.playerSeekBar.visibility = View.VISIBLE
                 binding.playerSeekBar.isEnabled = true
                 binding.rewindButton.visibility = View.VISIBLE
@@ -282,7 +248,6 @@ class PlaybackControlManager(
                 binding.forwardButton.visibility = View.VISIBLE
                 binding.forwardButton.isEnabled = true
                 
-                // Remove bottom padding when seek bar is visible
                 binding.videoOverlay.setPadding(
                     binding.videoOverlay.paddingLeft,
                     binding.videoOverlay.paddingTop,
@@ -299,7 +264,6 @@ class PlaybackControlManager(
                      binding.rewindButton.visibility = View.VISIBLE
                      binding.forwardButton.visibility = View.VISIBLE
                      
-                     // Remove bottom padding
                      binding.videoOverlay.setPadding(
                          binding.videoOverlay.paddingLeft,
                          binding.videoOverlay.paddingTop,
@@ -307,18 +271,15 @@ class PlaybackControlManager(
                          0
                      )
                  } else {
-                     // Live Mode
-                     // If DVR is available, show seek bar (at 100%) to allow user to engage DVR mode
+                     // Live: with DVR, show the seekbar at 100% so the user can rewind.
                      if (activity.dvrPlaybackUrl != null) {
                          if (!isTheatreMode) binding.playerSeekBar.visibility = View.VISIBLE
                          binding.playerSeekBar.isEnabled = true
                          binding.videoOverlay.setPadding(binding.videoOverlay.paddingLeft, binding.videoOverlay.paddingTop, binding.videoOverlay.paddingRight, 0)
                      } else {
-                         // No DVR support, hide seek bar
                          binding.playerSeekBar.visibility = View.GONE
                          binding.playerSeekBar.isEnabled = false
                          
-                         // Add bottom padding
                          val paddingDp = 16
                          val paddingPx = (paddingDp * activity.resources.displayMetrics.density).toInt()
                          binding.videoOverlay.setPadding(binding.videoOverlay.paddingLeft, binding.videoOverlay.paddingTop, binding.videoOverlay.paddingRight, paddingPx)

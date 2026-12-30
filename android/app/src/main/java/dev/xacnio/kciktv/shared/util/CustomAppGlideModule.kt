@@ -1,11 +1,3 @@
-/**
- * File: CustomAppGlideModule.kt
- *
- * Description: Implementation of Custom App Glide Module functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.util
 
 import android.content.Context
@@ -22,46 +14,70 @@ import com.bumptech.glide.load.model.GlideUrl
 import com.bumptech.glide.module.AppGlideModule
 import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.signature.ObjectKey
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
-/**
- * Thumbnail cache signature helper.
- * Creates a 5-minute time block signature for cache invalidation.
- */
+/** Glide .signature() key that rolls over every 5 minutes so thumbnails refresh. */
 object ThumbnailCacheHelper {
-    private const val CACHE_DURATION_MS = 5 * 60 * 1000L // 5 minutes
+    private const val CACHE_DURATION_MS = 5 * 60 * 1000L
     
-    /**
-     * Returns an ObjectKey that changes every 5 minutes.
-     * Use this in Glide's .signature() to cache thumbnails for 5 minutes.
-     */
     fun getCacheSignature(): ObjectKey {
         val timeBlock = System.currentTimeMillis() / CACHE_DURATION_MS
         return ObjectKey(timeBlock)
     }
 }
 
-/**
- * Custom Glide module to improve image loading reliability
- * - Faster connection timeouts for quicker retry on failure
- * - Larger memory cache for smoother scrolling
- * - Disk cache for offline support
- */
+/** Fetches kick.com/web.kick.com pictures via the Rust core: Cloudflare 429s OkHttp's TLS fingerprint after a burst. */
+private class CorePictureInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        if (request.method != "GET" || request.url.host !in CORE_HOSTS) return chain.proceed(request)
+        val reply = try {
+            runBlocking { uniffi.kciktv_mobile.fetchBytes(request.url.toString()) }
+        } catch (e: Exception) {
+            throw IOException("picture fetch failed: ${e.message}", e)
+        }
+        val status = reply.status.toInt()
+        // web.kick.com sometimes answers 429 with the picture in the body; keep it.
+        val code = if (status == 429 && looksLikePicture(reply.bytes)) 200 else status
+        return Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_2)
+            .code(code)
+            .message(if (code in 200..299) "OK" else "HTTP $code")
+            .body(reply.bytes.toResponseBody(null))
+            .build()
+    }
+
+    private fun looksLikePicture(b: ByteArray): Boolean = b.size > 12 && (
+        (b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte()) || // JPEG
+            (b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte()) || // PNG
+            (b[0] == 'R'.code.toByte() && b[8] == 'W'.code.toByte()) || // WebP
+            (b[0] == 'G'.code.toByte() && b[1] == 'I'.code.toByte()) // GIF
+        )
+
+    companion object {
+        private val CORE_HOSTS = setOf("web.kick.com", "kick.com")
+    }
+}
+
 @GlideModule
 class CustomAppGlideModule : AppGlideModule() {
     
     override fun applyOptions(context: Context, builder: GlideBuilder) {
-        // Read low_battery_mode_enabled directly from SharedPreferences to avoid
-        // instantiating AppPreferences (and its CryptoManager) during Glide init.
-        // Toggle changes take effect after app restart.
+        // Read directly so Glide init doesn't build AppPreferences (and its CryptoManager).
+        // Toggle changes apply after restart.
         val lowBattery = context.getSharedPreferences("kick_tv_prefs", Context.MODE_PRIVATE)
             .getBoolean("low_battery_mode_enabled", false)
 
-        // Memory cache via MemorySizeCalculator (respects device class & low_ram).
-        // Default Glide uses ~2 screens of bitmap memory; we shrink to 1.5 screens
-        // normally, 1.0 screen in battery saver mode (~25-50% reduction).
+        // Glide's default is ~2 screens of bitmaps; 1.5 normally, 1.0 in battery saver.
         val screens = if (lowBattery) 1.0f else 1.5f
         val calculator = MemorySizeCalculator.Builder(context)
             .setMemoryCacheScreens(screens)
@@ -69,30 +85,33 @@ class CustomAppGlideModule : AppGlideModule() {
             .build()
         builder.setMemoryCache(LruResourceCache(calculator.memoryCacheSize.toLong()))
 
-        // Disk cache: 250 MB was excessive for stream thumbnails that rotate every
-        // 5 minutes (see ThumbnailCacheHelper). 100 MB default; 30 MB in battery
-        // saver to minimize storage write amplification on long sessions.
+        // Thumbnails rotate every 5 minutes (ThumbnailCacheHelper), so a big disk cache buys little.
         val diskCacheSize = if (lowBattery) 30L * 1024 * 1024 else 100L * 1024 * 1024
         builder.setDiskCache(InternalCacheDiskCacheFactory(context, "glide_cache", diskCacheSize))
+
+        // Default is one thread, where chat history's badges and emotes starve the quick emote bar.
+        builder.setDiskCacheExecutor(
+            com.bumptech.glide.load.engine.executor.GlideExecutor.newDiskCacheBuilder()
+                .setThreadCount(2)
+                .build()
+        )
 
         builder.setDefaultRequestOptions(
             RequestOptions()
                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
-                .timeout(15000) // 15 second timeout
+                .timeout(15000)
         )
     }
     
     override fun registerComponents(context: Context, glide: Glide, registry: Registry) {
-        // OkHttp's built-in retryOnConnectionFailure already covers transient I/O errors.
-        // The previous custom interceptor added Thread.sleep((i+1) * 500L) blocking retries
-        // (up to 1.5s) that kept worker threads warm and burned CPU on bad networks; Glide
-        // itself also retries failed requests at a higher level, producing duplicate attempts.
+        // No retry interceptor: OkHttp and Glide already retry.
         val client = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .connectionPool(okhttp3.ConnectionPool(5, 30, TimeUnit.SECONDS))
+            .addInterceptor(CorePictureInterceptor())
             .build()
 
         registry.replace(

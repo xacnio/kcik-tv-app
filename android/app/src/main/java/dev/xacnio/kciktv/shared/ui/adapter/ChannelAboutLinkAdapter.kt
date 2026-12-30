@@ -1,11 +1,3 @@
-/**
- * File: ChannelAboutLinkAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Channel About Link lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 
@@ -53,7 +45,6 @@ class ChannelAboutLinkAdapter(
                 title.text = link.title
             }
 
-            // Image
             val imageUrl = link.image?.url
             if (!imageUrl.isNullOrEmpty()) {
                 image.visibility = View.VISIBLE
@@ -64,7 +55,6 @@ class ChannelAboutLinkAdapter(
                 image.visibility = View.GONE
             }
 
-            // Description
             if (!link.description.isNullOrEmpty()) {
                 dev.xacnio.kciktv.mobile.util.MarkdownUtils.parseAndSetMarkdown(description, link.description)
                 description.visibility = View.VISIBLE

@@ -187,7 +187,7 @@
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="16dp"
-            android:background="#22FFFFFF" />
+            android:background="@color/glass_hairline" />
 
         <!-- Buttons -->
         <LinearLayout
@@ -212,21 +212,17 @@
                 app:rippleColor="#22FFFFFF" />
 
             <com.google.android.material.button.MaterialButton
+                style="@style/Widget.KCIKTV.Button.Primary"
                 android:id="@+id/btnUpdateNow"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:text="@string/update_now"
-                android:textColor="#000000"
                 android:textSize="15sp"
                 android:textStyle="bold"
-                android:textAllCaps="false"
                 android:letterSpacing="0"
                 android:paddingHorizontal="24dp"
-                app:backgroundTint="#53FC18"
-                app:cornerRadius="24dp"
                 app:icon="@drawable/ic_download"
                 app:iconSize="18dp"
-                app:iconTint="#000000"
                 app:iconPadding="8dp"
                 app:iconGravity="textStart" />
 

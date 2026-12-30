@@ -1,20 +1,8 @@
-/**
- * File: BanListResponse.kt
- *
- * Description: Implementation of Ban List Response functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 
-/**
- * API response for GET /api/v2/channels/{slug}/bans
- * This endpoint returns a direct list of [BanItem]
- */
-
+/** GET /api/v2/channels/{slug}/bans returns a bare list of these. */
 data class BanItem(
     @SerializedName("banned_user")
     val bannedUser: BanUserInfo?,

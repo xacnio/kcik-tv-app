@@ -1,11 +1,3 @@
-/**
- * File: ChatAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Chat lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 
@@ -47,29 +39,25 @@ data class CachedClipInfo(
     val duration: Int
 )
 
-/**
- * Optimized Chat adapter using ListAdapter with DiffUtil
- * Supports inline emotes with [emote:id:name] format
- */
+/** Inline emotes use the [emote:id:name] format. */
 class ChatAdapter(
     private val onReplyClick: (String) -> Unit = {},
     private val onSwipeToReply: (ChatMessage) -> Unit = {},
     private val onEmoteClick: ((String, String) -> Unit)? = null, // (emoteId, emoteName)
-    private val onMessageLongClick: ((ChatMessage) -> Unit)? = null, // Long press on message
-    private val onMessageClick: ((ChatMessage) -> Unit)? = null, // Click on message
-    private val onRestoreClick: (() -> Unit)? = null, // Restore button click
-    private val onRestoreDismiss: (() -> Unit)? = null, // Dismiss restore button
-    private val onMessageAdded: (() -> Unit)? = null, // Called when new message is added
-    private val onEmptySpaceClick: (() -> Unit)? = null, // Click on empty space
+    private val onMessageLongClick: ((ChatMessage) -> Unit)? = null,
+    private val onMessageClick: ((ChatMessage) -> Unit)? = null,
+    private val onRestoreClick: (() -> Unit)? = null,
+    private val onRestoreDismiss: (() -> Unit)? = null,
+    private val onMessageAdded: (() -> Unit)? = null,
+    private val onEmptySpaceClick: (() -> Unit)? = null,
     private val onClipUrlFound: ((String) -> Unit)? = null,
     private val onClipClick: ((String) -> Unit)? = null,
-    private val onLoadMissedClick: ((ChatMessage) -> Unit)? = null, // Click on Load Missed button
-    private val onLoadMissedDismiss: ((ChatMessage) -> Unit)? = null // Click on dismiss Load Missed button
+    private val onLoadMissedClick: ((ChatMessage) -> Unit)? = null,
+    private val onLoadMissedDismiss: ((ChatMessage) -> Unit)? = null
 ) : ListAdapter<ChatMessage, RecyclerView.ViewHolder>(ChatDiffCallback()) {
 
-    // Animation variables
     private val pendingAnimationIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-    private val animatingViews = mutableSetOf<View>() // Views currently running enter animation
+    private val animatingViews = mutableSetOf<View>()
     private var animationType: String = "none"
 
     private var appTypeface: android.graphics.Typeface? = null
@@ -82,27 +70,18 @@ class ChatAdapter(
         this.animationType = type
     }
 
-    /**
-     * Returns true when message enter animations should run. Battery saver
-     * forces this off regardless of the user's animation pref so we don't
-     * spend frames on transient effects.
-     */
+    /** Battery saver forces enter animations off regardless of the user's pref. */
     private fun animationsActive(): Boolean =
         animationType != "none" &&
             !dev.xacnio.kciktv.shared.ui.utils.EmoteManager.lowBatteryMode
     
-    // Removed resetAnimationDelay as it's no longer needed without staggered batching
-
-
     private fun runEnterAnimation(view: View, @Suppress("UNUSED_PARAMETER") position: Int) {
         if (!animationsActive()) return
 
-        // Track this view as actively animating
         animatingViews.add(view)
 
         val endAction = Runnable {
             animatingViews.remove(view)
-            // Now that animation completed, remove the ID from pending set
             val msgId = view.getTag(R.id.chat_animation_pending) as? String
             if (msgId != null) pendingAnimationIds.remove(msgId)
             view.setTag(R.id.chat_animation_pending, null)
@@ -228,7 +207,7 @@ class ChatAdapter(
         }
     }
     var isLoggedIn: Boolean = false
-    var isVodMode: Boolean = false // New flag for VOD
+    var isVodMode: Boolean = false
     var isAutoScrollEnabled: Boolean = true // When false, don't trim old messages
     private var themeColor: Int = 0xFF53FC18.toInt()
     private var subscriberBadges: Map<Int, String> = emptyMap() // months -> badge URL
@@ -247,7 +226,6 @@ class ChatAdapter(
     private var useNameColorForHighlight: Boolean = false
     private var useBackgroundForHighlight: Boolean = false
     
-    // Internal cache to maintain state reliability
     private val messageCache = java.util.Collections.synchronizedList(java.util.ArrayList<ChatMessage>())
     
     private val clipCache = java.util.Collections.synchronizedMap(mutableMapOf<String, CachedClipInfo>())
@@ -268,10 +246,8 @@ class ChatAdapter(
         private const val VIEW_TYPE_DIVIDER = 7
         private const val VIEW_TYPE_LOAD_MISSED = 8
         
-        // Pattern to match [emote:id:name] format
-        private val EMOTE_PATTERN = java.util.regex.Pattern.compile("\\[emote:([^:]+):([^\\]]+)\\]")
         private val CLIP_URL_PATTERN = java.util.regex.Pattern.compile("kick\\.com/[^/]+/clips/(clip_[a-zA-Z0-9_]+)")
-        // Pattern for HTTPS links - captures everything non-whitespace to handle trailing slashes correctly
+        // Greedy \S+ keeps trailing slashes; trailing punctuation is trimmed where it's used
         internal val URL_PATTERN = java.util.regex.Pattern.compile("https?://\\S+")
     }
 
@@ -376,6 +352,13 @@ class ChatAdapter(
         val clipViews: TextView = view.findViewById(R.id.clipViews)
         val clipDuration: TextView = view.findViewById(R.id.clipDuration)
         val targets = mutableListOf<com.bumptech.glide.request.target.Target<*>>()
+        // Changes on every bind, so a badge that loads after the row was recycled is dropped.
+        var bindToken: Any? = null
+        // The row's own padding from the layout, put back on every bind.
+        val basePadStart = view.paddingStart
+        val basePadTop = view.paddingTop
+        val basePadEnd = view.paddingEnd
+        val basePadBottom = view.paddingBottom
         
         // Debounced setText to batch layout updates
         private var pendingLayoutUpdate: Runnable? = null
@@ -386,20 +369,17 @@ class ChatAdapter(
             pendingLayoutUpdate = Runnable {
                 val currentText = messageText.text
                 if (currentText is android.text.Spannable) {
-                    // Create a completely new SpannableStringBuilder with NEW span objects
-                    // to avoid any caching issues with span references
+                    // New span objects (fresh CenterImageSpans) so no cached span reference is reused
                     val fresh = android.text.SpannableStringBuilder()
                     fresh.append(currentText.toString())
                     
-                    // Copy all spans BUT create new CenterImageSpan instances
                     val allSpans = currentText.getSpans(0, currentText.length, Any::class.java)
                     for (span in allSpans) {
                         val start = currentText.getSpanStart(span)
                         val end = currentText.getSpanEnd(span)
                         val flags = currentText.getSpanFlags(span)
                         
-                        // Create new span object for CenterImageSpan to avoid caching
-                        // Preserve the rightMargin when copying
+                        // Fresh CenterImageSpan, keeping its rightMargin
                         val newSpan = if (span is CenterImageSpan) {
                             CenterImageSpan(span.drawable, span.rightMargin)
                         } else {
@@ -408,7 +388,6 @@ class ChatAdapter(
                         fresh.setSpan(newSpan, start, end, flags)
                     }
                     
-                    // Reset text completely
                     messageText.text = ""
                     messageText.setText(fresh, TextView.BufferType.SPANNABLE)
                 }
@@ -541,8 +520,7 @@ class ChatAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val message = getItem(position)
         
-        // Check if this message needs enter animation
-        // Use contains (not remove) — ID is only cleared when animation completes or view is recycled
+        // contains, not remove: the id is cleared only when the animation ends or the view is recycled
         val needsAnimation = pendingAnimationIds.contains(message.id)
         if (needsAnimation && animationsActive()) {
             // Set initial hidden state — animation will fire in onViewAttachedToWindow
@@ -591,14 +569,12 @@ class ChatAdapter(
                     holder.itemView.rotationY = -90f
                 }
             }
-            // Store message ID as tag for rebind protection
             holder.itemView.setTag(R.id.chat_animation_pending, message.id)
-            // Start animation immediately (needed for scrap-reused views that won't trigger onViewAttachedToWindow)
+            // Scrap-reused views never get onViewAttachedToWindow
             runEnterAnimation(holder.itemView, position)
         } else if (holder.itemView.getTag(R.id.chat_animation_pending) == message.id) {
             // Same message rebound while animation is pending/running — don't touch
         } else {
-            // Different message or no pending animation — full reset
             holder.itemView.setTag(R.id.chat_animation_pending, null)
             animatingViews.remove(holder.itemView)
             holder.itemView.animate().cancel()
@@ -635,7 +611,6 @@ class ChatAdapter(
     private fun bindGiftMessage(holder: GiftViewHolder, message: ChatMessage) {
         val data = message.giftData ?: return
         
-        // Parse user color
         val usernameColor = try {
             message.sender.color?.let { Color.parseColor(it) } ?: themeColor
         } catch (e: Exception) {
@@ -661,7 +636,6 @@ class ChatAdapter(
             holder.gradientBackground.background = gradient
         }
 
-        // Adjust Layout based on gift size
         val density = holder.itemView.resources.displayMetrics.density
         val paddingHorizontal = ((if (isSmallGift) 12 else 10) * density).toInt()
         val paddingVertical = ((if (isSmallGift) 6 else 10) * density).toInt()
@@ -675,7 +649,6 @@ class ChatAdapter(
         val amountMarginTop = ((if (isSmallGift) 4 else 8) * density).toInt()
         (holder.amountLayout.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin = amountMarginTop
 
-        // Header: User Color + White Text
         val builder = SpannableStringBuilder()
         builder.append(message.sender.username)
         val usernameEnd = builder.length
@@ -693,7 +666,6 @@ class ChatAdapter(
         holder.giftHeaderText.text = builder
         holder.giftHeaderText.textSize = textSize
         
-        // Message Content
         if (isSmallGift) {
             holder.giftMessageText.visibility = View.GONE
         } else {
@@ -702,22 +674,12 @@ class ChatAdapter(
             holder.giftMessageText.visibility = if (message.content.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
         
-        // Amount (formatted with thousands separator)
         holder.amountText.text = java.text.NumberFormat.getIntegerInstance().format(amount).replace(",", ".")
         holder.amountText.textSize = textSize * 0.9f
         
-        // Gift Image
-        val giftId = data.gift?.giftId
-        if (!giftId.isNullOrEmpty()) {
-            val formattedGiftId = giftId.replace("_", "-")
-            val url = "https://files.kick.com/kicks/gifts/$formattedGiftId.webp"
-            Glide.with(holder.itemView.context)
-                .load(url)
-                .into(holder.giftImage)
-            holder.giftImage.visibility = View.VISIBLE
-        } else {
-            holder.giftImage.visibility = View.GONE
-        }
+        // Kick has no picture per gift, just the KICKs coin.
+        holder.giftImage.setImageResource(R.drawable.ic_kicks)
+        holder.giftImage.visibility = View.VISIBLE
     }
 
     private fun bindRewardMessage(holder: RewardViewHolder, message: ChatMessage) {
@@ -754,7 +716,6 @@ class ChatAdapter(
             val input = data.userInput
             val spannable = android.text.SpannableString(input)
             
-            // Regex for https links
             val matcher = URL_PATTERN.matcher(input)
             while (matcher.find()) {
                 var start = matcher.start()
@@ -821,7 +782,6 @@ class ChatAdapter(
         
         holder.celebrationUser.text = message.sender.username
         
-        // Identity color
         val identityColor = try {
             message.sender.color?.let { Color.parseColor(it) } ?: 0xFFDEB2FF.toInt()
         } catch (e: Exception) {
@@ -832,13 +792,11 @@ class ChatAdapter(
         holder.celebrationIcon.setColorFilter(identityColor)
         holder.accentStripe.setBackgroundColor(identityColor)
 
-        // Title and Subtitle based on type
         if (data.type == "subscription_renewed") {
             holder.celebrationTitle.text = context.getString(R.string.chat_celebration_sub_renew_title)
             holder.celebrationSubTitle.text = context.getString(R.string.chat_celebration_sub_renew_duration, data.totalMonths ?: 1)
             holder.celebrationSubTitle.visibility = View.VISIBLE
         } else {
-            // Generic celebration
             holder.celebrationTitle.text = context.getString(R.string.chat_celebration_generic_title)
             holder.celebrationSubTitle.visibility = View.GONE
         }
@@ -899,11 +857,6 @@ class ChatAdapter(
         holder.messageText.setOnClickListener(clickListener)
         holder.messageText.setOnLongClickListener(longClickListener)
 
-        // Now bind the message text part reusing logic from bindChatMessage
-        // We will pass CelebrationViewHolder as if it was a ChatViewHolder (they have same messageText/targets structure)
-        // I need a wrapper or just use holder.messageText manually
-        
-        // I'll manually implement a cut-down version of bindChatMessage for the internal text
         bindMessageTextOnly(holder.messageText, holder::scheduleLayoutUpdate, message)
     }
 
@@ -918,9 +871,6 @@ class ChatAdapter(
         val context = messageText.context
         val badgeSize = (messageText.textSize * 1.2).toInt()
         val builder = SpannableStringBuilder()
-        
-        // In celebration, we don't show reply header or timestamps usually to keep it clean inside the card
-        // But let's follow standard look for the user: badges + name + content
         
         val badgePlaceholders = mutableListOf<Pair<Int, String>>()
 
@@ -1056,7 +1006,6 @@ class ChatAdapter(
                         builder.setSpan(CenterImageSpan(d), startPos, startPos + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     } else builder.append("🤖 ")
                 }
-                // Add more badges as needed...
             }
         }
         
@@ -1082,7 +1031,6 @@ class ChatAdapter(
         
         applyEmoteAnnotations(builder, emotePlaceholders, emoteSize)
         
-        // Detect hyperlinks and make them clickable (without underline)
         val matcher = URL_PATTERN.matcher(builder)
         while (matcher.find()) {
             var start = matcher.start()
@@ -1107,12 +1055,10 @@ class ChatAdapter(
 
         messageText.setText(builder, TextView.BufferType.SPANNABLE)
 
-        // Load badges
         for ((pos, url) in badgePlaceholders) {
             loadBadgeImageInternal(messageText, scheduleLayoutUpdate, pos, url, badgeSize)
         }
         
-        // Load emotes
         for (p in emotePlaceholders) {
             loadEmoteImageInternal(messageText, scheduleLayoutUpdate, p.id, p.name, emoteSize)
         }
@@ -1215,7 +1161,6 @@ class ChatAdapter(
             android.text.Html.fromHtml(content)
         }
         
-        // Remove underlines from HTML links
         val spannable = SpannableStringBuilder(htmlRes)
         spannable.getSpans(0, spannable.length, android.text.style.URLSpan::class.java).forEach { span ->
             val start = spannable.getSpanStart(span)
@@ -1235,7 +1180,7 @@ class ChatAdapter(
                 }
                 spannable.setSpan(newSpan, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             } else {
-                // If it doesn't start with https://, remove the span so it's not clickable
+                // Only https:// links stay clickable
                 spannable.removeSpan(span)
             }
         }
@@ -1254,7 +1199,6 @@ class ChatAdapter(
             android.text.Html.fromHtml(content)
         }
 
-        // Remove underlines from HTML links
         val spannable = SpannableStringBuilder(htmlRes)
         spannable.getSpans(0, spannable.length, android.text.style.URLSpan::class.java).forEach { span ->
             val start = spannable.getSpanStart(span)
@@ -1345,7 +1289,6 @@ class ChatAdapter(
         holder.systemMessageText.textSize = textSize
         holder.systemMessageText.movementMethod = android.text.method.LinkMovementMethod.getInstance()
         
-        // Scale icon based on text size
         val density = holder.itemView.resources.displayMetrics.density
         val iconSize = (textSize * density * 1.2f).toInt()
         holder.systemMessageIcon.layoutParams.width = iconSize
@@ -1425,26 +1368,50 @@ class ChatAdapter(
         }
     }
 
+    /** Wash of [color] strongest on the left, fading right, inside a hairline rim; the filled style keeps it even. */
+    private fun highlightDrawable(
+        color: Int,
+        baseBg: android.graphics.drawable.Drawable?,
+        d: Float,
+    ): android.graphics.drawable.Drawable {
+        val rgb = color and 0x00FFFFFF
+        val card = if (useBackgroundForHighlight) {
+            android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 8f * d
+                setColor(rgb or (0x24 shl 24))
+            }
+        } else {
+            android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(rgb or (0x2E shl 24), rgb or (0x0F shl 24), rgb or (0x04 shl 24)),
+            ).apply {
+                cornerRadius = 8f * d
+                setStroke(d.toInt().coerceAtLeast(1), rgb or (0x22 shl 24))
+            }
+        }
+        // The card sits 2dp in from the row's sides and 1dp from its neighbours.
+        val inset = android.graphics.drawable.LayerDrawable(arrayOf(card)).apply {
+            setLayerInset(0, (2f * d).toInt(), (1f * d).toInt(), (2f * d).toInt(), (1f * d).toInt())
+        }
+        return if (baseBg != null) android.graphics.drawable.LayerDrawable(arrayOf(baseBg, inset)) else inset
+    }
+
     private fun bindChatMessage(holder: ChatViewHolder, message: ChatMessage) {
         
-        // ABSOLUTELY CRITICAL: Clear text and spans immediately to stop any 
-        // lingering drawing operations before we clear the Glide targets.
+        // Clear text and spans before the Glide targets so no lingering draw touches them.
         holder.messageText.text = null
         holder.messageText.textSize = textSize 
         
-        // Ensure TextView can receive clicks and long clicks
         holder.messageText.isClickable = true
         holder.messageText.isLongClickable = true
-        holder.messageText.autoLinkMask = 0 // Disable autoLink to prevent overwriting our custom spans
+        holder.messageText.autoLinkMask = 0 // autoLink would overwrite our spans
 
 
         bindClipPreview(holder, message)
 
-        // Highlight logic
         val isHighlightedByNav = message.id == highlightedMessageId
         var borderColor: Int? = null
         
-        // Check highlight conditions
         val isOwn = highlightOwn && currentUsername != null && message.sender.username == currentUsername
         val isMention = highlightMentions && currentUsername != null && 
                   (message.content.contains("@$currentUsername", ignoreCase = true) || 
@@ -1455,7 +1422,6 @@ class ChatAdapter(
 
         if (isOwn || isMention || isMod || isVip || isOg) {
             if (useNameColorForHighlight) {
-                // Priority: Use name color if enabled
                 try {
                     borderColor = message.sender.color?.let { Color.parseColor(it) }
                 } catch (e: Exception) {
@@ -1464,48 +1430,38 @@ class ChatAdapter(
             }
 
             if (borderColor == null) {
-                // Default Highlight Colors
                 borderColor = when {
-                    isOwn -> 0xFF53FC18.toInt() // Own: Kick Green
-                    isMention -> 0xFF00F2FF.toInt() // Mentions: Cyan
-                    isMod -> 0xFFFFD700.toInt() // Mods: Gold
-                    isVip -> 0xFFFF00FF.toInt() // VIPs: Pink
-                    isOg -> 0xFFB388FF.toInt() // OG: Purple
+                    isOwn -> 0xFF53FC18.toInt()
+                    isMention -> 0xFF00F2FF.toInt()
+                    isMod -> 0xFFFFD700.toInt()
+                    isVip -> 0xFFFF00FF.toInt()
+                    isOg -> 0xFFB388FF.toInt()
                     else -> null
                 }
             }
         }
 
         val context = holder.itemView.context
+        val d = context.resources.displayMetrics.density
         val baseBg = if (isHighlightedByNav) {
-            android.graphics.drawable.ColorDrawable(0x4453FC18)
+            // The message a jump landed on: a soft wash in the theme colour.
+            android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 10f * d
+                setColor((themeColor and 0x00FFFFFF) or (0x33 shl 24))
+            }
         } else {
             androidx.core.content.ContextCompat.getDrawable(context, R.drawable.chat_message_background)
         }
 
         if (borderColor != null) {
-            val highlight = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 8f
-                if (useBackgroundForHighlight) {
-                    // Filled style: translucent background of the same hue, with a slightly
-                    // stronger same-hue border so the box edge stays legible.
-                    setColor((borderColor and 0x00FFFFFF) or (0x33 shl 24))
-                    setStroke(2, (borderColor and 0x00FFFFFF) or (0x80 shl 24))
-                } else {
-                    // Border style: transparent fill with a solid coloured border.
-                    setColor(Color.TRANSPARENT)
-                    setStroke(3, borderColor)
-                }
-            }
-            val layers = if (baseBg != null) arrayOf(baseBg, highlight) else arrayOf(highlight)
-            holder.itemView.background = android.graphics.drawable.LayerDrawable(layers)
+            holder.itemView.background = highlightDrawable(borderColor, baseBg, d)
         } else {
             holder.itemView.background = baseBg
         }
+        // Inset backgrounds overwrite the row's padding and recycled rows keep it, so it's reset on every bind.
+        holder.itemView.setPaddingRelative(holder.basePadStart, holder.basePadTop, holder.basePadEnd, holder.basePadBottom)
 
-        // Custom movement method to handle link clicks separately from message clicks
-        // Custom movement method to handle link clicks separately from message clicks
-        // Custom movement method to handle link clicks separately from message clicks
+        // Link clicks are handled separately from message clicks
         holder.messageText.movementMethod = object : android.text.method.LinkMovementMethod() {
             override fun onTouchEvent(widget: TextView, buffer: Spannable, event: android.view.MotionEvent): Boolean {
                 val action = event.action
@@ -1523,11 +1479,9 @@ class ChatAdapter(
                     val line = layout.getLineForVertical(y)
                     val off = layout.getOffsetForHorizontal(line, x.toFloat())
 
-                    // Find ClickableSpan at this strict position
                     val links = buffer.getSpans(off, off, android.text.style.ClickableSpan::class.java)
 
                     if (links.isNotEmpty()) {
-                        // Check if it is a URLSpan (default linkify) or our reply link
                         val link = links[0]
                         if (link is android.text.style.URLSpan) {
                             if (action == android.view.MotionEvent.ACTION_UP) {
@@ -1542,14 +1496,14 @@ class ChatAdapter(
                             } else if (action == android.view.MotionEvent.ACTION_DOWN) {
                                 android.text.Selection.setSelection(buffer, buffer.getSpanStart(link), buffer.getSpanEnd(link))
                             }
-                            return true // CONSUMED
+                            return true
                         } else if (link.toString().contains("ClickableSpan")) {
                              if (action == android.view.MotionEvent.ACTION_UP) {
                                 link.onClick(widget)
                             } else if (action == android.view.MotionEvent.ACTION_DOWN) {
                                 android.text.Selection.setSelection(buffer, buffer.getSpanStart(link), buffer.getSpanEnd(link))
                             }
-                            return true // CONSUMED
+                            return true
                         }
                     } else {
                         android.text.Selection.removeSelection(buffer)
@@ -1561,49 +1515,41 @@ class ChatAdapter(
         }
         holder.clear()
         
-        // Apply alpha for SENDING state - DISABLED as requested
+        // Dimming SENDING messages is disabled:
         // val isSending = message.status == dev.xacnio.kciktv.shared.data.model.MessageStatus.SENDING
         // holder.itemView.alpha = if (isSending) 0.5f else 1.0f
         holder.itemView.alpha = 1.0f
         
-        val emotePlaceholdersReply = mutableListOf<EmotePlaceholder>() // Reply emotes
+        val emotePlaceholdersReply = mutableListOf<EmotePlaceholder>()
         val badgeSize = (holder.messageText.textSize * 1.2).toInt()
         
         // Build styled message: [badges] username: message
         val builder = SpannableStringBuilder()
         
-        // Add Reply Header if present
-        // Add Reply Header if present
         message.metadata?.originalSender?.let { originalSender ->
             val start = builder.length
             
             val originalContent = message.metadata.originalMessageContent ?: ""
             val hasContent = originalContent.isNotEmpty()
             
-            // Custom Reply Icon (Drawable) instead of text arrow
-
             val replyIcon = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.ic_reply)?.mutate()
             if (replyIcon != null) {
                 val iconSize = (holder.messageText.textSize * 0.8f).toInt()
                 replyIcon.setBounds(0, 0, iconSize, iconSize)
                 replyIcon.setTint(0xFF999999.toInt())
-                builder.append("  ") // Placeholder space
+                builder.append("  ") // placeholder for the icon span
                 builder.setSpan(CenterImageSpan(replyIcon), start, start + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 builder.append(" @${originalSender.username}")
             } else {
                 builder.append("↪ @${originalSender.username}")
             }
 
-            // Add content if available
             if (hasContent) {
                 builder.append(": ")
                 val replyContentStart = builder.length
                 
-                // Truncate limit removed as per request.
-                // We will display the full content. If it's too long, it will wrap.
                 val displayContent = originalContent
                 
-                // Process emotes in the reply content
                 val processedReplyContent = processEmotesInContent(displayContent, replyContentStart, emotePlaceholdersReply)
                 
                 builder.append(processedReplyContent)
@@ -1617,13 +1563,11 @@ class ChatAdapter(
             
             val spanEnd = builder.length 
             
-            // Common styles
             builder.setSpan(ForegroundColorSpan(0xFF999999.toInt()), start, spanEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             builder.setSpan(android.text.style.RelativeSizeSpan(0.8f), start, spanEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            // Italic removed as requested
+            // Italic is off:
             // builder.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.ITALIC), start, spanEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             
-            // Clickable Span for navigation
             message.metadata.originalMessageId?.let { originalId ->
                 val clickableSpan = object : android.text.style.ClickableSpan() {
                     override fun onClick(widget: View) {
@@ -1642,7 +1586,6 @@ class ChatAdapter(
         
 
         
-        // Add timestamp if enabled
         if (showTimestamps) {
             val pattern = if (showSeconds) "HH:mm:ss" else "HH:mm"
             val sdf = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault())
@@ -1650,28 +1593,26 @@ class ChatAdapter(
             val start = builder.length
             builder.append(timeStr)
             
-            // Apply multiple spans for look and feel
             builder.setSpan(
-                ForegroundColorSpan(0xFF999999.toInt()), // Slightly lighter gray
+                ForegroundColorSpan(0x6BFFFFFF), // Quiet: the time is there, the message leads
                 start,
                 builder.length,
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             builder.setSpan(
-                android.text.style.RelativeSizeSpan(0.8f), // Smaller size
+                android.text.style.RelativeSizeSpan(0.78f),
                 start,
                 builder.length,
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             builder.setSpan(
-                android.text.style.TypefaceSpan("sans-serif-light"), // Light font weight
+                android.text.style.TypefaceSpan("sans-serif-light"),
                 start,
                 builder.length,
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
         }
         
-        // Add badges - first add placeholders, then load images
         val badgePlaceholders = mutableListOf<Pair<Int, String>>() // position -> badge URL or emoji
 
         // Global badges (badges_v2) — selected only, sorted by sort_order
@@ -1786,9 +1727,9 @@ class ChatAdapter(
                     }
                 }
                 "subscriber" -> {
-                    // Subscriber badge - load image based on count (get months from count or text)
+                    // Months from count, else from text
                     val months = badge.count ?: badge.text?.toIntOrNull() ?: 1
-                    // Find the most suitable badge (closest equal or smaller)
+                    // Closest badge at or below that many months
                     val badgeUrl = subscriberBadges.keys
                         .filter { it <= months }
                         .maxOrNull()
@@ -1796,7 +1737,7 @@ class ChatAdapter(
                     
                     if (badgeUrl != null) {
                         builder.append("  ") // Placeholder for image
-                        // Add transparent placeholder to prevent jumping as images load
+                        // Transparent placeholder so the line doesn't jump as images load
                         val placeholder = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
                         placeholder.setBounds(0, 0, badgeSize, badgeSize)
                         builder.setSpan(CenterImageSpan(placeholder, 4), startPos, startPos + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -1848,16 +1789,14 @@ class ChatAdapter(
                         builder.append("🤖 ")
                     }
                 }
-                else -> {} // Unknown badge, skip
+                else -> {}
             }
         }
         
-        // Add username with color
         val usernameStart = builder.length
         builder.append(message.sender.username)
         val usernameEnd = builder.length
         
-        // Apply username color
         val usernameColor = try {
             message.sender.color?.let { Color.parseColor(it) } ?: themeColor
         } catch (e: Exception) {
@@ -1876,11 +1815,9 @@ class ChatAdapter(
             Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         
-        // Add message content - process emotes BEFORE adding to builder
         builder.append(": ")
         val messageStartIndex = builder.length
         
-        // Parse emotes and process with placeholders
         val emoteSize = (holder.messageText.textSize * emoteScale).toInt()
         val emotePlaceholders = mutableListOf<EmotePlaceholder>() 
         
@@ -1891,13 +1828,9 @@ class ChatAdapter(
         applyEmoteAnnotations(builder, emotePlaceholders, emoteSize)
 
 
-        // Add reply emotes placeholders
         val replyEmoteSize = (holder.messageText.textSize * 0.8f).toInt()
-        // Note: processEmotesInContent for reply was handled during reply header construction
-        // but we need to load them here.
         
-        // Load emotes BEFORE setting text to ensure cached emotes are shown immediately
-        // IMPORTANT: Process reply emotes first because they appear earlier in the builder string
+        // Load emotes before setText so cached ones show at once; reply emotes first, as they come earlier in the text.
         for (p in emotePlaceholdersReply) {
             loadEmoteImage(holder, builder, p.start, p.end, p.id, p.name, replyEmoteSize)
         }
@@ -1905,12 +1838,11 @@ class ChatAdapter(
             loadEmoteImage(holder, builder, p.start, p.end, p.id, p.name, emoteSize)
         }
 
-        // Apply message status color to content
         val contentColor = when (message.status) {
             dev.xacnio.kciktv.shared.data.model.MessageStatus.SENDING -> 0xFFFFFFFF.toInt()
             dev.xacnio.kciktv.shared.data.model.MessageStatus.FAILED -> 0xFFFF4444.toInt()
             dev.xacnio.kciktv.shared.data.model.MessageStatus.DELETED -> 0x66FFFFFF.toInt()
-            else -> 0xFFFFFFFF.toInt()
+            else -> 0xF0FFFFFF.toInt()
         }
         builder.setSpan(
             ForegroundColorSpan(contentColor),
@@ -1919,7 +1851,6 @@ class ChatAdapter(
             Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
         )
 
-        // Apply strike-through for deleted messages
         if (message.status == dev.xacnio.kciktv.shared.data.model.MessageStatus.DELETED) {
             builder.setSpan(
                 android.text.style.StrikethroughSpan(),
@@ -1929,7 +1860,6 @@ class ChatAdapter(
             )
         }
         
-        // Check for DELETED status and append (Deleted) text
         if (message.status == dev.xacnio.kciktv.shared.data.model.MessageStatus.DELETED) {
             val deletedStart = builder.length
             val deletedText = " (Deleted)"
@@ -1949,14 +1879,12 @@ class ChatAdapter(
             )
 
             if (message.isAiModerated) {
-                builder.append(" ") // Spacer
+                builder.append(" ")
 
-                // "AI Mod" Badge
                 val aiStart = builder.length
                 val aiText = " AI Mod "
                 builder.append(aiText)
 
-                // Background Span
                 val badgeColor = 0xFFFFC107.toInt() // Amber 500
                 builder.setSpan(
                      android.text.style.BackgroundColorSpan(badgeColor),
@@ -1979,7 +1907,6 @@ class ChatAdapter(
                     Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
                 
-                // Violated Rules
                 message.violatedRules?.forEach { rule ->
                     val ruleStart = builder.length
                     val ruleText = " [$rule]"
@@ -2001,8 +1928,6 @@ class ChatAdapter(
             }
         }
         
-        // Detect hyperlinks in normal messages and make them clickable (without underline)
-        // Use robust pattern that captures trailing slashes correctly
         val robustUrlPattern = java.util.regex.Pattern.compile("https?://[^\\s]+", java.util.regex.Pattern.CASE_INSENSITIVE)
         val urlMatcher = robustUrlPattern.matcher(builder)
         while (urlMatcher.find()) {
@@ -2027,22 +1952,19 @@ class ChatAdapter(
             }
         }
 
-        // Load and set text
         holder.messageText.setText(builder, TextView.BufferType.SPANNABLE)
         
-        // Load subscriber badge images
+        holder.bindToken = Any()
         for ((pos, url) in badgePlaceholders) {
             loadBadgeImage(holder, pos, url, badgeSize)
         }
         
-        // Click and Long click listeners for message actions
         val clickListener = View.OnClickListener {
-            // ONLY trigger onMessageClick if it wasn't a link click (with a small safety buffer)
+            // Skip if this was a link click (300ms safety window)
             if (System.currentTimeMillis() - dev.xacnio.kciktv.mobile.util.DialogUtils.lastLinkClickTime > 300) {
                 onMessageClick?.invoke(message)
             }
         }
-        // Capture touch coordinates for precise long-press detection
         var lastTouchX = 0f
         var lastTouchY = 0f
         holder.messageText.setOnTouchListener { _, event ->
@@ -2092,19 +2014,18 @@ class ChatAdapter(
         // holder.itemView.setOnClickListener(clickListener)
         // holder.itemView.setOnLongClickListener(longClickListener)
 
-        // Set listener for empty space tap
         holder.itemView.setOnClickListener {
             onEmptySpaceClick?.invoke()
         }
         
-        // Also set listeners on TextView to ensure it catches clicks/long clicks correctly
+        // The TextView consumes its own clicks, so it needs the listeners too
         holder.messageText.setOnClickListener(clickListener)
         holder.messageText.setOnLongClickListener(longClickListener)
     }
 
     override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
         super.onViewAttachedToWindow(holder)
-        // Check tag set by onBindViewHolder — no need for adapterPosition/getItem
+        // Tag set in onBindViewHolder; no adapterPosition/getItem needed
         val pendingId = holder.itemView.getTag(R.id.chat_animation_pending) as? String
         if (pendingId != null && !animatingViews.contains(holder.itemView)) {
             runEnterAnimation(holder.itemView, 0)
@@ -2114,13 +2035,11 @@ class ChatAdapter(
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         super.onViewRecycled(holder)
         
-        // Clear animation state
         val pendingId = holder.itemView.getTag(R.id.chat_animation_pending) as? String
         if (pendingId != null) pendingAnimationIds.remove(pendingId)
         holder.itemView.setTag(R.id.chat_animation_pending, null)
         animatingViews.remove(holder.itemView)
         
-        // Ensure no stray animations persist
         holder.itemView.animate().cancel()
         holder.itemView.alpha = 1f
         holder.itemView.translationX = 0f
@@ -2150,9 +2069,11 @@ class ChatAdapter(
     
     private fun loadBadgeImage(holder: ChatViewHolder, position: Int, url: String, size: Int) {
         val textView = holder.messageText
+        val token = holder.bindToken
         dev.xacnio.kciktv.shared.ui.utils.EmoteManager.loadBadgeSynchronized(
             textView.context, url, size, textView
         ) { drawable ->
+            if (holder.bindToken !== token) return@loadBadgeSynchronized
             try {
                 val currentText = textView.text
                 if (currentText is Spannable && position < currentText.length) {
@@ -2175,53 +2096,41 @@ class ChatAdapter(
     
     private data class EmotePlaceholder(val start: Int, val end: Int, val id: String, val name: String)
 
-    /**
-     * Process emotes in content - keeps [emote:id:name] tags as underlying text
-     * Returns the processed content string
-     */
+    /** Swaps each emote tag for U+FFFC, recording its range in [emotePlaceholders]. */
     private fun processEmotesInContent(
         content: String, 
         basePosition: Int,
         emotePlaceholders: MutableList<EmotePlaceholder>
     ): String {
-        val matcher = EMOTE_PATTERN.matcher(content)
         val result = StringBuilder()
         var lastEnd = 0
         
-        while (matcher.find()) {
+        for (tag in dev.xacnio.kciktv.shared.util.EmoteTags.find(content)) {
 
-            val emoteId = matcher.group(1) ?: continue
-            val emoteName = matcher.group(2) ?: continue
+            val emoteId = tag.idText
+            val emoteName = tag.name
             
-            // Add text before this emote
-            result.append(content.substring(lastEnd, matcher.start()))
+            result.append(content.substring(lastEnd, tag.start))
             
-            // Calculate actual position (Object Replacement Character is 1 char)
             val tagStart = basePosition + result.length
             
-            // Use Object Replacement Character (\uFFFC) for visual rendering
             result.append("\uFFFC")
             
-            // Record target metadata
             emotePlaceholders.add(EmotePlaceholder(tagStart, tagStart + 1, emoteId, emoteName))
             
-            lastEnd = matcher.end()
+            lastEnd = tag.end
         }
         
-        // Add remaining text after last emote
         result.append(content.substring(lastEnd))
         
         return result.toString()
     }
 
-    /**
-     * Helper to apply Annotation spans and transparent placeholders to a builder
-     */
+    /** The tag rides along as an Annotation; a transparent span hides the U+FFFC glyph until the emote loads. */
     private fun applyEmoteAnnotations(builder: SpannableStringBuilder, placeholders: List<EmotePlaceholder>, size: Int) {
         for (p in placeholders) {
             val tag = "[emote:${p.id}:${p.name}]"
             
-            // Apply Annotation for tracking
             builder.setSpan(
                 android.text.Annotation("emote_tag", tag),
                 p.start,
@@ -2229,7 +2138,6 @@ class ChatAdapter(
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             
-            // Apply a transparent placeholder span immediately to hide the "OBJ" text
             val placeholder = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             placeholder.setBounds(0, 0, size, size)
             builder.setSpan(
@@ -2241,9 +2149,6 @@ class ChatAdapter(
         }
     }
     
-    /**
-     * Load emote image at specific position (supports animated GIF/WebP)
-     */
     private fun loadEmoteImage(holder: ChatViewHolder, targetSpannable: Spannable?, start: Int, end: Int, emoteId: String, emoteName: String, size: Int) {
         val textView = holder.messageText
         val tag = "[emote:$emoteId:$emoteName]"
@@ -2254,18 +2159,15 @@ class ChatAdapter(
             size,
             textView
         ) { sharedDrawable ->
-            // Update live view text
             val currentSpannable = textView.text as? Spannable
             if (currentSpannable != null) {
-                // Verify that the emote tag is still there at the intended position
                 val annotations = currentSpannable.getSpans(start, end, android.text.Annotation::class.java)
                 val isStillSame = annotations.any { it.key == "emote_tag" && it.value == tag }
                 
                 if (isStillSame) {
-                    // Apply to exact position
                     applyEmoteSpan(holder, currentSpannable, start, end, sharedDrawable, emoteId, emoteName, 4)
                 } else {
-                    // Fallback to tag search if text content shifted (rare in our adapter)
+                    // Text shifted: find the tag again
                     applyEmoteSpanToTag(holder, currentSpannable, tag, sharedDrawable, emoteId, emoteName)
                 }
             }
@@ -2277,9 +2179,6 @@ class ChatAdapter(
         }
     }
     
-    /**
-     * Find the target range using Annotation spans and apply the emote span
-     */
     private fun applyEmoteSpanToTag(holder: ChatViewHolder, spannable: Spannable, tag: String, drawable: Drawable, emoteId: String, emoteName: String) {
         try {
             val annotations = spannable.getSpans(0, spannable.length, android.text.Annotation::class.java)
@@ -2289,8 +2188,7 @@ class ChatAdapter(
                 val end = spannable.getSpanEnd(ann)
                 if (start == -1) return@find false
                 
-                // We check if there's no "real" emote span yet. 
-                // A "real" one is a CenterImageSpan where drawable is NOT a ColorDrawable.
+                // Only if there's no real emote span yet (placeholders are ColorDrawables)
                 val existing = spannable.getSpans(start, end, CenterImageSpan::class.java)
                 existing.isEmpty() || existing.any { it.drawable is android.graphics.drawable.ColorDrawable }
             }
@@ -2300,7 +2198,6 @@ class ChatAdapter(
                 val end = spannable.getSpanEnd(target)
                 if (start == -1) return
                 
-                // Final application
                 applyEmoteSpan(holder, spannable, start, end, drawable, emoteId, emoteName, 4)
             }
         } catch (e: Exception) {
@@ -2308,9 +2205,6 @@ class ChatAdapter(
         }
     }
     
-    /**
-     * Apply the emote span to a target Spannable at the given range
-     */
     private fun applyEmoteSpan(holder: ChatViewHolder, spannable: Spannable?, start: Int, end: Int, drawable: Drawable, emoteId: String, emoteName: String, rightMargin: Int = 0) {
         if (spannable == null) return
         
@@ -2323,7 +2217,6 @@ class ChatAdapter(
                 spannable.removeSpan(it)
             }
             
-            // Add ImageSpan
             val span = CenterImageSpan(drawable, rightMargin)
             spannable.setSpan(
                 span,
@@ -2332,7 +2225,6 @@ class ChatAdapter(
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             
-            // Add ClickableSpan for emote click action
             onEmoteClick?.let { listener ->
                 val clickableSpan = object : android.text.style.ClickableSpan() {
                     override fun onClick(widget: View) {
@@ -2351,7 +2243,6 @@ class ChatAdapter(
                 )
             }
             
-            // Trigger redraw
             holder.scheduleLayoutUpdate()
             holder.messageText.invalidate()
         } catch (e: Exception) {
@@ -2364,14 +2255,11 @@ class ChatAdapter(
         notifyDataSetChanged()
     }
 
-    /**
-     * Add new messages efficiently with merging and sorting
-     * @param deduplicate Set to true when loading history to remove duplicate messages
-     */
+    /** Pass [deduplicate] when loading history. */
     fun addMessages(newMessages: List<ChatMessage>, deduplicate: Boolean = false, animate: Boolean = true, onCommit: (() -> Unit)? = null) {
         if (newMessages.isEmpty()) return
         
-        // Mark new messages for animation (only non-deduplicated, i.e. truly new messages)
+        // Only truly new messages animate
         if (!deduplicate && animate && animationsActive()) {
             for (msg in newMessages) {
                 pendingAnimationIds.add(msg.id)
@@ -2381,8 +2269,7 @@ class ChatAdapter(
         val finalList: List<ChatMessage>
         
         synchronized(messageCache) {
-            // Hard cap when user is at bottom; 2x soft cap when scrolled up
-            // to preserve reading context without allowing unbounded growth.
+            // Hard cap at the bottom; 2x when scrolled up, to keep reading context
             val effectiveLimit = if (isAutoScrollEnabled) {
                 Constants.Chat.MESSAGE_LIMIT
             } else {
@@ -2394,7 +2281,6 @@ class ChatAdapter(
                 val newMsg = newMessages[0]
                 val alreadyExists = messageCache.any { it.id == newMsg.id }
                 if (!alreadyExists) {
-                    // Insert maintaining sort order
                     val insertIndex = messageCache.indexOfLast { it.createdAt <= newMsg.createdAt } + 1
                     messageCache.add(insertIndex, newMsg)
 
@@ -2404,14 +2290,11 @@ class ChatAdapter(
                 }
                 finalList = ArrayList(messageCache)
             } else {
-                // Batch path for multiple messages or history loading
                 messageCache.addAll(newMessages)
 
-                // Always deduplicate by message ID to prevent clone/duplicate messages
                 val seen = HashSet<String>(messageCache.size)
                 val workingList = messageCache.filter { seen.add(it.id) }
 
-                // Sort by createdAt
                 val sortedList = workingList.sortedBy { it.createdAt }
 
                 val trimmedList = if (sortedList.size > effectiveLimit) {
@@ -2505,30 +2388,37 @@ class ChatAdapter(
         }
     }
 
+    /** Redraws your pending message with your look once your chat identity is known (it went out plain). */
+    fun restyleSending(messageRef: String, sender: dev.xacnio.kciktv.shared.data.model.ChatSender) {
+        synchronized(messageCache) {
+            val index = messageCache.indexOfFirst {
+                it.messageRef == messageRef && it.status == dev.xacnio.kciktv.shared.data.model.MessageStatus.SENDING
+            }
+            if (index != -1) {
+                messageCache[index] = messageCache[index].copy(sender = sender)
+                submitList(ArrayList(messageCache))
+            }
+        }
+    }
+
     fun confirmSentMessage(messageRef: String, serverMessage: ChatMessage) {
         synchronized(messageCache) {
             val index = messageCache.indexOfFirst { it.messageRef == messageRef && (it.status == dev.xacnio.kciktv.shared.data.model.MessageStatus.SENDING || it.status == dev.xacnio.kciktv.shared.data.model.MessageStatus.SENT) }
             if (index != -1) {
                 val oldMsg = messageCache[index]
-                // Replace local draft with server message but PRESERVE original timestamp
-                // to prevent the message from jumping down in the list.
+                // Keep the draft's timestamp so the message doesn't jump down the list
                 messageCache[index] = serverMessage.copy(createdAt = oldMsg.createdAt)
                 submitList(ArrayList(messageCache))
             } else {
-                // If not found (maybe cleared or already updated), just add it
                 addMessages(listOf(serverMessage))
             }
         }
     }
 
-    /**
-     * Attempts to confirm a sent message by matching content and sender.
-     * Returns true if a pending message was found and updated, false otherwise.
-     */
+    /** True if a pending message from the same sender with the same content was confirmed. */
     fun confirmSentMessageByContent(serverMessage: ChatMessage): Boolean {
         synchronized(messageCache) {
-            // Find a pending message from same user with same content
-            // We search from end (most recent) to start as the most recent one is likely the one being confirmed
+            // From the end: the most recent match is the one being confirmed
             val index = messageCache.indexOfLast {
                 (it.status == dev.xacnio.kciktv.shared.data.model.MessageStatus.SENDING || it.status == dev.xacnio.kciktv.shared.data.model.MessageStatus.SENT) &&
                 it.sender.username.equals(serverMessage.sender.username, ignoreCase = true) &&
@@ -2537,8 +2427,7 @@ class ChatAdapter(
             
             if (index != -1) {
                 val oldMsg = messageCache[index]
-                // Replace local draft with server message but PRESERVE original timestamp
-                // to prevent the message from jumping down in the list.
+                // Keep the draft's timestamp so the message doesn't jump down the list
                 messageCache[index] = serverMessage.copy(createdAt = oldMsg.createdAt)
                 submitList(ArrayList(messageCache))
                 return true
@@ -2553,8 +2442,7 @@ class ChatAdapter(
         }
 
         override fun areContentsTheSame(oldItem: ChatMessage, newItem: ChatMessage): Boolean {
-            // Only compare fields that can change after message creation
-            // This is faster than full object comparison
+            // Only fields that can change after creation
             return oldItem.content == newItem.content &&
                    oldItem.status == newItem.status &&
                    oldItem.isAiModerated == newItem.isAiModerated &&
@@ -2563,9 +2451,7 @@ class ChatAdapter(
         }
     }
 
-    /**
-     * Custom ImageSpan to vertically center drawables with text
-     */
+    /** ImageSpan centred vertically on the text. */
     class CenterImageSpan(drawable: Drawable, val rightMargin: Int = 0) : ImageSpan(drawable) {
         
         override fun getSize(
@@ -2578,7 +2464,6 @@ class ChatAdapter(
             val d = drawable
             var rect = d.bounds
             
-            // If bounds are empty, try to use intrinsic size
             if (rect.isEmpty) {
                 val w = d.intrinsicWidth.takeIf { it > 0 } ?: 66
                 val h = d.intrinsicHeight.takeIf { it > 0 } ?: 66
@@ -2591,7 +2476,6 @@ class ChatAdapter(
                 val fontHeight = fmInt.descent - fmInt.ascent
                 val drawableHeight = rect.height()
                 
-                // Adjust line height if drawable is taller than text
                 if (drawableHeight > fontHeight) {
                     val centerY = (fmInt.ascent + fmInt.descent) / 2
                     fm.ascent = centerY - drawableHeight / 2
@@ -2624,7 +2508,6 @@ class ChatAdapter(
             if (d.bounds.isEmpty) return
             
             canvas.save()
-            // Center the drawable between 'top' and 'bottom' of the allocated space
             val transY = top + (bottom - top) / 2 - d.bounds.height() / 2
             canvas.translate(x, transY.toFloat())
             d.draw(canvas)
@@ -2632,102 +2515,16 @@ class ChatAdapter(
         }
     }
 
+    /** Drag a line right to answer it (it always springs back: see [SwipeToReplyBase]). */
     class SwipeToReplyCallback(
         private val adapter: ChatAdapter,
-        private val context: android.content.Context
-    ) : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(0, androidx.recyclerview.widget.ItemTouchHelper.RIGHT) {
+        context: android.content.Context
+    ) : SwipeToReplyBase(context) {
+        override fun canReply(vh: RecyclerView.ViewHolder): Boolean =
+            adapter.isLoggedIn && !adapter.isVodMode && vh.adapterPosition != RecyclerView.NO_POSITION
 
-        private val icon = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.ic_reply)
-        @Suppress("DEPRECATION")
-        private val vibrator = context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
-
-        override fun getMovementFlags(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
-            if (!adapter.isLoggedIn || adapter.isVodMode) return 0
-            return super.getMovementFlags(recyclerView, viewHolder)
-        }
-
-        override fun onMove(
-            recyclerView: RecyclerView,
-            viewHolder: RecyclerView.ViewHolder,
-            target: RecyclerView.ViewHolder
-        ): Boolean {
-            return false
-        }
-
-        override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-            val position = viewHolder.adapterPosition
-            if (position != RecyclerView.NO_POSITION) {
-                val message = adapter.currentList[position]
-                adapter.onSwipeToReply(message)
-                
-                if (android.os.Build.VERSION.SDK_INT >= 26) {
-                    vibrator?.vibrate(android.os.VibrationEffect.createOneShot(50, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator?.vibrate(50)
-                }
-
-                // Restore item
-                adapter.notifyItemChanged(position)
-            }
-        }
-        
-        override fun getSwipeThreshold(viewHolder: RecyclerView.ViewHolder): Float {
-            return 0.15f // Minimal swipe to trigger
-        }
-        
-        override fun getSwipeEscapeVelocity(defaultValue: Float): Float {
-            return defaultValue * 5f // Prevent fling
-        }
-
-        override fun onChildDraw(
-            c: android.graphics.Canvas,
-            recyclerView: RecyclerView,
-            viewHolder: RecyclerView.ViewHolder,
-            dX: Float,
-            dY: Float,
-            actionState: Int,
-            isCurrentlyActive: Boolean
-        ) {
-            val itemView = viewHolder.itemView
-            val density = context.resources.displayMetrics.density
-            val maxSwipeDist = 50f * density // Reduced distance (was 80f)
-            
-            // Limit visual movement
-            val newDx = if (dX > 0) dX.coerceAtMost(maxSwipeDist) else dX
-            
-            if (dX > 0) {
-                icon?.let {
-                    // Only draw if we have some movement
-                    if (newDx > 5f * density) {
-                        val progress = (newDx / maxSwipeDist).coerceIn(0f, 1f)
-                        
-                        // Smaller Fixed Icon Size (20dp)
-                        val iconSize = (20f * density).toInt()
-                        
-                        // Position icon on the left, vertically centered
-                        val iconLeft = itemView.left + (16f * density).toInt() 
-                        val iconTop = itemView.top + (itemView.height - iconSize) / 2
-                        val iconRight = iconLeft + iconSize
-                        val iconBottom = iconTop + iconSize
-                        
-                        it.setBounds(iconLeft, iconTop, iconRight, iconBottom)
-                        it.setTint(android.graphics.Color.WHITE)
-                        
-                        // Dynamic alpha and scale
-                        it.alpha = (255 * progress).toInt()
-                        
-                        c.save()
-                        // Scale from 0.5 to 1.0
-                        val scale = 0.5f + (0.5f * progress)
-                        c.scale(scale, scale, (iconLeft + iconRight) / 2f, (iconTop + iconBottom) / 2f)
-                        it.draw(c)
-                        c.restore()
-                    }
-                }
-            }
-            
-            super.onChildDraw(c, recyclerView, viewHolder, newDx, dY, actionState, isCurrentlyActive)
+        override fun reply(position: Int) {
+            adapter.currentList.getOrNull(position)?.let { adapter.onSwipeToReply(it) }
         }
     }
     
@@ -2735,7 +2532,6 @@ class ChatAdapter(
         val oldSize = itemCount
         super.submitList(list) {
             commitCallback?.run()
-            // If new messages were added, trigger callback
             if (list != null && list.size > oldSize) {
                 onMessageAdded?.invoke()
             }

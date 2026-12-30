@@ -200,8 +200,8 @@
 
     <!-- Buttons -->
     <com.google.android.material.button.MaterialButton
+        style="@style/Widget.KCIKTV.Button.Primary"
         android:id="@+id/btnOpenInApp"
-        style="@style/Widget.KCIKTV.Button"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:minHeight="80dp"
@@ -211,32 +211,29 @@
         android:visibility="gone"
         app:layout_constraintTop_toBottomOf="@id/linkCard"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:cornerRadius="12dp" />
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <com.google.android.material.button.MaterialButton
+        style="@style/Widget.KCIKTV.Button.Pill"
         android:id="@+id/btnOpenInInAppBrowser"
-        style="@style/Widget.KCIKTV.Button.Outlined"
         android:layout_width="0dp"
         android:layout_height="56dp"
         android:layout_marginTop="12dp"
         android:text="Open in In-App Browser"
         app:layout_constraintTop_toBottomOf="@id/btnOpenInApp"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:cornerRadius="12dp" />
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <com.google.android.material.button.MaterialButton
+        style="@style/Widget.KCIKTV.Button.Pill"
         android:id="@+id/btnVisit"
-        style="@style/Widget.KCIKTV.Button.Outlined"
         android:layout_width="0dp"
         android:layout_height="56dp"
         android:layout_marginTop="12dp"
         android:text="@string/visit_site"
         app:layout_constraintTop_toBottomOf="@id/btnOpenInInAppBrowser"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:cornerRadius="12dp" />
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnCancel"

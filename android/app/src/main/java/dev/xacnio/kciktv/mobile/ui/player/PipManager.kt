@@ -1,13 +1,3 @@
-/**
- * File: PipManager.kt
- *
- * Description: Manages Android's System Picture-in-Picture (PiP) mode.
- * It constructs the PiP parameters (aspect ratio, actions), handles the `enterPictureInPictureMode` call,
- * and manages user triggers like the "Home" button leave hint.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.app.PendingIntent
@@ -19,9 +9,6 @@ import com.amazonaws.ivs.player.Player
 import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 import dev.xacnio.kciktv.R
 
-/**
- * Manages Picture-in-Picture (PiP) mode functionality.
- */
 class PipManager(private val activity: MobilePlayerActivity) {
 
     private val prefs get() = activity.prefs
@@ -31,12 +18,9 @@ class PipManager(private val activity: MobilePlayerActivity) {
         private const val TAG = "PipManager"
     }
 
-    /**
-     * Handles user leave hint to potentially enter PiP mode.
-     */
     fun handleUserLeaveHint() {
-        // Audio-only already has no video to show — a PiP window would just be an empty/frozen
-        // box. Skip it and go straight to background audio, same as the PiP "Audio Only" action.
+        // Audio-only has no video, so a PiP window would be an empty box; go straight to background
+        // audio like the PiP "Audio Only" action.
         if (activity.playerManager.isAudioOnlyActive) {
             activity.isExplicitAudioSwitch = true
             activity.isBackgroundAudioEnabled = true
@@ -46,26 +30,21 @@ class PipManager(private val activity: MobilePlayerActivity) {
             return
         }
 
-        // Ensure we exit mini-player mode before entering PIP to avoid UI glitches
+        // Leave mini-player first to avoid PiP UI glitches.
         if (activity.miniPlayerManager.isMiniPlayerMode) {
-            // Signal to PipStateManager that we were in mini-player mode before exiting it here
             activity.pipStateManager.setWasMiniPlayerModeBeforePip(true)
             activity.exitMiniPlayerMode()
         }
 
-        // Enter PIP when user presses home button IF auto-pip is enabled.
-        // Allow if stream is active (playing or buffering); block only when definitively offline.
+        // Auto-PiP on Home: allowed while playing or buffering, blocked only when definitively offline.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && prefs.autoPipEnabled) {
-            if (activity.isStreamActive) {
+            if (activity.isStreamActiveOrOpening) {
                 enterPipMode()
             }
         }
     }
 
-    /**
-     * Enters Picture-in-Picture mode.
-     * Returns true if PiP was successfully entered, false otherwise.
-     */
+    /** Returns true if PiP was entered. */
     fun enterPipMode(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
@@ -76,8 +55,7 @@ class PipManager(private val activity: MobilePlayerActivity) {
                 val entered = activity.enterPictureInPictureMode(params)
 
                 if (!entered) {
-                    // PiP was rejected by the system — roll back the state change so the UI
-                    // isn't stuck in the "everything hidden" PiP layout when the user returns.
+                    // Rejected by the system: roll back so the UI isn't stuck in the hidden PiP layout.
                     Log.w(TAG, "enterPictureInPictureMode returned false — rolling back PiP state")
                     activity.pipStateManager.onPictureInPictureModeChanged(false)
                     return false
@@ -93,22 +71,15 @@ class PipManager(private val activity: MobilePlayerActivity) {
         return false
     }
 
-    /**
-     * Updates the PiP UI with current state.
-     */
     fun updatePiPUi(overrideIsPlaying: Boolean? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
                 activity.setPictureInPictureParams(getPipParams(overrideIsPlaying))
             } catch (e: Exception) {
-                // Ignore
             }
         }
     }
 
-    /**
-     * Builds PiP parameters with remote actions.
-     */
     @RequiresApi(Build.VERSION_CODES.O)
     fun getPipParams(overrideIsPlaying: Boolean? = null): android.app.PictureInPictureParams {
         var quality = ivsPlayer?.quality
@@ -133,7 +104,6 @@ class PipManager(private val activity: MobilePlayerActivity) {
         }
         val actions = mutableListOf<android.app.RemoteAction>()
 
-        // 1. Mute Action
         val muteIntent = Intent(activity.PIP_CONTROL_ACTION).apply {
             setPackage(activity.packageName)
             putExtra(activity.EXTRA_CONTROL_TYPE, activity.CONTROL_TYPE_MUTE)
@@ -157,7 +127,6 @@ class PipManager(private val activity: MobilePlayerActivity) {
             )
         )
 
-        // 2. Play/Pause Action
         val isPlaying = overrideIsPlaying ?: (ivsPlayer?.state == Player.State.PLAYING)
         val iconRes = if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
         val title = if (isPlaying) activity.getString(R.string.pause) else activity.getString(R.string.play)
@@ -182,7 +151,6 @@ class PipManager(private val activity: MobilePlayerActivity) {
             )
         )
 
-        // 3. Audio Only Action
         val audioIntent = Intent(activity.PIP_CONTROL_ACTION).apply {
             setPackage(activity.packageName)
             putExtra(activity.EXTRA_CONTROL_TYPE, activity.CONTROL_TYPE_AUDIO_ONLY)
@@ -207,10 +175,8 @@ class PipManager(private val activity: MobilePlayerActivity) {
             .setAspectRatio(aspectRatio)
             .setActions(actions)
         
-        // Android 12+ (API 31): Enable auto-enter PIP when app goes to background
-        // Theatre Mode: Disable auto-enter PiP explicitly to prevent unwanted transitions
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && prefs.autoPipEnabled) {
-            val autoEnter = !activity.playerManager.isAudioOnlyActive && (overrideIsPlaying ?: activity.isStreamActive)
+            val autoEnter = !activity.playerManager.isAudioOnlyActive && (overrideIsPlaying ?: activity.isStreamActiveOrOpening)
             android.util.Log.d("PipManager", "getPipParams: setAutoEnterEnabled($autoEnter)")
             builder.setAutoEnterEnabled(autoEnter)
         }

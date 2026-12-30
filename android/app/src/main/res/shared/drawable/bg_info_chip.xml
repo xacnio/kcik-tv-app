@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A fact about the user (following since, subscribed for). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#0FFFFFFF" />
+    <corners android:radius="999dp" />
+</shape>

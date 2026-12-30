@@ -1,24 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- View and filters for live streams: a segmented view switch, sort rows with a check,
+     and one row that opens the searchable language picker (StreamLanguagePicker). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:background="#141414"
-    android:padding="24dp">
+    android:paddingHorizontal="20dp"
+    android:paddingBottom="24dp">
+
+    <View
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_sheet_handle" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="20dp"
+        android:fontFamily="sans-serif-medium"
         android:text="@string/view_and_filters"
         android:textColor="#FFFFFF"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="24dp"/>
+        android:textSize="20sp" />
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        android:overScrollMode="never">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -27,93 +38,98 @@
 
             <TextView
                 android:id="@+id/viewModeLabel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/view_mode"
-                android:textColor="#AAAAAA"
-                android:textSize="14sp"
-                android:layout_marginBottom="8dp"/>
+                style="@style/KCIKTV.SheetLabel"
+                android:text="@string/view_mode" />
 
             <RadioGroup
                 android:id="@+id/viewModeGroup"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="46dp"
+                android:layout_marginBottom="24dp"
+                android:background="@drawable/bg_segment_track"
                 android:orientation="horizontal"
-                android:layout_marginBottom="24dp">
+                android:padding="4dp">
 
                 <RadioButton
                     android:id="@+id/radioList"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:text="@string/view_list"
-                    android:textColor="#FFFFFF"
-                    android:buttonTint="#53FC18"/>
+                    style="@style/KCIKTV.SegmentButton"
+                    android:text="@string/view_list" />
 
                 <RadioButton
                     android:id="@+id/radioGrid"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:layout_height="wrap_content"
-                    android:text="@string/view_grid"
-                    android:textColor="#FFFFFF"
-                    android:buttonTint="#53FC18"/>
+                    style="@style/KCIKTV.SegmentButton"
+                    android:text="@string/view_grid" />
             </RadioGroup>
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/sorting"
-                android:textColor="#AAAAAA"
-                android:textSize="14sp"
-                android:layout_marginBottom="8dp"/>
+                style="@style/KCIKTV.SheetLabel"
+                android:text="@string/sorting" />
 
             <RadioGroup
                 android:id="@+id/sortGroup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:layout_marginBottom="24dp">
+                android:layout_marginBottom="24dp"
+                android:orientation="vertical">
 
                 <RadioButton
                     android:id="@+id/sortRecommended"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/recommended_streams"
-                    android:textColor="#FFFFFF"
-                    android:buttonTint="#53FC18"/>
+                    style="@style/KCIKTV.OptionRow"
+                    android:text="@string/recommended_streams" />
 
                 <RadioButton
                     android:id="@+id/sortViewersDesc"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/viewers_high_to_low"
-                    android:textColor="#FFFFFF"
-                    android:buttonTint="#53FC18"/>
+                    style="@style/KCIKTV.OptionRow"
+                    android:text="@string/viewers_high_to_low" />
 
                 <RadioButton
                     android:id="@+id/sortViewersAsc"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/viewers_low_to_high"
-                    android:textColor="#FFFFFF"
-                    android:buttonTint="#53FC18"/>
+                    style="@style/KCIKTV.OptionRow"
+                    android:text="@string/viewers_low_to_high" />
             </RadioGroup>
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/stream_language"
-                android:textColor="#AAAAAA"
-                android:textSize="14sp"
-                android:layout_marginBottom="8dp"/>
+                android:id="@+id/languageLabel"
+                style="@style/KCIKTV.SheetLabel"
+                android:text="@string/filter_languages_title" />
 
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/languageChipGroup"
+            <LinearLayout
+                android:id="@+id/languageRow"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="32dp"
-                app:chipSpacing="8dp" />
+                android:layout_height="54dp"
+                android:background="@drawable/bg_option_panel"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_language"
+                    android:tint="#8C9099" />
+
+                <TextView
+                    android:id="@+id/languageSummary"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp" />
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_chevron_right"
+                    android:tint="#8C9099" />
+            </LinearLayout>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

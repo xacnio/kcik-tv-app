@@ -1,11 +1,3 @@
-/**
- * File: ChannelClip.kt
- *
- * Description: Implementation of Channel Clip functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

@@ -1,11 +1,3 @@
-/**
- * File: BottomSheetManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Bottom Sheet.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.sheet
 
 import android.content.res.Configuration
@@ -20,20 +12,13 @@ import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 import dev.xacnio.kciktv.mobile.ui.dialog.LoyaltyPointsBottomSheet
 import dev.xacnio.kciktv.R
 
-/**
- * Manages bottom sheet tracking and dismissal.
- */
 class BottomSheetManager(private val activity: MobilePlayerActivity) {
 
     companion object {
         private const val TAG = "BottomSheetManager"
     }
 
-    /**
-     * Dismisses all tracked bottom sheets.
-     */
     fun dismissAllBottomSheets() {
-        // Dismiss all tracked bottom sheets
         activity.activeBottomSheets.forEach { sheet ->
             try {
                 if (sheet.isShowing) {
@@ -45,14 +30,12 @@ class BottomSheetManager(private val activity: MobilePlayerActivity) {
         }
         activity.activeBottomSheets.clear()
 
-        // Also dismiss cached Blerp fragment
         activity.cachedBlerpFragment?.let {
             if (it.isVisible) {
                 it.dismissAllowingStateLoss()
             }
         }
 
-        // Dismiss Fragment-based bottom sheets
         val sheetTags = listOf(
             "LoyaltyPointsBottomSheet",
             "create_poll_sheet",
@@ -71,22 +54,15 @@ class BottomSheetManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    /**
-     * Tracks a bottom sheet for later dismissal.
-     */
     fun trackBottomSheet(sheet: BottomSheetDialog) {
         activity.activeBottomSheets.add(sheet)
         sheet.setOnDismissListener {
             activity.activeBottomSheets.remove(sheet)
         }
-        // Configure for fullscreen/landscape mode if needed
         configureForFullscreen(sheet)
     }
 
-    /**
-     * Configures a BottomSheetDialog to display properly in fullscreen/landscape mode.
-     * This ensures the dialog appears above the video player and expands fully.
-     */
+    /** In fullscreen/landscape: drawn over the player with the system bars hidden, fully expanded. */
     fun configureForFullscreen(sheet: BottomSheetDialog) {
         val isLandscape = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         
@@ -105,14 +81,13 @@ class BottomSheetManager(private val activity: MobilePlayerActivity) {
                     window.decorView.systemUiVisibility = activity.window.decorView.systemUiVisibility
                 }
                 
-                // Ensure the dialog is drawn above system bars
+                // Not focusable while showing so the system bars stay hidden; cleared once shown
                 window.setFlags(
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 )
             }
             
-            // Configure the bottom sheet to expand fully in landscape
             sheet.setOnShowListener { dialog ->
                 val bottomSheet = (dialog as BottomSheetDialog).findViewById<View>(
                     com.google.android.material.R.id.design_bottom_sheet
@@ -120,18 +95,15 @@ class BottomSheetManager(private val activity: MobilePlayerActivity) {
                 bottomSheet?.let { view ->
                     val behavior = BottomSheetBehavior.from(view)
                     
-                    // Set to expanded state immediately
                     behavior.state = BottomSheetBehavior.STATE_EXPANDED
                     behavior.skipCollapsed = true
                     
-                    // In landscape, make it take more height
                     val displayMetrics = activity.resources.displayMetrics
                     val screenHeight = displayMetrics.heightPixels
                     view.layoutParams.height = (screenHeight * 0.9).toInt()
                     view.requestLayout()
                 }
                 
-                // Clear the not focusable flag after showing
                 sheet.window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             }
         }

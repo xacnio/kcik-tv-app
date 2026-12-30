@@ -1,11 +1,3 @@
-/**
- * File: TopCategory.kt
- *
- * Description: Implementation of Top Category functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

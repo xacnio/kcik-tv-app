@@ -1,13 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- One hero page on a phone: the preview stays clear (only the LIVE and mute chips on it), the
+     channel sits in a slim row under it. Tablets keep the overlaid look (layout-sw600dp). -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black"
+    android:background="#0C0D10"
     android:clickable="true"
     android:focusable="true">
+
+    <!-- The 16:9 preview area -->
+    <View
+        android:id="@+id/heroVideoArea"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@android:color/black"
+        app:layout_constraintDimensionRatio="16:9"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- Thumbnail (always visible, fallback behind player) -->
     <ImageView
@@ -16,10 +29,10 @@
         android:layout_height="0dp"
         android:scaleType="centerCrop"
         android:background="@android:color/black"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/heroVideoArea"
+        app:layout_constraintBottom_toBottomOf="@id/heroVideoArea"
+        app:layout_constraintStart_toStartOf="@id/heroVideoArea"
+        app:layout_constraintEnd_toEndOf="@id/heroVideoArea"
         tools:src="@drawable/default_avatar" />
 
     <!-- IVS Player container (GONE by default, attached programmatically) -->
@@ -28,36 +41,36 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:visibility="gone"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintTop_toTopOf="@id/heroVideoArea"
+        app:layout_constraintBottom_toBottomOf="@id/heroVideoArea"
+        app:layout_constraintStart_toStartOf="@id/heroVideoArea"
+        app:layout_constraintEnd_toEndOf="@id/heroVideoArea" />
 
-    <!-- Gradient overlay (bottom 60%) -->
+    <!-- Top scrim for the chips -->
     <View
         android:id="@+id/heroGradientOverlay"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@drawable/bg_hero_gradient"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        android:background="@drawable/bg_hero_top_scrim"
+        app:layout_constraintTop_toTopOf="@id/heroVideoArea"
+        app:layout_constraintBottom_toBottomOf="@id/heroVideoArea"
+        app:layout_constraintStart_toStartOf="@id/heroVideoArea"
+        app:layout_constraintEnd_toEndOf="@id/heroVideoArea" />
 
     <!-- Top-right: Mute/unmute button -->
     <ImageButton
         android:id="@+id/heroMuteBtn"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:layout_marginTop="10dp"
         android:layout_marginEnd="10dp"
-        android:background="@drawable/bg_viewer_count"
+        android:background="@drawable/circle_bg_translucent"
         android:padding="8dp"
         android:src="@drawable/ic_volume_off"
         android:contentDescription="@null"
         app:tint="#FFFFFF"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintTop_toTopOf="@id/heroVideoArea"
+        app:layout_constraintEnd_toEndOf="@id/heroVideoArea" />
 
     <!-- Top-left: LIVE badge + viewer count -->
     <LinearLayout
@@ -68,34 +81,34 @@
         android:layout_marginTop="12dp"
         android:layout_marginStart="12dp"
         android:gravity="center_vertical"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
+        app:layout_constraintTop_toTopOf="@id/heroVideoArea"
+        app:layout_constraintStart_toStartOf="@id/heroVideoArea">
 
         <TextView
             android:id="@+id/heroLiveBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_live_badge"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp"
+            android:background="@drawable/bg_live_chip"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp"
             android:text="@string/live_badge"
-            android:textColor="#000000"
+            android:textColor="#FFFFFF"
             android:textSize="10sp"
             android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_viewer_count"
+            android:background="@drawable/bg_thumb_chip"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:layout_marginStart="6dp"
             android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp">
+            android:paddingVertical="2dp">
 
             <ImageView
-                android:layout_width="12dp"
-                android:layout_height="12dp"
+                android:layout_width="11dp"
+                android:layout_height="11dp"
                 android:src="@drawable/ic_person"
                 app:tint="#FFFFFF" />
 
@@ -105,45 +118,46 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 tools:text="1.2K" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Bottom-left: channel info + CTA -->
+    <!-- Under the preview: the channel in one slim row. Its height is the hero's
+         heroInfoSpace (layout_featured_hero), keep the two the same. -->
     <LinearLayout
         android:id="@+id/heroInfoSection"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="12dp"
-        android:layout_marginBottom="14dp"
-        app:layout_constraintBottom_toBottomOf="parent"
+        android:layout_height="60dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp"
+        app:layout_constraintTop_toBottomOf="@id/heroVideoArea"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <!-- Avatar + username row -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/heroProfilePic"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:scaleType="centerCrop"
+            app:shapeAppearanceOverlay="@style/CircleImageView"
+            tools:src="@drawable/default_avatar" />
 
-            <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/heroProfilePic"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:scaleType="centerCrop"
-                app:shapeAppearanceOverlay="@style/CircleImageView"
-                tools:src="@drawable/default_avatar" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
+            android:orientation="vertical">
 
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="10dp"
-                android:orientation="vertical">
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
                 <TextView
                     android:id="@+id/heroUsername"
@@ -152,56 +166,61 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
+                    android:textSize="14sp"
+                    android:fontFamily="sans-serif-medium"
                     tools:text="skyrairl" />
 
                 <TextView
                     android:id="@+id/heroCategory"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textColor="#A0A0A0"
+                    android:textColor="#53FC18"
                     android:textSize="12sp"
                     tools:text="IRL" />
             </LinearLayout>
 
-            <!-- Watch Now CTA -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/heroWatchCta"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="@string/featured_watch_now_cta"
+            <TextView
+                android:id="@+id/heroTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#A6FFFFFF"
                 android:textSize="12sp"
-                android:textColor="#000000"
-                app:backgroundTint="#53FC18"
-                app:cornerRadius="6dp"
-                app:iconGravity="start"
-                app:iconPadding="4dp"
-                android:paddingHorizontal="14dp" />
+                tools:text="CHP Genel Merkezine Gidiyoruz" />
         </LinearLayout>
 
-        <!-- Stream title -->
-        <TextView
-            android:id="@+id/heroTitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#CCCCCC"
-            android:textSize="12sp"
-            tools:text="CHP Genel Merkezine Gidiyoruz" />
+        <!-- Watch Now CTA -->
+        <com.google.android.material.button.MaterialButton
+            style="@style/Widget.KCIKTV.Button.Primary"
+            android:id="@+id/heroWatchCta"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="@string/featured_watch_now_cta"
+            android:fontFamily="sans-serif-medium"
+            android:textSize="12.5sp"
+            app:icon="@drawable/ic_play"
+            app:iconSize="13dp"
+            app:iconGravity="textStart"
+            app:iconPadding="5dp"
+            android:paddingStart="11dp"
+            android:paddingEnd="13dp" />
 
-        <!-- Tags row (language + category tags) -->
+        <!-- Tags: no room for them on a phone (tablets show them) -->
         <LinearLayout
             android:id="@+id/heroTagsRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="6dp" />
-
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tappable row that opens something (e.g. the language picker). -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#14FFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#12FFFFFF" />
+            <corners android:radius="16dp" />
+        </shape>
+    </item>
+</ripple>

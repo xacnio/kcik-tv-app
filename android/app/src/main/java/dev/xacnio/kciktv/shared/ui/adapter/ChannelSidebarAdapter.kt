@@ -1,11 +1,3 @@
-/**
- * File: ChannelSidebarAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Channel Sidebar lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.graphics.Color
@@ -85,16 +77,13 @@ class ChannelSidebarAdapter(
             holder.channelNumber.text = String.format("%02d", position + 1)
             holder.channelName.text = channel.username
             
-            // Check offline status
             if (!channel.isLive) {
-                // Offline channel view
                 holder.streamTitle.text = holder.itemView.context.getString(R.string.stream_ended)
                 holder.viewerCount.visibility = View.GONE
                 holder.categoryName.visibility = View.GONE
                 holder.liveBadge.visibility = View.GONE
                 holder.itemView.alpha = 0.5f
             } else {
-                // Normal live channel view
                 holder.streamTitle.text = channel.title
                 holder.viewerCount.text = formatViewerCount(channel.viewerCount)
                 holder.viewerCount.visibility = View.VISIBLE
@@ -111,7 +100,6 @@ class ChannelSidebarAdapter(
             holder.channelNumber.setTextColor(themeColor)
             holder.selectionIndicator.setBackgroundColor(themeColor)
             
-            // Viewer icon in theme color, text in white
             holder.viewerCount.setTextColor(Color.WHITE)
             val viewerIcon = androidx.core.content.ContextCompat.getDrawable(holder.itemView.context, R.drawable.ic_viewers_small)?.mutate()
             viewerIcon?.let {
@@ -150,7 +138,6 @@ class ChannelSidebarAdapter(
             holder.selectionIndicator.visibility = if (isPlaying) View.VISIBLE else View.GONE
             holder.channelName.setTextColor(if (isPlaying) themeColor else Color.WHITE)
             
-            // Apply Focus Theme & Marquee
             holder.itemView.setOnFocusChangeListener { view, hasFocus ->
                 val bg = GradientDrawable()
                 val density = view.resources.displayMetrics.density
@@ -166,7 +153,7 @@ class ChannelSidebarAdapter(
                 }
                 view.background = bg
                 
-                // Marquee only when focused
+                // isSelected drives the marquee
                 holder.channelName.isSelected = hasFocus
                 holder.streamTitle.isSelected = hasFocus
                 holder.categoryName.isSelected = hasFocus
@@ -174,12 +161,9 @@ class ChannelSidebarAdapter(
 
             holder.itemView.setOnClickListener { 
                 if (position == currentIndex) {
-                    // Close sidebar if same channel is selected
                     (holder.itemView.context as? PlayerActivity)?.hideAllOverlays()
                 } else {
-                    // Update selection immediately for visual feedback
                     setCurrentIndex(position)
-                    // Then change channel
                     onChannelSelected(position)
                 }
             }
@@ -195,7 +179,7 @@ class ChannelSidebarAdapter(
             holder.itemView.setOnFocusChangeListener { view, hasFocus ->
                 val bg = GradientDrawable()
                 val density = view.resources.displayMetrics.density
-                bg.cornerRadius = 14f * density // Consistent with drawer buttons
+                bg.cornerRadius = 14f * density
                 
                 if (hasFocus) {
                     val alphaColor = (themeColor and 0x00FFFFFF) or 0x4D000000 // 30% alpha
@@ -231,7 +215,7 @@ class ChannelSidebarAdapter(
 
         channels.addAll(newChannels)
         hasMore = more
-        notifyDataSetChanged() // Easier to notify all when count logic changes
+        notifyDataSetChanged()
     }
 
     fun replaceChannels(newList: List<ChannelItem>, newIndex: Int, more: Boolean) {

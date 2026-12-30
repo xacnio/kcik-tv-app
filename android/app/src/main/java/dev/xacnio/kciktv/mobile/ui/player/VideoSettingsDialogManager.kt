@@ -1,20 +1,9 @@
-/**
- * File: VideoSettingsDialogManager.kt
- *
- * Description: Manages the Video Settings panel, providing UI for selecting video quality,
- * changing playback speed, and accessing audio settings.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.annotation.SuppressLint
 import android.view.View
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.amazonaws.ivs.player.Quality
@@ -32,6 +21,7 @@ class VideoSettingsDialogManager(
         val label: TextView = view.findViewById(R.id.qualityLabel)
         val bitrate: TextView = view.findViewById(R.id.qualityBitrate)
         val checkmark: ImageView = view.findViewById(R.id.selectedCheck)
+        val note: TextView = view.findViewById(R.id.qualityNote)
     }
 
     /** Maps a stream's vertical resolution to a short tier badge (FHD/HD/SD/LD). */
@@ -44,53 +34,24 @@ class VideoSettingsDialogManager(
     }
 
     private var currentPanelView: View? = null
-    private var scrimView: View? = null
+    private var popup: dev.xacnio.kciktv.mobile.ui.glass.GlassPopup? = null
 
     private companion object {
         const val PAGE_ROOT = 0
         const val PAGE_QUALITY = 1
         const val PAGE_SPEED = 2
+        const val PAGE_CATCH_UP = 3
     }
 
     fun isPanelShowing(): Boolean = currentPanelView != null
 
     fun dismissPanel() {
-        val view = currentPanelView ?: return
-        scrimView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
-        scrimView = null
-        view.animate().alpha(0f).setDuration(150).withEndAction {
-            (view.parent as? android.view.ViewGroup)?.removeView(view)
-            currentPanelView = null
-        }.start()
+        popup?.dismiss()
+        popup = null
+        currentPanelView = null
     }
 
     private fun dpToPx(dp: Int): Int = (dp * activity.resources.displayMetrics.density).toInt()
-
-    private fun computeRootHeight(visibleItemCount: Int): Int {
-        val overhead = 73 // header(52) + sep(1) + handle(20)
-        return dpToPx(overhead + visibleItemCount * 56)
-    }
-
-    private fun computeSubPageHeight(itemCount: Int): Int {
-        val overhead = 73 // header(52) + sep(1) + handle(20)
-        return dpToPx(overhead + itemCount * 52).coerceAtMost(dpToPx(420))
-    }
-
-    private fun animatePanelToHeight(targetH: Int) {
-        val view = currentPanelView ?: return
-        val startH = view.layoutParams.height
-        if (startH == targetH) return
-        android.animation.ValueAnimator.ofInt(startH, targetH).apply {
-            duration = 200
-            interpolator = android.view.animation.DecelerateInterpolator()
-            addUpdateListener { anim ->
-                val lp = view.layoutParams
-                lp.height = anim.animatedValue as Int
-                view.layoutParams = lp
-            }
-            start()
-        }
-    }
 
     @SuppressLint("InflateParams")
     fun showVideoSettingsDialog() {
@@ -99,10 +60,9 @@ class VideoSettingsDialogManager(
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_video_settings, null)
         currentPanelView = view
 
-        val backButton = view.findViewById<ImageButton>(R.id.videoPanelBackButton)
-        val backSpacer = view.findViewById<View>(R.id.videoPanelBackSpacer)
+        val header = view.findViewById<View>(R.id.videoPanelHeader)
+        val headerLine = view.findViewById<View>(R.id.videoPanelHeaderLine)
         val titleText = view.findViewById<TextView>(R.id.videoPanelTitleText)
-        val btnDismiss = view.findViewById<View>(R.id.btnDismissVideoSettings)
 
         val mainView = view.findViewById<View>(R.id.videoSettingsMainView)
         val qualityView = view.findViewById<View>(R.id.qualitySettingsView)
@@ -116,56 +76,65 @@ class VideoSettingsDialogManager(
 
         fun updateHeader(titleRes: Int, showBack: Boolean) {
             titleText.text = activity.getString(titleRes)
-            backButton.visibility = if (showBack) View.VISIBLE else View.GONE
-            backSpacer.visibility = if (showBack) View.GONE else View.VISIBLE
+            header.visibility = if (showBack) View.VISIBLE else View.GONE
+            headerLine.visibility = header.visibility
         }
 
-        fun navigate(page: Int) {
+        // Page changes resize the glass smoothly and fade the new list in.
+        fun animatePage(target: View) {
+            // content -> scroll -> glass panel -> scrim: only the menu's own window layer moves.
+            (view.parent?.parent?.parent as? android.view.ViewGroup)?.let {
+                android.transition.TransitionManager.beginDelayedTransition(it,
+                    android.transition.ChangeBounds().setDuration(180)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(2f)))
+            }
+            target.alpha = 0f
+            target.animate().alpha(1f).setDuration(160).setStartDelay(40).start()
+        }
+
+        fun navigate(page: Int, animate: Boolean = true) {
             currentPage = page
+            if (animate) animatePage(if (page == PAGE_ROOT) mainView else if (page == PAGE_QUALITY) qualityView else speedView)
             when (page) {
                 PAGE_ROOT -> {
-                    var count = 3 // Quality, Refresh, Stats always visible
-                    if (isVodOrClip) count++
-                    if (hasAudio) count++
-                    animatePanelToHeight(computeRootHeight(count))
                     mainView.visibility = View.VISIBLE
                     qualityView.visibility = View.GONE
                     speedView.visibility = View.GONE
                     updateHeader(R.string.settings, false)
                 }
                 PAGE_QUALITY -> {
-                    val qualities = activity.ivsPlayer?.qualities?.sortedByDescending { it.height } ?: emptyList()
-                    animatePanelToHeight(computeSubPageHeight(qualities.size + 1))
                     mainView.visibility = View.GONE
                     qualityView.visibility = View.VISIBLE
                     speedView.visibility = View.GONE
                     updateHeader(R.string.quality_selection, true)
                 }
                 PAGE_SPEED -> {
-                    animatePanelToHeight(computeSubPageHeight(6))
                     mainView.visibility = View.GONE
                     qualityView.visibility = View.GONE
                     speedView.visibility = View.VISIBLE
                     updateHeader(R.string.playback_speed_title, true)
                 }
+                PAGE_CATCH_UP -> {
+                    mainView.visibility = View.GONE
+                    qualityView.visibility = View.GONE
+                    speedView.visibility = View.VISIBLE
+                    updateHeader(R.string.setting_catch_up, true)
+                }
             }
         }
 
-        backButton.setOnClickListener {
-            if (currentPage == PAGE_QUALITY || currentPage == PAGE_SPEED) navigate(PAGE_ROOT)
+        header.setOnClickListener {
+            if (currentPage != PAGE_ROOT) navigate(PAGE_ROOT)
         }
-        btnDismiss.setOnClickListener { dismissPanel() }
 
-        // Quality value text
         val qualityValueText = view.findViewById<TextView>(R.id.videoSettingQualityValue)
         fun updateQualityValue() {
             val currentQuality = activity.ivsPlayer?.quality
             val isAuto = activity.ivsPlayer?.isAutoQualityMode == true
             val userLimit = activity.userSelectedQualityLimit
             qualityValueText.text = when {
-                // Audio-only (genuine or synthesized from the lowest real quality) is always
-                // pinned directly rather than used as an ABR cap — reflect that regardless of
-                // the dynamic quality setting or which underlying quality it resolved to.
+                // Audio-only (real or synthesized from the lowest quality) is always pinned, never an ABR cap,
+                // so show it regardless of the dynamic quality setting.
                 activity.playerManager.isAudioOnlyActive -> activity.getString(R.string.quality_audio_only)
                 prefs.dynamicQualityEnabled -> {
                     if (userLimit != null)
@@ -192,7 +161,6 @@ class VideoSettingsDialogManager(
             activity.showPlayerStatsSheet()
         }
 
-        // Speed option
         val speedOption = view.findViewById<View>(R.id.videoSettingSpeed)
         val speedValueText = view.findViewById<TextView>(R.id.videoSettingSpeedValue)
         if (isVodOrClip) {
@@ -203,7 +171,20 @@ class VideoSettingsDialogManager(
             speedOption.setOnClickListener { navigate(PAGE_SPEED) }
         }
 
-        // Audio EQ option
+        val catchUpOption = view.findViewById<View>(R.id.videoSettingCatchUp)
+        val catchUpValueText = view.findViewById<TextView>(R.id.videoSettingCatchUpValue)
+        fun catchUpLabel(mode: String) = activity.getString(when (mode) {
+            "off" -> R.string.catch_up_off
+            "high" -> R.string.catch_up_high
+            else -> R.string.catch_up_low
+        })
+        var showCatchUpPage: () -> Unit = {}
+        if (!isVodOrClip) {
+            catchUpOption.visibility = View.VISIBLE
+            catchUpValueText.text = catchUpLabel(prefs.catchUpMode)
+            catchUpOption.setOnClickListener { showCatchUpPage() }
+        }
+
         val audioOption = view.findViewById<View>(R.id.videoSettingAudio)
         if (hasAudio) {
             audioOption.visibility = View.VISIBLE
@@ -213,15 +194,12 @@ class VideoSettingsDialogManager(
             }
         }
 
-        // Quality RecyclerView
         val qualityRecycler = view.findViewById<RecyclerView>(R.id.qualityRecyclerView)
         qualityRecycler.layoutManager = LinearLayoutManager(activity)
         val qualities = activity.ivsPlayer?.qualities?.sortedByDescending { it.height } ?: emptyList()
         val realQualities = qualities.filter { it.height > 0 }
-        // Not every channel's manifest has a genuine no-video "audio_only" rendition — when it
-        // doesn't, synthesize the option (see PlayerManager.resolveAudioOnlyQuality). isAudioOnly
-        // is a separate tag rather than inferred from height, since a synthesized entry shares
-        // its Quality with a real row above.
+        // Not every manifest has a real "audio_only" rendition; one is synthesized then (see
+        // PlayerManager.resolveAudioOnlyQuality). isAudioOnly is a separate tag since it shares a Quality.
         val audioOnlyTarget = activity.playerManager.resolveAudioOnlyQuality()
         val qualityItems = mutableListOf<Triple<Quality?, String, Boolean>>()
         qualityItems.add(Triple(null, activity.getString(R.string.auto_quality), false))
@@ -239,18 +217,20 @@ class VideoSettingsDialogManager(
                 val isAutoMode = activity.ivsPlayer?.isAutoQualityMode == true
                 val isAudioOnlyActive = activity.playerManager.isAudioOnlyActive
                 holder.badge.visibility = View.VISIBLE
+                holder.note.visibility = View.GONE
                 if (isAudioOnlyItem) {
-                    // A genuine audio_only track (q.height <= 0) has no video, so its bitrate is
-                    // meaningful on its own. A synthetic one is really a real video quality with
-                    // the picture hidden — make that explicit rather than showing its full bitrate,
-                    // which would misleadingly read like a lean audio-only number.
-                    holder.bitrate.text = if (q != null && q.height <= 0) {
-                        String.format("%.1f Mbps", q.bitrate / 1_000_000.0)
+                    // A real audio_only track (height <= 0) has a meaningful bitrate; a synthetic one is a
+                    // video quality with the picture hidden, so its full bitrate would mislead.
+                    if (q != null && q.height <= 0) {
+                        holder.bitrate.text = String.format("%.1f Mbps", q.bitrate / 1_000_000.0)
+                        holder.bitrate.visibility = View.VISIBLE
                     } else {
-                        activity.getString(R.string.quality_audio_only_synthetic, q?.height ?: 0)
+                        // Too long for the right side: it goes under the label.
+                        holder.bitrate.visibility = View.GONE
+                        holder.note.text = activity.getString(R.string.quality_audio_only_synthetic, q?.height ?: 0)
+                        holder.note.visibility = View.VISIBLE
                     }
-                    holder.bitrate.visibility = View.VISIBLE
-                    holder.badge.text = "AUD"
+                    holder.badge.visibility = View.GONE
                 } else if (q != null) {
                     holder.bitrate.text = String.format("%.1f Mbps", q.bitrate / 1_000_000.0)
                     holder.bitrate.visibility = View.VISIBLE
@@ -274,7 +254,7 @@ class VideoSettingsDialogManager(
                         else q.bitrate == currentQuality?.bitrate && q.height == currentQuality.height && !isAutoMode
                     )
                 }
-                holder.checkmark.visibility = if (isSelected) View.VISIBLE else View.GONE
+                holder.checkmark.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
                 holder.checkmark.imageTintList = android.content.res.ColorStateList.valueOf(prefs.themeColor)
                 holder.itemView.setOnClickListener {
                     when {
@@ -322,7 +302,6 @@ class VideoSettingsDialogManager(
             override fun getItemCount() = qualityItems.size
         }
 
-        // Speed RecyclerView
         val speedRecycler = view.findViewById<RecyclerView>(R.id.speedRecyclerView)
         speedRecycler.layoutManager = LinearLayoutManager(activity)
         val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
@@ -335,9 +314,9 @@ class VideoSettingsDialogManager(
                 holder.label.text = if (s == 1.0f) activity.getString(R.string.speed_normal_1x)
                     else activity.getString(R.string.speed_x_format, s)
                 holder.bitrate.visibility = View.GONE
-                holder.badge.visibility = View.INVISIBLE
+                holder.badge.visibility = View.GONE
                 val currentSpeed = activity.ivsPlayer?.playbackRate ?: 1.0f
-                holder.checkmark.visibility = if (s == currentSpeed) View.VISIBLE else View.GONE
+                holder.checkmark.visibility = if (s == currentSpeed) View.VISIBLE else View.INVISIBLE
                 holder.checkmark.imageTintList = android.content.res.ColorStateList.valueOf(prefs.themeColor)
                 holder.itemView.setOnClickListener {
                     activity.ivsPlayer?.playbackRate = s
@@ -348,43 +327,67 @@ class VideoSettingsDialogManager(
 
             override fun getItemCount() = speeds.size
         }
+        val speedAdapter = speedRecycler.adapter
 
-        // Inject into chatContainer so it appears at the top of the chat area (same approach as chat settings panel)
-        val container = activity.binding.chatContainer
+        // Catch-up modes reuse the speed page's list.
+        val catchUpModes = listOf("off", "low", "high")
+        val catchUpAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = catchUpModes.size + 1
+            override fun getItemViewType(position: Int) = if (position == catchUpModes.size) 1 else 0
 
-        // Full-container click-catcher behind the panel: a tap outside the panel dismisses it.
-        val scrim = View(activity).apply {
-            layoutParams = ConstraintLayout.LayoutParams(0, 0).apply {
-                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-                bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-                startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+            override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                if (viewType == 1) {
+                    val hint = TextView(activity).apply {
+                        layoutParams = RecyclerView.LayoutParams(
+                            RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT)
+                        setPadding(dpToPx(16), dpToPx(10), dpToPx(16), dpToPx(8))
+                        setTextColor(0xFF8C9099.toInt())
+                        textSize = 12.5f
+                        text = activity.getString(R.string.settings_catch_up_hint)
+                    }
+                    return object : RecyclerView.ViewHolder(hint) {}
+                }
+                return QualityViewHolder(activity.layoutInflater.inflate(R.layout.item_quality_option, parent, false))
             }
-            isClickable = true
-            isFocusable = true
-            elevation = dpToPx(15).toFloat()
-            setOnClickListener { dismissPanel() }
+
+            override fun onBindViewHolder(vh: RecyclerView.ViewHolder, position: Int) {
+                val holder = vh as? QualityViewHolder ?: return
+                val mode = catchUpModes[position]
+                holder.label.text = catchUpLabel(mode)
+                holder.bitrate.visibility = View.GONE
+                holder.badge.visibility = View.GONE
+                holder.checkmark.visibility = if (mode == prefs.catchUpMode) View.VISIBLE else View.INVISIBLE
+                holder.checkmark.imageTintList = android.content.res.ColorStateList.valueOf(prefs.themeColor)
+                holder.itemView.setOnClickListener {
+                    prefs.catchUpMode = mode
+                    if (mode == "off") activity.liveCatchUpManager.release()
+                    activity.analytics.logFeatureUsed("catch_up_$mode")
+                    dismissPanel()
+                }
+            }
         }
-        container.addView(scrim)
-        scrimView = scrim
+        showCatchUpPage = {
+            speedRecycler.adapter = catchUpAdapter
+            navigate(PAGE_CATCH_UP)
+        }
+        speedOption.setOnClickListener {
+            speedRecycler.adapter = speedAdapter
+            navigate(PAGE_SPEED)
+        }
 
-        var rootItemCount = 3
-        if (isVodOrClip) rootItemCount++
-        if (hasAudio) rootItemCount++
-        val initialHeight = computeRootHeight(rootItemCount)
-        val lp = ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.MATCH_PARENT, initialHeight)
-        lp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-        lp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-        lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-        view.layoutParams = lp
-        // Consume stray taps on the panel itself so they don't fall through to the scrim.
-        view.isClickable = true
-        container.addView(view)
-        view.elevation = dpToPx(16).toFloat()
-
-        view.alpha = 0f
-        view.animate().alpha(1f).setDuration(180).start()
-
-        navigate(PAGE_ROOT)
+        // A small glass drop-down under the gear button, over the video.
+        val anchor = activity.binding.videoSettingsButton
+        val glassPopup = dev.xacnio.kciktv.mobile.ui.glass.GlassPopup(
+            activity, view, dpToPx(264), activity::glassBackdropSources,
+        )
+        glassPopup.onDismiss = {
+            if (popup === glassPopup) {
+                popup = null
+                currentPanelView = null
+            }
+        }
+        popup = glassPopup
+        navigate(PAGE_ROOT, animate = false)
+        glassPopup.showAsDropDown(anchor, dpToPx(4))
     }
 }

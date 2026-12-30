@@ -190,7 +190,7 @@
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="8dp"
-        android:background="#2a2a2a" />
+        android:background="@color/glass_hairline" />
 
     <!-- Appearance Section -->
     <TextView
@@ -309,7 +309,7 @@
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="8dp"
-        android:background="#2a2a2a" />
+        android:background="@color/glass_hairline" />
 
     <!-- Third Party Components -->
     <TextView

@@ -5,4 +5,6 @@
     <integer name="collectibles_span_count">5</integer>
     <!-- Reset max width so grid can fill screen on tablet -->
      <dimen name="max_content_width">10000dp</dimen>
+    <!-- Browse > Categories: covers per row (layout_browse_shimmer has the same count) -->
+    <integer name="browse_category_columns">5</integer>
 </resources>

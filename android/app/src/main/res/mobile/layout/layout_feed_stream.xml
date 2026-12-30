@@ -4,17 +4,23 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000"
+    android:background="#0C0D10"
     android:clipChildren="true"
     android:clipToPadding="true">
 
-    <!-- Blurred Background Thumbnail (Full screen for visual effect) -->
+    <!-- Blurred thumbnail behind everything -->
     <ImageView
         android:id="@+id/backgroundImage"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
-        android:alpha="0.6" />
+        android:alpha="0.55" />
+
+    <!-- Darkens the blur so the card and the text stand out -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#8C0C0D10" />
 
     <!-- Content Wrapper - will be constrained on tablet/portrait -->
     <FrameLayout
@@ -25,7 +31,6 @@
         android:clipChildren="true"
         android:clipToPadding="true">
 
-        <!-- Content Container -->
         <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -44,12 +49,16 @@
             app:layout_constraintStart_toStartOf="@id/streamPreviewContainer"
             app:layout_constraintEnd_toEndOf="@id/streamPreviewContainer" />
 
-        <!-- Stream Preview Container (Default: fit width, 16:9, top aligned with margin) -->
+        <!-- The video. Its margins and rounding are set by StreamFeedAdapter.setScaleMode:
+             a rounded card under the header when it fits, edge to edge when it fills. -->
         <FrameLayout
             android:id="@+id/streamPreviewContainer"
             android:layout_width="0dp"
             android:layout_height="0dp"
-            android:layout_marginTop="64dp"
+            android:layout_marginTop="84dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp"
+            android:background="#000000"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
@@ -76,13 +85,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:scaleType="centerCrop"
-                android:background="#1A1A1A" />
+                android:background="#15161A" />
 
             <!-- Loading Spinner -->
             <ProgressBar
                 android:id="@+id/feedLoadingSpinner"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:layout_gravity="center"
                 android:indeterminateTint="#53FC18"
                 android:visibility="gone" />
@@ -95,24 +104,31 @@
                 android:background="#00000000"
                 android:visibility="gone">
 
-                <ImageView
+                <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
                     android:id="@+id/playIcon"
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
                     android:layout_gravity="center"
+                    app:glassCornerRadius="-1dp"
+                    app:glassFallbackTint="#73121317"
+                    app:glassRim="true"
+                    app:glassSheen="true"
+                    android:padding="16dp"
                     android:src="@drawable/ic_play"
-                    app:tint="#FFFFFF"
-                    android:alpha="0.9" />
+                    app:tint="#FFFFFF" />
             </FrameLayout>
 
             <!-- Mute/Unmute Indicator Overlay (visual feedback on tap) -->
-            <ImageView
+            <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
                 android:id="@+id/visualMuteIndicator"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
                 android:layout_gravity="center"
-                android:background="@drawable/bg_circle_dark"
-                android:padding="16dp"
+                app:glassCornerRadius="-1dp"
+                app:glassFallbackTint="#73121317"
+                app:glassRim="true"
+                app:glassSheen="true"
+                android:padding="15dp"
                 android:alpha="0"
                 android:visibility="gone"
                 android:src="@drawable/ic_volume_off"
@@ -123,29 +139,31 @@
                 android:id="@+id/streamEndedText"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="#E6000000"
+                android:background="#D90C0D10"
                 android:gravity="center"
+                android:drawableTop="@drawable/ic_stream_off"
+                android:drawablePadding="10dp"
+                android:drawableTint="#A6FFFFFF"
                 android:text="@string/stream_ended"
                 android:textColor="#FFFFFF"
-                android:textSize="18sp"
+                android:textSize="15sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
-
         </FrameLayout>
 
-        <!-- Top Gradient (Overlays video for readability) -->
+        <!-- Behind the header and the status bar -->
         <View
             android:layout_width="match_parent"
-            android:layout_height="120dp"
-            android:background="@drawable/bg_top_gradient"
+            android:layout_height="140dp"
+            android:background="@drawable/bg_feed_top_scrim"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- Bottom Gradient (Overlays video for readability) -->
+        <!-- Behind the title and the actions -->
         <View
             android:layout_width="match_parent"
-            android:layout_height="160dp"
-            android:background="@drawable/bg_bottom_gradient"
+            android:layout_height="260dp"
+            android:background="@drawable/bg_feed_bottom_scrim"
             app:layout_constraintBottom_toBottomOf="parent" />
 
         <!-- Right Side Actions -->
@@ -156,58 +174,69 @@
             android:orientation="vertical"
             android:gravity="center_horizontal"
             android:layout_marginEnd="12dp"
-            android:layout_marginBottom="80dp"
+            android:layout_marginBottom="20dp"
             android:clipChildren="false"
             android:clipToPadding="false"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintBottom_toBottomOf="parent">
 
-            <!-- Live Badge (Above Avatar) -->
-            <TextView
-                android:id="@+id/liveBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:background="@drawable/bg_live_badge"
-                android:paddingVertical="4dp"
-                android:paddingHorizontal="8dp"
-                android:text="@string/live_badge"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+            <!-- Avatar with the LIVE chip on its lower edge -->
+            <FrameLayout
+                android:layout_width="52dp"
+                android:layout_height="60dp"
+                android:clipChildren="false">
 
-            <!-- Avatar -->
-            <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/channelAvatar"
-                android:layout_width="51dp"
-                android:layout_height="51dp"
-                android:scaleType="centerCrop"
-                android:background="@drawable/bg_circle_dark_shadow"
-                android:clickable="true"
-                android:focusable="true"
-                android:padding="1dp"
-                android:backgroundTint="@null"
-                android:foreground="?android:attr/selectableItemBackgroundBorderless"
-                app:shapeAppearanceOverlay="@style/CircleImageView"
-                tools:src="@drawable/ic_person" />
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/channelAvatar"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:scaleType="centerCrop"
+                    android:background="@drawable/bg_feed_avatar_ring"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:padding="2dp"
+                    android:backgroundTint="@null"
+                    android:foreground="?android:attr/selectableItemBackgroundBorderless"
+                    app:shapeAppearanceOverlay="@style/CircleImageView"
+                    tools:src="@drawable/ic_person" />
+
+                <TextView
+                    android:id="@+id/liveBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:background="@drawable/bg_live_chip"
+                    android:paddingVertical="1dp"
+                    android:paddingHorizontal="6dp"
+                    android:text="@string/live_badge"
+                    android:textColor="#FFFFFF"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.04" />
+            </FrameLayout>
 
             <!-- Viewers Count -->
-            <LinearLayout
+            <dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout
                 android:id="@+id/viewersClickWrapper"
-                android:layout_width="wrap_content"
+                android:layout_width="46dp"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:gravity="center_horizontal"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="14dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:background="@drawable/bg_feed_button_stroke"
-                android:padding="8dp">
-                
+                app:glassCornerRadius="-1dp"
+                app:glassFallbackTint="#73121317"
+                app:glassRim="true"
+                app:glassSheen="true"
+                android:foreground="@drawable/ripple_pill_white"
+                android:paddingTop="9dp"
+                android:paddingBottom="8dp">
+
                 <ImageView
                     android:id="@+id/iconViewers"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:src="@drawable/ic_viewers"
                     app:tint="#FFFFFF" />
 
@@ -215,40 +244,46 @@
                     android:id="@+id/viewersCount"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:layout_marginTop="2dp"
-                    android:shadowColor="#000000"
-                    android:shadowDx="1"
-                    android:shadowDy="1"
-                    android:shadowRadius="2"
-                    tools:text="feedViewsCount" />
-            </LinearLayout>
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    tools:text="12.4K" />
+            </dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout>
 
             <!-- Share -->
-            <ImageButton
+            <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
                 android:id="@+id/btnShare"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_feed_button_stroke"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginTop="12dp"
+                app:glassCornerRadius="-1dp"
+                app:glassFallbackTint="#73121317"
+                app:glassRim="true"
+                app:glassSheen="true"
+                android:foreground="@drawable/ripple_circle_white"
                 android:src="@drawable/ic_share"
                 android:scaleType="fitCenter"
-                android:padding="10dp"
+                android:padding="13dp"
                 app:tint="#FFFFFF"
                 android:clickable="true"
                 android:focusable="true" />
 
             <!-- More Options -->
-            <ImageButton
+            <dev.xacnio.kciktv.mobile.ui.glass.GlassImageView
                 android:id="@+id/btnMore"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_feed_button_stroke"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginTop="12dp"
+                app:glassCornerRadius="-1dp"
+                app:glassFallbackTint="#73121317"
+                app:glassRim="true"
+                app:glassSheen="true"
+                android:foreground="@drawable/ripple_circle_white"
                 android:src="@drawable/ic_more_vert"
                 android:scaleType="fitCenter"
-                android:padding="10dp"
+                android:padding="12dp"
                 app:tint="#FFFFFF"
                 android:clickable="true"
                 android:focusable="true" />
@@ -262,8 +297,8 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:layout_marginStart="16dp"
-            android:layout_marginEnd="72dp"
-            android:layout_marginBottom="32dp"
+            android:layout_marginEnd="76dp"
+            android:layout_marginBottom="20dp"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintBottom_toBottomOf="parent">
@@ -279,38 +314,42 @@
                     android:id="@+id/channelName"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxWidth="210dp"
                     android:textColor="#FFFFFF"
-                    android:textSize="16sp"
+                    android:textSize="17sp"
                     android:textStyle="bold"
                     android:maxLines="1"
                     android:ellipsize="end"
+                    android:shadowColor="#66000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="3"
                     tools:text="channelName" />
 
                 <FrameLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp">
+                    android:layout_marginStart="10dp">
 
                     <com.google.android.material.button.MaterialButton
+                        style="@style/Widget.KCIKTV.Button.Primary"
                         android:id="@+id/btnFollow"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="32dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="14dp"
                         android:text="@string/follow"
                         android:textSize="12sp"
-                        android:textColor="#000000"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        app:cornerRadius="18dp"
-                        app:backgroundTint="#53FC18"
                         app:icon="@drawable/ic_heart_outline"
-                        app:iconSize="16dp"
-                        app:iconTint="#000000"
-                        app:iconPadding="4dp" />
+                        app:iconSize="15dp"
+                        app:iconPadding="5dp" />
 
                     <ProgressBar
                         android:id="@+id/followBtnSpinner"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:layout_gravity="center"
                         android:indeterminateTint="#53FC18"
                         android:visibility="gone" />
@@ -323,46 +362,50 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:textColor="#CCCCCC"
+                android:textColor="#E6FFFFFF"
                 android:textSize="14sp"
+                android:lineSpacingExtra="2dp"
                 android:maxLines="2"
                 android:ellipsize="end"
+                android:shadowColor="#66000000"
+                android:shadowDy="1"
+                android:shadowRadius="3"
                 tools:text="streamTitle" />
 
             <!-- Category -->
             <LinearLayout
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_height="26dp"
+                android:layout_marginTop="10dp"
                 android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_feed_category_chip"
+                android:paddingStart="9dp"
+                android:paddingEnd="11dp">
 
                 <ImageView
                     android:id="@+id/categoryIcon"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
                     android:src="@drawable/ic_category"
-                    app:tint="#888888" />
+                    app:tint="#53FC18" />
 
                 <TextView
                     android:id="@+id/categoryName"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:textColor="#888888"
-                    android:textSize="13sp"
+                    android:layout_marginStart="5dp"
+                    android:textColor="#53FC18"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     tools:text="categoryName" />
             </LinearLayout>
         </LinearLayout>
 
-
-
-
-
-
-
         </androidx.constraintlayout.widget.ConstraintLayout>
-    
+
     </FrameLayout>
 
 </FrameLayout>

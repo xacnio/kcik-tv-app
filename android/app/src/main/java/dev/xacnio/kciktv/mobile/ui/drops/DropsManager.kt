@@ -1,11 +1,3 @@
-/**
- * File: DropsManager.kt
- *
- * Description: Manages the Drops page: active and expired campaigns with the user's progress.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.drops
 
 import android.util.Log
@@ -58,7 +50,6 @@ class DropsManager(
     fun show() {
         if (!isSetup) setup()
 
-        // Remember the previous screen to restore on close
         if (!isVisible) {
             screenBefore = activity.currentScreen
             headerVisibilityBefore = binding.mobileHeader.visibility
@@ -85,7 +76,7 @@ class DropsManager(
         activity.setCurrentScreen(screenBefore)
     }
 
-    /** Hides the page without restoring the previous screen (caller is navigating elsewhere). */
+    /** Doesn't restore the previous screen; the caller navigates. */
     fun hide() {
         if (!isVisible) return
         container.root.visibility = View.GONE
@@ -186,12 +177,14 @@ class DropsManager(
         tabEnded.text = "${activity.getString(R.string.drops_tab_ended)} (${ended.size})"
         tabActive.setTextColor(if (showEnded) TAB_INACTIVE else TAB_ACTIVE)
         tabEnded.setTextColor(if (showEnded) TAB_ACTIVE else TAB_INACTIVE)
+        val density = activity.resources.displayMetrics.density
+        val pill = dev.xacnio.kciktv.mobile.ui.glass.GlassStyle.tintedPill(TAB_ACTIVE, density)
+        tabActive.background = if (showEnded) null else pill
+        tabEnded.background = if (showEnded) pill else null
 
         val shown = if (showEnded) {
-            // Most recently ended first
             ended.sortedByDescending { TimeUtils.parseIso8601ToMillis(it.endsAt) ?: 0L }
         } else {
-            // Soonest ending first
             active.sortedBy { TimeUtils.parseIso8601ToMillis(it.endsAt) ?: Long.MAX_VALUE }
         }
 
@@ -211,18 +204,15 @@ class DropsManager(
         adapter?.submit(items)
     }
 
-    /** Opens the campaign's category on its Drops tab. */
     private fun openCategory(campaign: DropCampaign) {
         val slug = campaign.category?.slug ?: return
         activity.browseManager.openCategoryBySlug(slug, dropsOnly = true, returnToDrops = true) { hide() }
     }
 
-    /** Opens the organizer's account linking page. */
     private fun openConnect(campaign: DropCampaign) {
         openInBrowser(campaign.connectUrl)
     }
 
-    /** Claims a fully watched reward and reloads progress. */
     private fun claimReward(campaign: DropCampaign, rewardId: String) {
         val token = prefs.authToken ?: return
         lifecycleScope.launch {

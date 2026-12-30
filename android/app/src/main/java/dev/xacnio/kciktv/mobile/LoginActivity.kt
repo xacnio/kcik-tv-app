@@ -1,13 +1,3 @@
-/**
- * File: LoginActivity.kt
- *
- * Description: Handles the user login process using a hybrid WebView and Retrofit approach.
- * It intercepts specific network requests to capture KPSDK headers, manages cookie synchronization,
- * and performs secure authentication against the backend API.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile
 
 import android.annotation.SuppressLint
@@ -33,16 +23,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import dev.xacnio.kciktv.R
 
-/**
- * LoginActivity - Hybrid WebView + Retrofit login
- * 
- * Strategy:
- * 1. Let WebView load kick.com normally - KPSDK will initialize
- * 2. User fills login form, KPSDK generates headers
- * 3. When POST to /mobile/login is detected, intercept and extract KPSDK headers
- * 4. Block WebView request, make the same request via Retrofit/OkHttp (no WebView headers)
- * 5. Handle response and complete login
- */
+/** Native login form; a hidden WebView supplies the KPSDK headers and the login POST is replayed via OkHttp. */
 class LoginActivity : ComponentActivity() {
 
     private lateinit var binding: ActivityLoginBinding
@@ -54,13 +35,11 @@ class LoginActivity : ComponentActivity() {
         private const val LOGIN_ENDPOINT = "/mobile/login"
     }
     
-    // Captured login body from JavaScript interceptor
     @Volatile
     private var capturedLoginBody: String? = null
     private var is2FaMode = false
     private var isLoginCompleted = false
     
-    // JavaScript Interface to receive login body
     inner class LoginJsInterface {
         @android.webkit.JavascriptInterface
         fun onLoginBody(body: String) {
@@ -95,7 +74,6 @@ class LoginActivity : ComponentActivity() {
             java.util.Locale(savedLang)
         }
         java.util.Locale.setDefault(locale)
-        // Only override the locale
         val config = android.content.res.Configuration()
         config.setLocale(locale)
         super.attachBaseContext(newBase.createConfigurationContext(config))
@@ -107,12 +85,10 @@ class LoginActivity : ComponentActivity() {
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
         
-        // Force LTR layout regardless of language
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         
         prefs = AppPreferences(this)
         
-        // Apply Theme Color
         val themeColor = prefs.themeColor
         binding.loginSubmitButton.backgroundTintList = android.content.res.ColorStateList.valueOf(themeColor)
         binding.btnSwitchToWebView.setTextColor(themeColor)
@@ -120,40 +96,33 @@ class LoginActivity : ComponentActivity() {
             binding.otpLogoP1.setTextColor(themeColor)
             binding.otpLogoP2.setTextColor(themeColor)
         } catch (e: Exception) {
-            // Layout mismatch
         }
         
-        // Apply cursor color to OTP fields
         val fields = listOf(binding.otp1, binding.otp2, binding.otp3, binding.otp4, binding.otp5, binding.otp6)
         fields.forEach { setCursorColor(it, themeColor) }
         
         setupWebViewLogin()
     }
     
-    // Helper to set cursor color programmatically
     private fun setCursorColor(view: android.widget.EditText, color: Int) {
         try {
-            // Get the cursor resource id
             var field = android.widget.TextView::class.java.getDeclaredField("mCursorDrawableRes")
             field.isAccessible = true
             val drawableResId = field.getInt(view)
 
-            // Get the editor
             field = android.widget.TextView::class.java.getDeclaredField("mEditor")
             field.isAccessible = true
             val editor = field.get(view)
 
-            // Get the drawable and set a tint
             val drawable = androidx.core.content.ContextCompat.getDrawable(view.context, drawableResId)
             drawable?.setTint(color)
             val drawables = arrayOf(drawable, drawable)
 
-            // Set the drawables
             field = editor.javaClass.getDeclaredField("mCursorDrawable")
             field.isAccessible = true
             field.set(editor, drawables)
         } catch (e: Exception) {
-            // Fallback for API 29+ or failure
+            // Reflection is blocked on API 29+; use the public setter there
              if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                  val drawable = view.textCursorDrawable
                  drawable?.setTint(color)
@@ -168,7 +137,6 @@ class LoginActivity : ComponentActivity() {
             finish()
         }
         
-        // Definitions must be here
         val webView = binding.loginWebView
         
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
@@ -184,18 +152,14 @@ class LoginActivity : ComponentActivity() {
         
         val cookieManager = CookieManager.getInstance()
         
-        // Always start with a clean slate
         cookieManager.removeAllCookies(null)
         cookieManager.flush()
         
-        // Enable WebView debugging
         WebView.setWebContentsDebuggingEnabled(true)
         
-        // Enable cookies
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
 
-        // Configure WebView Settings
         with(webView.settings) {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -214,7 +178,6 @@ class LoginActivity : ComponentActivity() {
             displayZoomControls = false
         }
 
-        // Show Form-based Login, Hide WebView (but keep it active for KPSDK)
         binding.loginEmailInput.visibility = View.VISIBLE
         binding.loginPasswordInput.visibility = View.VISIBLE
         binding.loginOtpContainer.visibility = View.GONE
@@ -222,46 +185,39 @@ class LoginActivity : ComponentActivity() {
         binding.loginErrorText.visibility = View.GONE
         binding.webViewContainer.visibility = View.INVISIBLE // Invisible (not GONE) to keep JS running
         
-        // Disable header list for now (handled by proxy)
+        // Don't send X-Requested-With to any origin
         try {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
                 WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webView.settings, emptySet())
             }
         } catch (e: Exception) {
-            // Ignore
         }
         
-        // Add JavaScript Interface to receive login body from JS
         webView.addJavascriptInterface(LoginJsInterface(), "KCIKTVLogin")
         
-        // Setup Native Login TextWatchers and Button
         setupNativeLoginFlow(webView)
         
         webView.webViewClient = object : WebViewClient() {
             
-            // INTERCEPT LOGIN REQUEST - Extract KPSDK headers and make request via OkHttp
+            // Replays the login POST through OkHttp with the KPSDK headers the WebView generated
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): android.webkit.WebResourceResponse? {
                 if (request == null) return null
                 
                 val url = request.url.toString()
                 val method = request.method.uppercase()
                 
-                // Only intercept kick.com requests (ALL of them - including assets)
                 if (!url.contains("kick.com")) {
                     return null 
                 }
                 
-                // CRITICAL FIX: Only intercept POST if it is the login request (to use our captured body)
                 if (method == "POST" && !url.contains(LOGIN_ENDPOINT)) {
                     return null
                 }
                 
-                // Only intercept POST to /mobile/login (we handle this specially with body from JS)
                 if (method == "POST" && url.contains(LOGIN_ENDPOINT)) {
                     Log.d(TAG, "🎯 LOGIN REQUEST INTERCEPTED!")
                     Log.d(TAG, "URL: $url")
                     
-                    // Extract KPSDK and auth headers
                     val headers = request.requestHeaders ?: emptyMap()
                     
                     val kpsdkCd = headers["x-kpsdk-cd"] ?: headers["X-Kpsdk-Cd"]
@@ -282,8 +238,7 @@ class LoginActivity : ComponentActivity() {
                     Log.d(TAG, "  referer: $referer")
                     Log.d(TAG, "  authorization: ${authorization?.take(30)}...")
                     
-                    // Use body directly (set by Native Flow before triggering fetch)
-                    // No need to wait/sleep, avoiding thread blocking/freezing.
+                    // Body is set by the native flow before it triggers the fetch
                     val body = capturedLoginBody ?: "{}" 
                     
                     Log.d(TAG, "📦 Using login body: ${body.take(100)}...")
@@ -303,36 +258,29 @@ class LoginActivity : ComponentActivity() {
                             .url(url)
                             .post(body.toRequestBody(contentType.toMediaType()))
                         
-                        // 1. Browser Identifiers / Fingerprint (Updated to Real Chrome 132)
                         requestBuilder.header("sec-ch-ua", "\"Not A(Brand\";v=\"99\", \"Android WebView\";v=\"132\", \"Chromium\";v=\"132\"")
                         requestBuilder.header("sec-ch-ua-mobile", "?1")
                         requestBuilder.header("sec-ch-ua-platform", "\"Android\"")
                         requestBuilder.header("Upgrade-Insecure-Requests", "1")
                         
-                        // 2. Standard Headers
                         requestBuilder.header("Origin", "https://kick.com")
                         requestBuilder.header("Content-Type", contentType)
                         requestBuilder.header("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.6834.163 Mobile Safari/537.36")
                         requestBuilder.header("Accept", "application/json, text/plain, */*")
                         
-                        // 3. Sec-Fetch Headers
                         requestBuilder.header("Sec-Fetch-Site", "same-origin")
                         requestBuilder.header("Sec-Fetch-Mode", "cors")
                         requestBuilder.header("Sec-Fetch-Dest", "empty")
                         
-                        // 4. Context Headers
                         referer?.let { requestBuilder.header("Referer", it) }
                         requestBuilder.header("Accept-Encoding", "gzip, deflate") 
                         requestBuilder.header("Accept-Language", "en-US,en;q=0.9")
                         
-                        // 5. Auth & Custom KPSDK Headers
-                        // Important: Server might expect these at specific positions, but usually standard headers first is safer
                         kpsdkCd?.let { requestBuilder.header("x-kpsdk-cd", it) }
                         kpsdkCt?.let { requestBuilder.header("x-kpsdk-ct", it) }
                         kpsdkH?.let { requestBuilder.header("x-kpsdk-h", it) }
                         kpsdkV?.let { requestBuilder.header("x-kpsdk-v", it) }
 
-                        // Parse Cookies to extract Manual Valid Tokens
                         val cookieStr = cookieManager.getCookie("https://kick.com")
                         var extractedXsrf: String? = null
                         var extractedSession: String? = null
@@ -353,20 +301,18 @@ class LoginActivity : ComponentActivity() {
                             }
                         }
 
-                        // XSRF-TOKEN (Manual from Cookie > Intercepted)
+                        // Cookie values win over the intercepted headers
                         val finalXsrf = extractedXsrf ?: xsrfToken
                         if (!finalXsrf.isNullOrEmpty()) {
                             requestBuilder.header("X-XSRF-TOKEN", finalXsrf)
                         }
 
-                        // Authorization (Manual Session Bearer > Intercepted)
                         if (!extractedSession.isNullOrEmpty()) {
                             requestBuilder.header("Authorization", "Bearer $extractedSession")
                         } else {
                             authorization?.let { requestBuilder.header("Authorization", it) }
                         }
                         
-                        // 6. Cookies (Last)
                         cookieStr?.let { requestBuilder.header("Cookie", it) }
 
                         val builtRequest = requestBuilder.build()
@@ -382,7 +328,7 @@ class LoginActivity : ComponentActivity() {
                         
                         var responseBodyBytes = response.body?.bytes() ?: ByteArray(0)
                         
-                        // Manually decompress GZIP if Header exists (because we disabled OkHttp's transparent GZIP by setting Accept-Encoding)
+                        // Setting Accept-Encoding disables OkHttp's transparent gzip
                         val contentEncoding = response.header("Content-Encoding")
                         if (contentEncoding?.equals("gzip", ignoreCase = true) == true) {
                             try {
@@ -398,10 +344,8 @@ class LoginActivity : ComponentActivity() {
                         val responseBodyString = String(responseBodyBytes)
                         Log.d(TAG, "Login Response Body: ${if (responseBodyString.length > 1000) responseBodyString.take(1000) + "..." else responseBodyString}")
 
-                        // If successful login, save token immediately
                         if (response.code in 200..299) {
                             
-                            // 2FA Check
                             if (responseBodyString.contains("\"2fa_required\":true") || responseBodyString.contains("\"otp_required\":true")) {
                                 Log.d(TAG, "🚨 2FA/OTP Required!")
                                 val isOtp = responseBodyString.contains("\"otp_required\":true")
@@ -409,14 +353,12 @@ class LoginActivity : ComponentActivity() {
                                     show2FAInput(isOtp)
                                 }
                             } else {
-                                // Successful Login (No 2FA or 2FA Passed)
                                 try {
                                     val json = org.json.JSONObject(responseBodyString)
                                     
                                     if (json.has("token")) {
                                         val token = json.getString("token")
                                         
-                                        // Extract User Info from Login Response (Fallback)
                                         var username = "Kick User"
                                         var profilePic: String? = null
                                         var userId = 0L
@@ -430,7 +372,6 @@ class LoginActivity : ComponentActivity() {
                                             userId = userObj.optLong("id", 0L)
                                         }
                                         
-                                        // --- FETCH FULL USER DETAILS (api/v1/user) ---
                                         try {
                                             Log.d(TAG, "🔍 Fetching Full User Details...")
                                             val userReq = Request.Builder()
@@ -461,7 +402,6 @@ class LoginActivity : ComponentActivity() {
                                                 
                                                 Log.d(TAG, "✅ User Details Fetched: $username (ID: $userId, Slug: $slug, Color: $chatColor)")
                                                 
-                                                // Save Auth with color
                                                 prefs.saveAuth(token, username, profilePic, userId, slug, chatColor)
                                             } else {
                                                 Log.w(TAG, "⚠️ Failed to fetch user details: ${userRes.code}")
@@ -471,34 +411,22 @@ class LoginActivity : ComponentActivity() {
                                             Log.e(TAG, "Error fetching user details", e)
                                         }
 
-                                        // Wait until userRes is finished and check it
-                                        // This check is already handled inside the try block for better safety.
-                                        // I'll remove the redundant check here which was causing 'Unresolved reference: userRes'.
-                                        
-                                        // Sync Set-Cookie from login response into the WebView cookie store first,
-                                        // so the snapshot we take next includes anything fresh from this response
-                                        // (XSRF-TOKEN rotation, kick_session, etc.) plus everything KPSDK accumulated
-                                        // during page navigation. getCookie() returns HttpOnly cookies as well.
+                                        // Merge Set-Cookie into the WebView store first so the snapshot below includes it (getCookie() also returns HttpOnly)
                                         val responseCookies = response.headers("Set-Cookie")
                                         for (c in responseCookies) {
                                             cookieManager.setCookie("https://kick.com", c)
                                         }
                                         cookieManager.flush()
 
-                                        // Persist the COMPLETE cookie state (not just Set-Cookie headers from this
-                                        // response). /follow and other authenticated calls go through the
-                                        // WebView+KPSDK bridge, which needs the full session — without XSRF-TOKEN
-                                        // and the navigation cookies the bridge gets rate-limited (429).
+                                        // The WebView+KPSDK bridge needs the full cookie set; without XSRF-TOKEN and navigation cookies it gets 429s
                                         val fullCookieSnapshot = cookieManager.getCookie("https://kick.com")
                                         if (!fullCookieSnapshot.isNullOrEmpty()) {
                                             prefs.savedCookies = fullCookieSnapshot
                                             Log.d(TAG, "🍪 Saved full cookie snapshot (${fullCookieSnapshot.length} chars)")
                                         }
 
-                                        // Finish Activity
                                         runOnUiThread {
-                                            // SECURITY: Clear WebView cookies now that they are saved to encrypted prefs.
-                                            // This prevents plain-text storage in app_webview/Cookies database.
+                                            // Cookies are in encrypted prefs now; don't leave them in app_webview/Cookies
                                             cookieManager.removeAllCookies(null)
                                             cookieManager.flush()
                                             Log.d(TAG, "🧹 WebView Cookies cleared for security after login")
@@ -514,7 +442,6 @@ class LoginActivity : ComponentActivity() {
                                 }
                             }
                         } else {
-                             // LOGIN FAILED (422, 401, etc)
                             Log.e(TAG, "❌ Login Failed (${response.code}) Body: $responseBodyString")
                             
                             runOnUiThread {
@@ -543,7 +470,6 @@ class LoginActivity : ComponentActivity() {
                             }
                         }
                         
-                        // Return the actual response to WebView
                         return android.webkit.WebResourceResponse(
                             "application/json",
                             "UTF-8",
@@ -559,11 +485,10 @@ class LoginActivity : ComponentActivity() {
                         
                     } catch (e: Exception) {
                         Log.e(TAG, "Login proxy failed: ${e.message}")
-                        return null // Fallback to normal WebView request (which will fail due to checks)
+                        return null
                     }
                 }
                 
-                // Let all other requests go through normally
                 return null
             }
             
@@ -584,7 +509,6 @@ class LoginActivity : ComponentActivity() {
                 
                 Log.d(TAG, "Page loaded: $url")
                 
-                // Inject basic monitoring, but rely on Kick's own KPSDK loading
                 view?.evaluateJavascript("""
                     (function() {
                         // MUTE ALL MEDIA
@@ -618,10 +542,6 @@ class LoginActivity : ComponentActivity() {
                     })();
                 """.trimIndent(), null)
             
-            // REMOVE WAIT LOOP in shouldInterceptRequest
-            // (Wait logic removed in this replacement block via context matching if possible, otherwise next step)
-    
-                // Check for session_token removed
             }
             
             override fun onReceivedSslError(view: WebView?, handler: android.webkit.SslErrorHandler?, error: android.net.http.SslError?) {
@@ -633,7 +553,7 @@ class LoginActivity : ComponentActivity() {
                 val url = request?.url?.toString() ?: "unknown"
                 val statusCode = errorResponse?.statusCode ?: 0
                 
-                // Ignore 429 for KPSDK fingerprint endpoints - this is expected behavior
+                // KPSDK fingerprint endpoints routinely return 429
                 if (statusCode == 429 && (url.contains("/fp?") || url.contains("kpsdk"))) {
                     Log.d(TAG, "KPSDK fingerprint response (429 is normal): $url")
                     return
@@ -650,7 +570,6 @@ class LoginActivity : ComponentActivity() {
             }
         }
         
-        // WebChromeClient for console logs
         webView.webChromeClient = object : android.webkit.WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (newProgress == 100) {
@@ -664,7 +583,6 @@ class LoginActivity : ComponentActivity() {
             }
         }
         
-        // Setup close button
         binding.webViewCloseButton.setOnClickListener {
             binding.webViewContainer.visibility = View.GONE
         }
@@ -680,7 +598,6 @@ class LoginActivity : ComponentActivity() {
             binding.loginWebView.isFocusableInTouchMode = true
             binding.webViewContainer.isClickable = true
             
-            // Request focus to enable keyboard input
             binding.loginWebView.requestFocus()
             
             val currentUrl = binding.loginWebView.url
@@ -689,7 +606,6 @@ class LoginActivity : ComponentActivity() {
             }
         }
         
-        // Fetch initial tokens via OkHttp/Retrofit (as requested)
         fetchInitialTokens(webView)
     }
     
@@ -698,7 +614,6 @@ class LoginActivity : ComponentActivity() {
             try {
                 Log.d(TAG, "🚀 Fetching initial tokens from provider...")
                 
-                // Create Chrome-like OkHttp Client
                 val client = okhttp3.OkHttpClient.Builder()
                     .connectionSpecs(listOf(okhttp3.ConnectionSpec.RESTRICTED_TLS, okhttp3.ConnectionSpec.CLEARTEXT))
                     .protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
@@ -728,13 +643,11 @@ class LoginActivity : ComponentActivity() {
                 val response = client.newCall(request).execute()
                 Log.d(TAG, "Token Provider Response: ${response.code}")
                 
-                // Log Headers
                 Log.d(TAG, "--- Token Provider Headers ---")
                 response.headers.forEach { (name, value) ->
                     Log.d(TAG, "$name: $value")
                 }
                 
-                // Log Body (Use peekBody to not consume stream unexpectedly, though we don't use it elsewhere)
                 val responseBodyStr = response.peekBody(Long.MAX_VALUE).string()
                 Log.d(TAG, "--- Token Provider Body ---")
                 Log.d(TAG, responseBodyStr)
@@ -744,24 +657,22 @@ class LoginActivity : ComponentActivity() {
                 
                 if (cookies.isNotEmpty()) {
                     withContext(Dispatchers.Main) {
-                        // Inject Cookies
                         for (cookie in cookies) {
                             cookieManager.setCookie("https://kick.com", cookie)
                             Log.d(TAG, "🍪 Cookie set: ${cookie.substringBefore(";")}")
                         }
                         cookieManager.flush()
                         
-                        // NOW load WebView (Load main page to ensure KPSDK loads)
+                        // Load the main page so KPSDK initializes
                         webView.loadUrl("https://kick.com") 
                         
-                        // Setup UI visibility (Hidden but active)
+                        // Nearly invisible but still laid out, so KPSDK keeps running
                         binding.webViewContainer.visibility = View.VISIBLE
                         binding.webViewContainer.alpha = 0.01f
-                        binding.webViewContainer.translationZ = -100f // Send to back!
+                        binding.webViewContainer.translationZ = -100f
                         binding.loginWebView.visibility = View.VISIBLE
                         binding.loginWebView.alpha = 0.01f
                         
-                        // Disable interaction
                         binding.webViewContainer.isClickable = false
                         binding.webViewContainer.isFocusable = false
                         binding.loginWebView.isClickable = false
@@ -770,7 +681,6 @@ class LoginActivity : ComponentActivity() {
                 } else {
                     Log.w(TAG, "⚠️ No cookies received from token provider")
                      withContext(Dispatchers.Main) {
-                        // Fallback load
                         webView.loadUrl("https://kick.com")
                      }
                 }
@@ -786,9 +696,6 @@ class LoginActivity : ComponentActivity() {
     private fun setupNativeLoginFlow(webView: WebView) {
         
         binding.loginSubmitButton.setOnClickListener {
-            // 2FA SUBMISSION LOGIC
-            // ... (Logic below handles submission)
-            // 2FA SUBMISSION LOGIC
             if (is2FaMode) {
                 val code = getOtpCode()
                 if (code.length != 6) {
@@ -802,7 +709,6 @@ class LoginActivity : ComponentActivity() {
                 binding.loginLoadingSpinner.visibility = View.VISIBLE
                 binding.loginErrorText.visibility = View.GONE
                 
-                // Update payload with OTP
                 try {
                     val json = org.json.JSONObject(capturedLoginBody ?: "{}")
                     json.put("one_time_password", code)
@@ -810,7 +716,6 @@ class LoginActivity : ComponentActivity() {
                     
                     Log.d(TAG, "🚀 Resubmitting request with 2FA code...")
                     
-                    // Trigger Request Again
                      webView.evaluateJavascript("""
                         var loginPayload = $capturedLoginBody;
                         fetch('https://kick.com/mobile/login', {
@@ -826,7 +731,6 @@ class LoginActivity : ComponentActivity() {
                 return@setOnClickListener
             }
 
-            // INITIAL LOGIN LOGIC
             val email = binding.loginEmailInput.text.toString()
             val password = binding.loginPasswordInput.text.toString()
             
@@ -840,7 +744,6 @@ class LoginActivity : ComponentActivity() {
             binding.loginSubmitText.text = getString(R.string.logging_in)
             binding.loginLoadingSpinner.visibility = View.VISIBLE
             
-            // Launch background task to hit sanctum/csrf FIRST
             lifecycleScope.launch(Dispatchers.IO) {
                 try {
                     Log.d(TAG, "⚡ Requesting Sanctum CSRF...")
@@ -915,7 +818,6 @@ class LoginActivity : ComponentActivity() {
                         }
                     }
                     
-                    // Update cookies if any
                     val newCookies = response.headers("Set-Cookie")
                     if (newCookies.isNotEmpty()) {
                          withContext(Dispatchers.Main) {
@@ -932,22 +834,19 @@ class LoginActivity : ComponentActivity() {
                     Log.e(TAG, "Sanctum CSRF Check Failed", e)
                 }
                 
-                // Proceed to Login Flow (Main Thread)
                 withContext(Dispatchers.Main) {
                     if (isFinishing || isDestroyed) return@withContext
 
-                    // Prepare body safely using JSONObject
                     val bodyJson = org.json.JSONObject().apply {
                         put("email", email)
                         put("password", password)
                         put("isMobileRequest", true)
                     }.toString()
                     
-                    capturedLoginBody = bodyJson // Set directly
+                    capturedLoginBody = bodyJson
                     Log.d(TAG, "🚀 Triggering native login flow...")
                     
-                    // Inject a dummy POST request to trigger shouldInterceptRequest
-                    // CRITICAL: Send the REAL body so KPSDK calculates the correct headers/checksums!
+                    // Fire a dummy fetch with the real body so KPSDK computes matching headers; shouldInterceptRequest replays it
                     try {
                         webView.evaluateJavascript("""
                             var loginPayload = $capturedLoginBody;
@@ -968,7 +867,6 @@ class LoginActivity : ComponentActivity() {
             }
         }
     
-        // Simple text watchers to clear error
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -981,7 +879,6 @@ class LoginActivity : ComponentActivity() {
         
         setupOtpFields()
         
-        // 2FA Overlay Listeners
         binding.otpCloseButton.setOnClickListener {
             is2FaMode = false
             binding.loginOtpContainer.visibility = View.GONE
@@ -1054,7 +951,6 @@ class LoginActivity : ComponentActivity() {
                     
                      withContext(Dispatchers.Main) {
                         prefs.saveAuth(token, username, profilePic, userId, slug)
-                        // Save the full cookie set too
                         prefs.cookies = allCookies
                         prefs.commitActiveAccountToList()
                         Toast.makeText(this@LoginActivity, getString(R.string.login_success_cookie), Toast.LENGTH_LONG).show()
@@ -1084,20 +980,18 @@ class LoginActivity : ComponentActivity() {
     private fun setupOtpFields() {
         val edits = listOf(binding.otp1, binding.otp2, binding.otp3, binding.otp4, binding.otp5, binding.otp6)
         
-        // Apply Theme Color to OTP logic
         val themeColor = prefs.themeColor
         
         for (i in edits.indices) {
             val editText = edits[i]
             
-            // Dynamic theme color for focus state
             editText.setOnFocusChangeListener { view, hasFocus ->
                 val bg = android.graphics.drawable.GradientDrawable()
                 bg.cornerRadius = 12f * resources.displayMetrics.density
                 
                 if (hasFocus) {
                     bg.setStroke((2f * resources.displayMetrics.density).toInt(), themeColor)
-                    bg.setColor(0) // Transparent
+                    bg.setColor(0)
                 } else {
                     if ((view as android.widget.EditText).text.isNotEmpty()) {
                          bg.setStroke((1f * resources.displayMetrics.density).toInt(), android.graphics.Color.WHITE)
@@ -1112,7 +1006,7 @@ class LoginActivity : ComponentActivity() {
             editText.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    // Paste Detection / Overflow (if length > 1)
+                    // More than one char means a paste
                     if (s != null && s.length > 1) {
                          if (i == 0) {
                             val pasted = s.toString()
@@ -1125,7 +1019,6 @@ class LoginActivity : ComponentActivity() {
                             
                             if (pasted.length >= 6) handleOtpSubmit()
                         } else {
-                            // Keep last char only for other fields
                             try {
                                 val lastChar = s.last().toString()
                                 editText.setText(lastChar)
@@ -1140,11 +1033,9 @@ class LoginActivity : ComponentActivity() {
                         if (i < edits.size - 1) {
                             edits[i + 1].requestFocus()
                         } else {
-                            // Last digit filled, hide keyboard or auto-submit
                              val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                              imm?.hideSoftInputFromWindow(editText.windowToken, 0)
                              
-                             // Auto Submit
                              handleOtpSubmit()
                         }
                     }
@@ -1152,12 +1043,11 @@ class LoginActivity : ComponentActivity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
             
-            // Backspace handling
             editText.setOnKeyListener { _, keyCode, event ->
                 if (keyCode == android.view.KeyEvent.KEYCODE_DEL && event.action == android.view.KeyEvent.ACTION_DOWN) {
                     if (editText.text.isEmpty() && i > 0) {
                         edits[i - 1].requestFocus()
-                        edits[i - 1].setText("") // Clear previous too
+                        edits[i - 1].setText("")
                         return@setOnKeyListener true
                     }
                 }
@@ -1175,7 +1065,6 @@ class LoginActivity : ComponentActivity() {
             binding.loginErrorText.visibility = View.GONE
             binding.btnSwitchToWebView.visibility = View.GONE
         } catch (e: Exception) {
-            // Some views might not exist
         }
     }
     
@@ -1183,11 +1072,9 @@ class LoginActivity : ComponentActivity() {
         is2FaMode = true
         binding.loginLoadingSpinner.visibility = View.GONE
         
-        // Disable form inputs to prevent interaction behind overlay
         binding.loginEmailInput.isEnabled = false
         binding.loginPasswordInput.isEnabled = false
         
-        // Show Overlay
         binding.loginOtpContainer.visibility = View.VISIBLE
         binding.otp1.requestFocus()
 
@@ -1202,7 +1089,6 @@ class LoginActivity : ComponentActivity() {
         Toast.makeText(this, if(isOtp) getString(R.string.otp_required_title) else getString(R.string.twofa_required), Toast.LENGTH_SHORT).show()
     }
     
-    // Check if OTP is full and submit
     private fun handleOtpSubmit() {
         val code = getOtpCode()
         if (code.length == 6) {

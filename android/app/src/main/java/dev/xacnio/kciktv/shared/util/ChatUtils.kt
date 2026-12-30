@@ -1,11 +1,3 @@
-/**
- * File: ChatUtils.kt
- *
- * Description: Utility helper class providing static methods for Chat.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.util
 
 import android.content.Context

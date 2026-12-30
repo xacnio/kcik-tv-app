@@ -1,12 +1,3 @@
-/**
- * File: RewardChipAdapter.kt
- *
- * Description: Vertical reward list shown on the left panel of the reward queue sheet.
- * The first item is a synthetic "All rewards" entry; the rest map 1:1 to ChannelReward.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.view.LayoutInflater

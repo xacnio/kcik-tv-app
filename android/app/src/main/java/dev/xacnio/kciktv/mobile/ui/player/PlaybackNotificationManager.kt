@@ -1,13 +1,3 @@
-/**
- * File: PlaybackNotificationManager.kt
- *
- * Description: Manages the persistent playback notification for background audio and PiP.
- * It handles the creation of the Notification Channel, builds custom RemoteViews for the notification,
- * and updates it with current stream info and playback state.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import dev.xacnio.kciktv.shared.ui.player.MediaSessionHelper
@@ -31,10 +21,6 @@ import dev.xacnio.kciktv.R
 import dev.xacnio.kciktv.shared.data.model.ChannelItem
 import dev.xacnio.kciktv.shared.data.prefs.AppPreferences
 
-/**
- * Manages media playback notifications for background/PiP playback.
- * Handles notification channel creation, display, and updates.
- */
 class PlaybackNotificationManager(
     private val activity: MobilePlayerActivity,
     private val prefs: AppPreferences
@@ -75,7 +61,6 @@ class PlaybackNotificationManager(
         val notificationManager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.cancel(NOTIFICATION_ID)
 
-        // Also update media session state to stopped
         mediaSessionHelper?.setStopped()
 
         activity.stopService(Intent(activity, PlaybackService::class.java))
@@ -159,10 +144,8 @@ class PlaybackNotificationManager(
                 .setGroup("kciktv.playback")
                 .build()
         } else {
-            // Normal playback: standard MediaStyle notification
-            // Mute and stop are registered as PlaybackState actions in MediaSessionHelper
-            // so they appear in the Android 12+ media widget. The notification shade
-            // also shows them via addAction() below.
+            // Mute and stop are also PlaybackState actions in MediaSessionHelper so they show in the
+            // Android 12+ media widget.
             val isMuted = ivsPlayer?.volume == 0f
             val muteIntent = PendingIntent.getBroadcast(activity, CONTROL_TYPE_MUTE,
                 Intent(PIP_CONTROL_ACTION).apply {
@@ -217,7 +200,6 @@ class PlaybackNotificationManager(
                 .build()
         }
 
-        // Create/Update notification
         val notificationManager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(NOTIFICATION_ID, notification)
 

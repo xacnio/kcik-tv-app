@@ -1,11 +1,3 @@
-/**
- * File: PlaybackService.kt
- *
- * Description: Background service handling Playback tasks.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared
 
 import android.app.Notification
@@ -28,7 +20,7 @@ class PlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Handle STOP action (from notification delete intent)
+        // From the notification's delete intent.
         if (intent?.action == "STOP") {
             Log.d("PlaybackService", "STOP action received - stopping service")
             notifyStopPlayback()
@@ -68,7 +60,6 @@ class PlaybackService : Service() {
         Log.d("PlaybackService", "Task removed - stopping playback")
         notifyStopPlayback()
         
-        // Remove foreground notification
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -76,7 +67,6 @@ class PlaybackService : Service() {
             stopForeground(true)
         }
         
-        // Explicitly cancel the notification just in case
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         notificationManager.cancel(43) // Match NOTIFICATION_ID used in MobilePlayerActivity
 

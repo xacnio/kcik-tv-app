@@ -1,20 +1,9 @@
-/**
- * File: ChannelUserMeResponse.kt
- *
- * Description: Implementation of Channel User Me Response functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 import dev.xacnio.kciktv.shared.data.model.ChannelUserMeResponse
 
-/**
- * Response for /api/v2/channels/{slug}/me
- * Detailed relationship between current user and channel
- */
+/** /api/v2/channels/{slug}/me: the current user's relationship to the channel. */
 data class ChannelUserMeResponse(
     @SerializedName("subscription")
     val subscription: Any?,
@@ -38,7 +27,11 @@ data class ChannelUserMeResponse(
     val banned: ChannelUserMeBanned?,
 
     @SerializedName("celebrations")
-    val celebrations: List<ChannelCelebration>?
+    val celebrations: List<ChannelCelebration>?,
+
+    /** The channel's go-live bell is on (as on kick.com). */
+    @SerializedName(value = "has_notifications", alternate = ["livestream_notifications"])
+    val hasNotifications: Boolean? = null
 )
 
 data class ChannelUserMeBanned(

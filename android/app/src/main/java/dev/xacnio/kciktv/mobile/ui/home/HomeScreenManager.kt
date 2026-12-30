@@ -1,11 +1,3 @@
-/**
- * File: HomeScreenManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Home Screen.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.home
 
 import android.graphics.Color
@@ -44,9 +36,6 @@ import dev.xacnio.kciktv.shared.data.util.PreloadCache
 import dev.xacnio.kciktv.mobile.ui.home.featured.FeaturedHeroController
 import dev.xacnio.kciktv.shared.ui.adapter.LiveStoryAdapter
 
-/**
- * Manages Home Screen data loading, adapters, and dynamic sections.
- */
 class HomeScreenManager(private val activity: MobilePlayerActivity) {
 
     private val binding get() = activity.binding
@@ -55,9 +44,8 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
     private val TAG = "HomeScreenManager"
 
     private var featuredHero: FeaturedHeroController? = null
-    // Desired hero thumbnail state. Tracked separately so it survives the hero being created
-    // lazily after a channel is already playing (startup quick-play), where the earlier
-    // featuredHero?.enterThumbnailMode() call was a no-op on the still-null controller.
+    // Desired hero thumbnail state, kept apart so it survives the hero being created lazily
+    // after a channel already started (startup quick-play).
     private var heroThumbnailDesired = false
     private var isHomeVisible = false
     private var isHeroScrollVisible = true
@@ -66,39 +54,36 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
     fun loadHomeScreenData() {
         val isSwipeRefreshing = binding.homeScreenContainer.homeSwipeRefresh.isRefreshing
         
-        // Unified check for preloaded data
         val hasPreloadedData = PreloadCache.categories != null && 
                                PreloadCache.featuredStreams != null && 
                                (!prefs.isLoggedIn || PreloadCache.followingStreams != null)
         
         Log.d("Preload", "HomeScreen - Check: hasPreloaded=$hasPreloadedData (Cats=${PreloadCache.categories != null}, Featured=${PreloadCache.featuredStreams != null}, Following=${PreloadCache.followingStreams != null})")
 
-        // Priority 1: If we have preloaded data, hide ALL loading indicators IMMEDIATELY
         if (hasPreloadedData) {
             binding.homeScreenContainer.homeSwipeRefresh.visibility = View.VISIBLE
             binding.homeScreenContainer.homeShimmerLayout.root.visibility = View.GONE
             binding.homeScreenContainer.homeCategoriesSection.visibility = View.VISIBLE
         } 
-        // Priority 2: If we are NOT pull-to-refreshing and have NO data, show shimmer/loading
         else if (!isSwipeRefreshing) {
             binding.homeScreenContainer.homeShimmerLayout.root.visibility = View.VISIBLE
             binding.homeScreenContainer.homeSwipeRefresh.visibility = View.GONE
 
-            // Hide following shimmer if not logged in
             val shimmerFollowingSection = binding.homeScreenContainer.homeShimmerLayout.root.findViewById<View>(R.id.shimmerFollowingSection)
             if (shimmerFollowingSection != null) {
                 shimmerFollowingSection.visibility = if (prefs.isLoggedIn) View.VISIBLE else View.GONE
             }
+            // The round "recently watched" row comes only for a logged-in user with a watch history
+            binding.homeScreenContainer.homeShimmerLayout.root.findViewById<View>(R.id.shimmerStoriesSection)?.visibility =
+                if (prefs.isLoggedIn && prefs.getRecentWatchedSlugs().isNotEmpty()) View.VISIBLE else View.GONE
         }
         
         activity.lifecycleScope.launch {
             try {
-                // Load categories (Check cache first)
                 val catTask = async(Dispatchers.IO) { 
                     PreloadCache.categories?.let { Result.success(it) } ?: repository.getTopCategories() 
                 }
                 
-                // Load featured/live channels (Check cache first)
                 val featuredTask = async(Dispatchers.IO) { 
                     PreloadCache.featuredStreams?.let { Result.success(it) } ?: run {
                         val langs = prefs.streamLanguages.toList()
@@ -106,7 +91,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                     }
                 }
                 
-                // Load following if logged in (Check cache first)
                 val followingTask: Deferred<List<ChannelItem>>? = if (prefs.isLoggedIn) {
                     async(Dispatchers.IO) {
                         PreloadCache.followingStreams ?: try {
@@ -118,7 +102,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                     }
                 } else null
 
-                // Process categories
                 val catResult = catTask.await()
                 val categories = catResult.getOrNull() ?: emptyList()
                 withContext(Dispatchers.Main) {
@@ -126,24 +109,22 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                         binding.homeScreenContainer.homeCategoriesSection.visibility = View.VISIBLE
                         setupHomeCategoryAdapter(binding.homeScreenContainer.homeCategoriesRecycler, categories)
                         
-                        // Add dynamic sections - defer to avoid UI freeze
                         binding.homeScreenContainer.homeDynamicSectionsContainer.removeAllViews()
                         
-                        // Stagger the section creation to prevent UI jank
+                        // Staggered to avoid UI jank
                         val sectionsToAdd = categories.filter { !prefs.isCategoryBlocked(it.name) }.take(5)
                         sectionsToAdd.forEachIndexed { index, category ->
                             binding.root.postDelayed({
                                 if (!activity.isFinishing && !activity.isDestroyed) {
                                     addCategorySection(category)
                                 }
-                            }, (index * 50).toLong()) // 50ms delay between each section
+                            }, (index * 50).toLong())
                         }
                     } else {
                         binding.homeScreenContainer.homeCategoriesSection.visibility = View.GONE
                     }
                 }
 
-                // Process featured
                 val featuredResult = featuredTask.await()
                 val channels = featuredResult.getOrNull()?.channels ?: emptyList()
                 val blocked = prefs.blockedCategories
@@ -161,13 +142,11 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
 
 
                 followingTask?.await()?.let { followingChannels ->
-                    // Share the full channel list with the following tab so it can show
-                    // data instantly on first open instead of fetching from scratch.
+                    // The following tab shows this list instantly on first open.
                     PreloadCache.followingStreamsForTab = followingChannels
                     val liveFollowingChannels = followingChannels.filter { it.isLive && !blocked.contains(it.categoryName) }
 
-                    // Build live-story list: only recently watched channels that are live now,
-                    // sorted by most recently watched (order of saved slugs).
+                    // Stories: recently watched channels that are live now, most recent first.
                     val recentSlugs = prefs.getRecentWatchedSlugs()
                     val liveBySlug = liveFollowingChannels.associateBy { it.slug }
                     val storyChannels = recentSlugs
@@ -175,7 +154,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                         .distinctBy { it.slug }
 
                     withContext(Dispatchers.Main) {
-                        // Live stories row
                         if (storyChannels.isNotEmpty()) {
                             binding.homeScreenContainer.homeLiveStoriesSection.visibility = View.VISIBLE
                             setupLiveStoriesAdapter(storyChannels)
@@ -183,7 +161,7 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                             binding.homeScreenContainer.homeLiveStoriesSection.visibility = View.GONE
                         }
 
-                        // Following channels row (always all live, minus those shown as stories)
+                        // Live followed channels, minus those shown as stories
                         if (liveFollowingChannels.isNotEmpty()) {
                             binding.homeScreenContainer.homeFollowingSection.visibility = View.VISIBLE
                             setupHomeChannelAdapter(binding.homeScreenContainer.homeFollowingRecycler, liveFollowingChannels)
@@ -198,7 +176,14 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                     val enriched = topFeatured.map { ch ->
                         async(Dispatchers.IO) {
                             val detail = try { repository.getChannelDetails(ch.slug).getOrNull() } catch (_: Exception) { null }
-                            if (detail != null) ch.copy(playbackUrl = detail.playbackUrl, chatroomId = detail.chatroom?.id)
+                            // The featured list often carries no category: the channel's live stream has it.
+                            val cat = detail?.livestream?.categories?.firstOrNull()
+                            if (detail != null) ch.copy(
+                                playbackUrl = detail.playbackUrl,
+                                chatroomId = detail.chatroom?.id,
+                                categoryName = ch.categoryName?.takeIf { it.isNotBlank() } ?: cat?.name,
+                                categorySlug = ch.categorySlug ?: cat?.slug,
+                            )
                             else ch
                         }
                     }.awaitAll()
@@ -214,7 +199,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                     }
                 }
 
-                // Load popular clips
                 val clipsResponse = try {
                     repository.getBrowseClips(sort = "view", time = "day", cursor = null)
                 } catch (e: Exception) {
@@ -227,7 +211,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                         binding.homeScreenContainer.homePopularClipsSection.visibility = View.VISIBLE
                         setupHomeClipAdapter(binding.homeScreenContainer.homePopularClipsRecycler, clips.take(12))
                         
-                        // Header click navigates to Browse > Clips
                         binding.homeScreenContainer.homePopularClipsHeader.setOnClickListener {
                             activity.browseManager.showBrowseScreen(2) // Clips tab
                         }
@@ -245,13 +228,9 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                     binding.homeScreenContainer.homeSwipeRefresh.visibility = View.VISIBLE
                     activity.homeDataLoaded = true
 
-                    // Re-apply the hero mode after a refresh based on the tracked desired state:
-                    // thumbnail while a channel is active (full or mini player), full hero
-                    // otherwise. The old isMiniPlayerMode-only check wrongly restored the full
-                    // hero (and its preview/chat) while watching full screen.
+                    // Thumbnail while a channel is active (full or mini player), full hero otherwise.
                     if (heroThumbnailDesired) enterThumbnailMode() else exitThumbnailMode()
 
-                    // Clear preload cache after first successful load
                     PreloadCache.clear()
                 }
             }
@@ -264,9 +243,7 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
         if (featuredHero == null) {
             featuredHero = FeaturedHeroController(activity)
             featuredHero!!.bind(heroRoot, channels)
-            // A channel may already be playing (e.g. user tapped a channel during startup,
-            // before the hero existed). Apply the desired mode now so the freshly-built hero
-            // doesn't start its own preview/chat behind the active stream.
+            // A channel may already be playing (tapped during startup): no preview/chat behind it.
             if (heroThumbnailDesired) featuredHero!!.enterThumbnailMode()
         } else {
             featuredHero!!.updateChannels(channels)
@@ -347,21 +324,17 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
         
         if (recyclerView.layoutManager == null) {
             recyclerView.layoutManager = LinearLayoutManager(activity, LinearLayoutManager.HORIZONTAL, false).apply {
-                isItemPrefetchEnabled = false // Disable prefetch for lazy loading
+                isItemPrefetchEnabled = false // lazy loading
             }
         }
         
-        // Cache views for better scroll performance
         recyclerView.setItemViewCacheSize(10)
         
-        // Add SnapHelper for slider behavior
-        // Add SnapHelper for slider behavior (Phone only)
         val isTablet = activity.resources.getBoolean(R.bool.is_tablet)
         if (!isTablet && recyclerView.onFlingListener == null) {
             LinearSnapHelper().attachToRecyclerView(recyclerView)
         }
         
-        // Simple inline adapter for now
         recyclerView.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             
             inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -385,8 +358,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                 if (holder !is ViewHolder) return
                 val channel = channels[position]
                 
-                // Thumbnail
-                // Try to use provided thumbnail, or construct one if missing
                 var thumbnailUrl = channel.thumbnailUrl
                 if (thumbnailUrl.isNullOrEmpty()) {
                      thumbnailUrl = "https://images.kick.com/video_thumbnails/${channel.slug}/uuid/fullsize"
@@ -396,7 +367,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
 
                 val defaultThumb = Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
                 
-                // Only reload if URL changed
                 if (holder.thumbnail.tag != thumbnailUrl) {
                     holder.thumbnail.tag = thumbnailUrl
                     Glide.with(activity)
@@ -412,7 +382,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                         .into(holder.thumbnail)
                 }
                 
-                // Profile pic - use effective URL (profileUrl already defined above)
                 if (holder.profilePic.tag != profileUrl) {
                     holder.profilePic.tag = profileUrl
                     Glide.with(activity)
@@ -427,41 +396,18 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                 holder.category.text = CategoryUtils.getLocalizedCategoryName(activity, channel.categoryName, channel.categorySlug)
                 holder.streamerName.text = channel.title ?: channel.username
                 
-                // Viewer count
                 val viewers = channel.viewerCount
                 holder.viewerCount.text = activity.getString(R.string.watching_count_label, activity.formatViewerCount(viewers.toLong()))
                 
-                // Tags
                 holder.tagsContainer.removeAllViews()
                 
-                // Language Tag
                 if (!channel.language.isNullOrEmpty()) {
-                    val langView = TextView(activity).apply {
-                        text = activity.getLanguageName(channel.language)
-                        setTextColor(Color.WHITE)
-                        textSize = 10f
-                        setPadding(16, 6, 16, 6)
-                        setBackgroundResource(R.drawable.bg_tag)
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.WRAP_CONTENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT
-                        ).apply { marginEnd = 8 }
-                    }
+                    val langView = tagChip(activity.getLanguageName(channel.language))
                     holder.tagsContainer.addView(langView)
                 }
                 
                 channel.tags?.take(2)?.forEach { tag ->
-                    val tagView = TextView(activity).apply {
-                        text = tag
-                        setTextColor(Color.WHITE)
-                        textSize = 10f
-                        setPadding(16, 6, 16, 6)
-                        setBackgroundResource(R.drawable.bg_tag)
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.WRAP_CONTENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT
-                        ).apply { marginEnd = 8 }
-                    }
+                    val tagView = tagChip(tag)
                     holder.tagsContainer.addView(tagView)
                 }
 
@@ -471,16 +417,34 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                     holder.tagsContainer.visibility = View.GONE
                 }
                 
-                // Click to watch
                 holder.itemView.setOnClickListener {
                     activity.openChannel(channel)
                 }
+                // Held: Kick's short preview of the stream plays over its picture.
+                CardPreview.attach(holder.itemView, holder.thumbnail, listOf(holder.streamerName, holder.username, holder.category)) { channel.id.toLongOrNull() }
                 
-                // Profile pic click opens channel profile
                 holder.profilePic.setOnClickListener {
                     activity.channelProfileManager.openChannelProfile(channel.slug)
                 }
             }
+        }
+    }
+
+    /** A small rounded tag under a stream card (language, tags). */
+    private fun tagChip(label: String): TextView {
+        val d = activity.resources.displayMetrics.density
+        return TextView(activity).apply {
+            text = label
+            setTextColor(Color.parseColor("#CCFFFFFF"))
+            textSize = 11f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding((9 * d).toInt(), (3 * d).toInt(), (9 * d).toInt(), (3 * d).toInt())
+            setBackgroundResource(R.drawable.bg_badge_chip)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (6 * d).toInt() }
         }
     }
 
@@ -489,14 +453,12 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
         
         if (recyclerView.layoutManager == null) {
             recyclerView.layoutManager = LinearLayoutManager(activity, LinearLayoutManager.HORIZONTAL, false).apply {
-                isItemPrefetchEnabled = false // Disable prefetch for lazy loading
+                isItemPrefetchEnabled = false // lazy loading
             }
         }
         
-        // Cache views for better scroll performance
         recyclerView.setItemViewCacheSize(10)
         
-        // Add SnapHelper for slider behavior
         if (recyclerView.onFlingListener == null) {
             LinearSnapHelper().attachToRecyclerView(recyclerView)
         }
@@ -526,7 +488,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                 
                 val url = category.banner?.src
                 if (!url.isNullOrEmpty()) {
-                    // Load main image - only reload if URL changed
                     if (holder.image.tag != url) {
                         holder.image.tag = url
                         Glide.with(activity)
@@ -536,7 +497,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                             .into(holder.image)
                     }
                     
-                    // Load blurred background - only reload if URL changed
                     val blurTag = "${url}_blur"
                     if (holder.blurredBg.tag != blurTag) {
                         holder.blurredBg.tag = blurTag
@@ -547,10 +507,10 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                     }
                 }
                 
-                // Click to open category details
                 holder.itemView.setOnClickListener {
                     activity.browseManager.openCategoryDetails(category)
                 }
+                CardPreview.attachMarquee(holder.itemView, listOf(holder.name))
             }
         }
     }
@@ -558,19 +518,17 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
     private fun addCategorySection(category: TopCategory) {
         val container = binding.homeScreenContainer.homeDynamicSectionsContainer
         
-        // Root container for this section (no background)
         val sectionRoot = LinearLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = (24 * activity.resources.displayMetrics.density).toInt()
             }
             orientation = LinearLayout.VERTICAL
-            visibility = View.GONE // Initially GONE, will show when data loads
+            visibility = View.GONE // shown once data loads
         }
         
-        // Add to container IMMEDIATELY to preserve order
+        // Added now, before the data, to keep the section order
         container.addView(sectionRoot)
 
-        // Create Header
         val headerLayout = LinearLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 val px16 = (16 * activity.resources.displayMetrics.density).toInt()
@@ -594,22 +552,21 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
         val titleView = TextView(activity).apply {
             text = CategoryUtils.getLocalizedCategoryName(activity, category.name, category.slug)
             setTextColor(Color.WHITE)
-            textSize = 18f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textSize = 20f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         
         val icon = ImageView(activity).apply {
             setImageResource(R.drawable.ic_chevron_right)
-            setColorFilter(Color.parseColor("#FFFFFF"))
-            val size = (24 * activity.resources.displayMetrics.density).toInt()
+            setColorFilter(Color.parseColor("#8C9099"))
+            val size = (26 * activity.resources.displayMetrics.density).toInt()
             layoutParams = LinearLayout.LayoutParams(size, size)
         }
         
         headerLayout.addView(titleView)
         headerLayout.addView(icon)
         
-        // Create RecyclerView
         val recycler = RecyclerView(activity).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             clipToPadding = false
@@ -627,7 +584,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
         sectionRoot.addView(headerLayout)
         sectionRoot.addView(recycler)
         
-        // Fetch channels
         activity.lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val langs = prefs.streamLanguages.toList().takeIf { it.isNotEmpty() }
@@ -642,12 +598,10 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                         sectionRoot.visibility = View.VISIBLE
                         setupHomeChannelAdapter(recycler, channels)
                     } else {
-                         // Remove empty sections to prevent gaps
                          container.removeView(sectionRoot)
                     }
                 }
             } catch (_: Exception) {
-                // Silently ignore errors
             }
         }
     }
@@ -690,24 +644,18 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                 if (holder !is ViewHolder) return
                 val clip = clips[position]
                 
-                // Title
                 holder.title.text = clip.title ?: activity.getString(R.string.video_default_title)
                 
-                // Channel name
                 holder.channelName.text = clip.channel?.username ?: clip.creator?.username ?: ""
                 
-                // Duration badge
                 val durationSeconds = clip.duration ?: 0
                 holder.durationBadge.text = formatClipDuration(durationSeconds)
                 
-                // View count
                 val views = clip.views ?: clip.viewCount ?: 0
                 holder.viewCount.text = activity.formatViewerCount(views.toLong())
                 
-                // Mature badge
                 holder.matureBadge.visibility = if (clip.isMature == true) View.VISIBLE else View.GONE
                 
-                // Thumbnail
                 val defaultThumb = Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
                 Glide.with(activity)
                     .load(clip.thumbnailUrl ?: defaultThumb)
@@ -716,7 +664,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                     .error(Glide.with(activity).load(defaultThumb).placeholder(ShimmerDrawable(isCircle = false)))
                     .into(holder.thumbnail)
                 
-                // Channel avatar
                 val avatarUrl = clip.channel?.profilePicture
                 Glide.with(activity)
                     .load(avatarUrl)
@@ -724,12 +671,14 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
                     .placeholder(R.drawable.default_avatar)
                     .into(holder.channelAvatar)
                 
-                // Click to open clip
                 holder.itemView.setOnClickListener {
                     openClip(clips, position)
                 }
+                // Held: the clip plays muted over its picture; long titles scroll.
+                CardPreview.attachClip(holder.itemView, holder.thumbnail, listOf(holder.title, holder.channelName)) {
+                    clip.videoUrl ?: clip.clipUrl
+                }
                 
-                // Avatar click opens channel profile
                 holder.channelAvatar.setOnClickListener {
                     val slug = clip.channel?.slug
                     if (!slug.isNullOrEmpty()) {
@@ -747,7 +696,6 @@ class HomeScreenManager(private val activity: MobilePlayerActivity) {
             return
         }
         
-        // Convert to ClipPlayDetails for feed
         val feedClips = clips.map { browseClip ->
             ClipPlayDetails(
                 id = browseClip.id,

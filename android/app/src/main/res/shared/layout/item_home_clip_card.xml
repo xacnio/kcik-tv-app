@@ -1,58 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A clip in a home row: rounded 16:9 thumbnail, the text beneath it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="200dp"
+    android:layout_width="232dp"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="12dp"
-    android:orientation="vertical"
-    android:background="@drawable/bg_home_card"
+    android:layout_marginEnd="14dp"
     android:clickable="true"
     android:focusable="true"
-    android:foreground="?attr/selectableItemBackground">
+    android:foreground="@drawable/fg_card_ripple"
+    android:orientation="vertical">
 
-    <!-- Thumbnail Container 16:9 -->
-    <FrameLayout
+    <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
-        android:layout_height="112dp">
+        android:layout_height="130dp"
+        android:clickable="false"
+        android:focusable="false"
+        app:cardBackgroundColor="#000000"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="0dp"
+        app:strokeColor="#14FFFFFF"
+        app:strokeWidth="1dp">
 
-        <!-- Thumbnail Image with Top Rounded Corners -->
-        <com.google.android.material.imageview.ShapeableImageView
+        <ImageView
             android:id="@+id/clipThumbnail"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="fitCenter"
             android:background="@android:color/black"
-            app:shapeAppearanceOverlay="@style/RoundedTopCorners"
+            android:scaleType="centerCrop"
             tools:src="@drawable/default_avatar" />
 
-        <!-- Duration Badge -->
         <TextView
             android:id="@+id/durationBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
-            android:layout_margin="6dp"
-            android:background="@drawable/bg_badge_dark"
+            android:layout_margin="9dp"
+            android:background="@drawable/bg_thumb_chip"
             android:fontFamily="sans-serif-medium"
-            android:paddingHorizontal="5dp"
+            android:paddingHorizontal="7dp"
             android:paddingVertical="2dp"
-            tools:text="0:00"
             android:textColor="@android:color/white"
-            android:textSize="10sp"
-            tools:ignore="HardcodedText" />
+            android:textSize="11sp"
+            tools:text="0:00" />
 
-        <!-- View Count Badge -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|start"
-            android:layout_margin="6dp"
-            android:background="@drawable/bg_viewer_count"
+            android:layout_margin="9dp"
+            android:background="@drawable/bg_thumb_chip"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="6dp"
-            android:paddingVertical="3dp">
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp">
 
             <ImageView
                 android:layout_width="10dp"
@@ -65,68 +66,65 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
+                android:fontFamily="sans-serif-medium"
                 android:textColor="#FFFFFF"
-                android:textSize="10sp"
+                android:textSize="11sp"
                 tools:text="viewCount" />
         </LinearLayout>
 
-        <!-- Mature Badge -->
         <TextView
             android:id="@+id/matureBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
-            android:layout_margin="6dp"
+            android:layout_margin="9dp"
             android:background="@drawable/bg_badge_red"
             android:fontFamily="sans-serif-medium"
-            android:paddingHorizontal="4dp"
+            android:paddingHorizontal="5dp"
             android:paddingVertical="1dp"
             android:text="@string/rating_18_plus"
             android:textColor="@android:color/white"
-            android:textSize="9sp"
+            android:textSize="9.5sp"
             android:visibility="gone"
             tools:visibility="visible" />
+    </com.google.android.material.card.MaterialCardView>
 
-    </FrameLayout>
-
-    <!-- Clip Info -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="top"
         android:orientation="horizontal"
-        android:padding="10dp"
-        android:gravity="center_vertical">
+        android:paddingHorizontal="2dp"
+        android:paddingTop="10dp">
 
-        <!-- Channel Avatar -->
         <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/channelAvatar"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:scaleType="centerCrop"
             app:shapeAppearanceOverlay="@style/CircleImageView"
             tools:src="@drawable/default_avatar" />
 
-        <!-- Clip Details -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:layout_marginStart="8dp"
             android:orientation="vertical">
 
-            <!-- Clip Title -->
             <TextView
                 android:id="@+id/clipTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:lineSpacingMultiplier="1.05"
                 android:maxLines="2"
+                android:minLines="2"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold"
+                android:textSize="14sp"
                 tools:text="clipTitle" />
 
-            <!-- Channel Name -->
             <TextView
                 android:id="@+id/channelName"
                 android:layout_width="match_parent"
@@ -134,11 +132,9 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#A0A0A0"
-                android:textSize="11sp"
+                android:textColor="#A6FFFFFF"
+                android:textSize="12.5sp"
                 tools:text="channelName" />
-
         </LinearLayout>
     </LinearLayout>
-
 </LinearLayout>

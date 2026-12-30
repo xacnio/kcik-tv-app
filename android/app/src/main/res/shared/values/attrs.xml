@@ -3,4 +3,17 @@
     <declare-styleable name="ShimmerLayout">
         <attr name="shimmer_auto_start" format="boolean" />
     </declare-styleable>
+    <!-- Frosted glass panels (ui/glass/GlassBackdrop) -->
+    <declare-styleable name="GlassLayout">
+        <!-- Negative: a pill (half the height). -->
+        <attr name="glassCornerRadius" format="dimension" />
+        <attr name="glassTint" format="color" />
+        <attr name="glassFallbackTint" format="color" />
+        <attr name="glassBlur" format="dimension" />
+        <attr name="glassRim" format="boolean" />
+        <attr name="glassSheen" format="boolean" />
+        <attr name="glassBottomLine" format="boolean" />
+        <attr name="glassTopLine" format="boolean" />
+        <attr name="glassTopCornersOnly" format="boolean" />
+    </declare-styleable>
 </resources>

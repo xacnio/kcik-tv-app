@@ -1,20 +1,10 @@
-/**
- * File: EmoteModels.kt
- *
- * Description: Implementation of Emote Models functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 
-/**
- * Emote category response - can be channel, global or emoji
- */
+/** Channel, global or emoji set. */
 data class EmoteCategory(
-    @SerializedName("id") val id: Any?, // Can be Long for channels or String for Global/Emoji
+    @SerializedName("id") val id: Any?, // Long for channels, String for global/emoji
     @SerializedName("slug") val slug: String? = null,
     @SerializedName("name") val name: String? = null,
     @SerializedName("emotes") val emotes: List<Emote> = emptyList(),
@@ -38,8 +28,7 @@ data class EmoteCategory(
     val isEmoji: Boolean
         get() = name == "Emojis"
 
-    // Prefix rather than an exact match: the category is named "Collectibles" today, but Kick
-    // has been shipping variants of it, so anything starting with it counts.
+    // Prefix match: Kick ships variants of the "Collectibles" category name.
     val isCollectibles: Boolean
         get() = name?.startsWith("Collectibles", ignoreCase = true) == true
     

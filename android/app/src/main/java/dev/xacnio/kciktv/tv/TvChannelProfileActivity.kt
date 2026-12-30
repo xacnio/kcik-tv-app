@@ -1,12 +1,3 @@
-/**
- * File: TvChannelProfileActivity.kt
- *
- * Description: Channel profile for Android TV: channel header, follow / watch live
- * actions and a row of past broadcasts (VODs) that open in [TvVodPlayerActivity].
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.tv
 
 import android.content.Context

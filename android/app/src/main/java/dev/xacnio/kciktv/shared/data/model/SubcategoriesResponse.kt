@@ -1,11 +1,3 @@
-/**
- * File: SubcategoriesResponse.kt
- *
- * Description: Implementation of Subcategories Response functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

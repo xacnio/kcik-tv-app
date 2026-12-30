@@ -1,13 +1,3 @@
-/**
- * File: BrowseManager.kt
- *
- * Description: Orchestrates the main browsing experience, managing distinct tabs for Live Channels,
- * Categories, and Clips. It handles data fetching for top categories and channels, manages pagination
- * for infinite scrolling, and coordinates the display of content across different browse sections.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.browse
 
 import android.graphics.Color
@@ -61,7 +51,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
     private var browseLiveChannelsList = mutableListOf<ChannelItem>()
     private var browseLiveAdapter: RecyclerView.Adapter<*>? = null
     
-    // Category Details State
     private var currentCategoryChannels = listOf<ChannelItem>()
     private var isCategoryGridMode = false
     private var isCategoryFilterButtonAdded = false
@@ -81,11 +70,10 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
 
     var isBrowseGridMode = activity.resources.getBoolean(R.bool.is_tablet) || (activity.prefs.mobileLayoutMode == "grid")
     var isCategoryDetailsVisible = false
-    private var currentBrowseTab = 1 // 1: Categories default
+    private var currentBrowseTab = 1 // 1 = Categories
     private var currentBrowseLiveSort = "featured"
-    private var categoryDetailsOpenedFromHome = false // Track where we came from
+    private var categoryDetailsOpenedFromHome = false
 
-    // Category Tabs State
     private var categoryClipsAdapter: dev.xacnio.kciktv.shared.ui.adapter.ChannelClipAdapter? = null
     private var categoryClipsList = mutableListOf<dev.xacnio.kciktv.shared.data.model.ChannelClip>()
     private var isClipsLoaded = false
@@ -116,13 +104,14 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         
         val filterBtn = ImageView(context).apply {
             tag = "cat_details_filter_btn"
-            setImageResource(R.drawable.ic_sort) // Using ic_sort as filter list is missing
+            setImageResource(R.drawable.ic_tune)
             setColorFilter(Color.WHITE)
-            setBackgroundResource(R.drawable.bg_item_ripple)
-            
-            val p = 8.dpToPx(activity.resources)
+            // Same dark glass disc as the back button, over the cover backdrop
+            setBackgroundResource(R.drawable.circle_bg_translucent)
+
+            val p = 10.dpToPx(activity.resources)
             setPadding(p, p, p, p)
-            
+
             setOnClickListener {
                 showCategoryFilterDialog()
             }
@@ -130,14 +119,12 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         
         val params = android.widget.FrameLayout.LayoutParams(40.dpToPx(activity.resources), 40.dpToPx(activity.resources))
         params.gravity = android.view.Gravity.TOP or android.view.Gravity.END
-        // Adjust margins to align with Back button (usually 16dp margin, + statusBar)
-        // Assuming back button is TOP|START with similar margins
-        params.topMargin = 12.dpToPx(activity.resources) 
-        params.rightMargin = 16.dpToPx(activity.resources)
+        // Aligned with the back button (TOP|START, same margins)
+        params.topMargin = 12.dpToPx(activity.resources)
+        params.rightMargin = 12.dpToPx(activity.resources)
         
         filterBtn.layoutParams = params
         
-        // Check if view with tag exists
         if (root.findViewWithTag<View>("cat_details_filter_btn") == null) {
             root.addView(filterBtn)
             isCategoryFilterButtonAdded = true
@@ -148,12 +135,11 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
 
         val layoutRes = if (currentCategoryTab == 1) R.layout.bottom_sheet_clips_filter else R.layout.bottom_sheet_browse_filter
         val dialogView = activity.layoutInflater.inflate(layoutRes, null)
-        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity)
         dialog.setContentView(dialogView)
         dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         dialog.behavior.skipCollapsed = true
         
-        // --- Shared View Mode Logic ---
         val viewModeGroup = dialogView.findViewById<android.widget.RadioGroup>(R.id.viewModeGroup)
         val viewModeLabel = dialogView.findViewById<TextView>(R.id.viewModeLabel)
         val radioList = dialogView.findViewById<android.widget.RadioButton>(R.id.radioList)
@@ -161,7 +147,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         
         val isTablet = activity.resources.getBoolean(R.bool.is_tablet)
         if (isTablet) {
-            // Hide View Mode options on tablet (always grid)
+            // Tablets are always grid
             viewModeGroup?.visibility = View.GONE
             viewModeLabel?.visibility = View.GONE
         } else {
@@ -175,14 +161,12 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 isCategoryGridMode = checkedId == R.id.radioGrid
                 prefs.mobileLayoutMode = if (isCategoryGridMode) "grid" else "list"
                 
-                // Refresh Live Streams listing
                 setupBrowseChannelAdapter(binding.categoryDetailsContainer.categoryStreamsRecycler, currentCategoryChannels, isCategoryGridMode)
                 
-                // Refresh Clips listing and shimmer if loaded
                 setupClipsLayoutManager(isCategoryGridMode)
                 setupClipsShimmer(isCategoryGridMode)
                 if (categoryClipsAdapter != null) {
-                    // Clear recycled view pool to force new layout inflation
+                    // Forces the new item layout to inflate
                     binding.categoryDetailsContainer.categoryClipsRecycler.recycledViewPool.clear()
                     categoryClipsAdapter?.updateData(categoryClipsList, isCategoryGridMode)
                 }
@@ -192,9 +176,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         }
 
         if (currentCategoryTab == 1) {
-            // --- Clips Specific Logic ---
-            
-            // Sorting Chips
             val chipDate = dialogView.findViewById<com.google.android.material.chip.Chip>(R.id.chipSortDate)
             val chipViews = dialogView.findViewById<com.google.android.material.chip.Chip>(R.id.chipSortViews)
             
@@ -219,7 +200,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 }
             }
             
-            // Time Chips
             val chipDay = dialogView.findViewById<com.google.android.material.chip.Chip>(R.id.chipTimeDay)
             val chipWeek = dialogView.findViewById<com.google.android.material.chip.Chip>(R.id.chipTimeWeek)
             val chipMonth = dialogView.findViewById<com.google.android.material.chip.Chip>(R.id.chipTimeMonth)
@@ -265,9 +245,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             }
             
         } else {
-            // --- Live Streams Specific Logic ---
-            
-            // Sort
             val sortGroup = dialogView.findViewById<android.widget.RadioGroup>(R.id.sortGroup)
             val sortRecommended = dialogView.findViewById<android.widget.RadioButton>(R.id.sortRecommended)
             val sortViewersDesc = dialogView.findViewById<android.widget.RadioButton>(R.id.sortViewersDesc)
@@ -294,38 +271,9 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 }
             }
 
-            // Languages
-            val chipGroup = dialogView.findViewById<com.google.android.material.chip.ChipGroup>(R.id.languageChipGroup)
-            if (chipGroup != null) {
-                val languageCodes = activity.resources.getStringArray(R.array.stream_language_codes)
-                val languageNames = activity.resources.getStringArray(R.array.stream_language_names)
-                
-                val selectedLanguages = prefs.streamLanguages.toMutableSet()
-                
-                chipGroup.visibility = View.VISIBLE
-                chipGroup.removeAllViews() // Clear to avoid duplicates
-                
-                languageCodes.zip(languageNames).forEach { (code, name) ->
-                    val chip = com.google.android.material.chip.Chip(activity).apply {
-                        text = name
-                        isCheckable = true
-                        isChecked = selectedLanguages.contains(code)
-                        setChipBackgroundColorResource(R.color.chip_background_color)
-                        setTextColor(android.graphics.Color.WHITE)
-                        chipStrokeWidth = 0f
-                        
-                        setOnCheckedChangeListener { _, isChecked ->
-                            if (isChecked) {
-                                selectedLanguages.add(code)
-                            } else {
-                                selectedLanguages.remove(code)
-                            }
-                            prefs.streamLanguages = selectedLanguages
-                            loadCategoryStreams()
-                        }
-                    }
-                    chipGroup.addView(chip)
-                }
+            // Languages: one row that opens the searchable picker
+            dev.xacnio.kciktv.mobile.ui.filter.StreamLanguagePicker.bindRow(activity, dialogView) {
+                loadCategoryStreams()
             }
         }
         
@@ -352,12 +300,10 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
              setupCategoryStreamsShimmer(isCategoryGridMode)
              binding.categoryDetailsContainer.categoryDetailsShimmer.root.visibility = View.VISIBLE
              
-             // Clear list if reloading
              currentCategoryChannels = emptyList()
              val catName = CategoryUtils.getLocalizedCategoryName(activity, category.name, category.slug)
              setupBrowseChannelAdapter(binding.categoryDetailsContainer.categoryStreamsRecycler, emptyList(), isCategoryGridMode, currentCategorySort, openedCategory?.id, catName, cursorProvider = { nextCategoryCursor })
         } else {
-             // Show loading spinner for pagination
              binding.categoryDetailsContainer.categoryStreamsLoadingMore.visibility = View.VISIBLE
         }
 
@@ -373,7 +319,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                         ascending = currentCategorySort == "viewer_count_asc"
                     ).map { dev.xacnio.kciktv.shared.data.repository.ChannelListData(it, null) }
                 } else {
-                    // Use sorted by and 'after' cursor
                     repository.getFilteredLiveStreams(
                          categoryId = category.id,
                          languages = if (langs.isNotEmpty()) langs else null,
@@ -384,7 +329,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 
                 val response = result.getOrNull()
                 val channels = response?.channels ?: emptyList()
-                val nextCursor = response?.nextCursor // Assuming cursor field name
+                val nextCursor = response?.nextCursor
                 
                 withContext(Dispatchers.Main) {
                     if (requestId != categoryStreamsRequestId) return@withContext
@@ -414,13 +359,11 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                         currentCategoryChannels = currentCategoryChannels + channels
                         val catName = CategoryUtils.getLocalizedCategoryName(activity, category.name, category.slug)
                         
-                        // Save scroll state
                         val recyclerView = binding.categoryDetailsContainer.categoryStreamsRecycler
                         val state = recyclerView.layoutManager?.onSaveInstanceState()
                         
                         setupBrowseChannelAdapter(binding.categoryDetailsContainer.categoryStreamsRecycler, currentCategoryChannels, isCategoryGridMode, currentCategorySort, openedCategory?.id, catName, cursorProvider = { nextCategoryCursor })
                         
-                        // Restore scroll state
                         if (state != null) {
                             recyclerView.layoutManager?.onRestoreInstanceState(state)
                         }
@@ -428,7 +371,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                         setupStreamsScrollListener()
                     }
 
-                    // Update cursor logic
                     if (nextCursor != null && channels.isNotEmpty()) {
                          nextCategoryCursor = nextCursor
                          hasMoreCategoryStreams = true
@@ -463,10 +405,8 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         
         browseBinding.browseFilterButton.setOnClickListener {
              if (currentBrowseTab == 2) {
-                 // Clips tab - show clips filter
                  activity.browseClipsManager.showClipsFilterDialog()
              } else {
-                 // Live tab - show stream filter
                  showStreamFilterDialog()
              }
         }
@@ -500,12 +440,11 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
 
     private fun showStreamFilterDialog() {
         val dialogView = activity.layoutInflater.inflate(R.layout.bottom_sheet_browse_filter, null)
-        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity)
         dialog.setContentView(dialogView)
         dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         dialog.behavior.skipCollapsed = true
         
-        // View Mode
         val viewModeGroup = dialogView.findViewById<android.widget.RadioGroup>(R.id.viewModeGroup)
         val viewModeLabel = dialogView.findViewById<TextView>(R.id.viewModeLabel)
         val radioList = dialogView.findViewById<android.widget.RadioButton>(R.id.radioList)
@@ -524,7 +463,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             
             viewModeGroup.setOnCheckedChangeListener { _, checkedId ->
                 isBrowseGridMode = checkedId == R.id.radioGrid
-                // Refresh the live channels list with new view mode
                 if (browseLiveChannelsList.isNotEmpty()) {
                     val recycler = binding.browseScreenContainer.browseLiveChannelsRecycler
                     setupBrowseChannelAdapter(recycler, browseLiveChannelsList, isBrowseGridMode, currentBrowseLiveSort, null, null, cursorProvider = { nextBrowseLiveCursor })
@@ -532,7 +470,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Sort
         val sortGroup = dialogView.findViewById<android.widget.RadioGroup>(R.id.sortGroup)
         val sortRecommended = dialogView.findViewById<android.widget.RadioButton>(R.id.sortRecommended)
         val sortViewersDesc = dialogView.findViewById<android.widget.RadioButton>(R.id.sortViewersDesc)
@@ -554,37 +491,13 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             }
             if (newSort != currentBrowseLiveSort) {
                 currentBrowseLiveSort = newSort
-                loadBrowseLiveChannels() // Refresh with new sort
+                loadBrowseLiveChannels()
             }
         }
         
-        // Language - Load from strings.xml arrays
-        val chipGroup = dialogView.findViewById<com.google.android.material.chip.ChipGroup>(R.id.languageChipGroup)
-        val languageCodes = activity.resources.getStringArray(R.array.stream_language_codes)
-        val languageNames = activity.resources.getStringArray(R.array.stream_language_names)
-        
-        val selectedLanguages = prefs.streamLanguages.toMutableSet()
-        
-        languageCodes.zip(languageNames).forEach { (code, name) ->
-            val chip = com.google.android.material.chip.Chip(activity).apply {
-                text = name
-                isCheckable = true
-                isChecked = selectedLanguages.contains(code)
-                setChipBackgroundColorResource(R.color.chip_background_color)
-                setTextColor(android.graphics.Color.WHITE)
-                chipStrokeWidth = 0f
-                
-                setOnCheckedChangeListener { _, isChecked ->
-                    if (isChecked) {
-                        selectedLanguages.add(code)
-                    } else {
-                        selectedLanguages.remove(code)
-                    }
-                    prefs.streamLanguages = selectedLanguages
-                    loadBrowseLiveChannels() // Refresh with new language filter
-                }
-            }
-            chipGroup.addView(chip)
+        // Language: one row that opens the searchable picker
+        dev.xacnio.kciktv.mobile.ui.filter.StreamLanguagePicker.bindRow(activity, dialogView) {
+            loadBrowseLiveChannels()
         }
         
         dialog.show()
@@ -604,7 +517,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         if (!activity.miniPlayerManager.isMiniPlayerMode) {
             binding.playerScreenContainer.visibility = View.GONE
         }
-        activity.updateNavigationBarColor(false) // Transparent for browse screen
+        activity.updateNavigationBarColor(false)
         activity.isHomeScreenVisible = false
         activity.setCurrentScreen(MobilePlayerActivity.AppScreen.BROWSE)
         
@@ -613,16 +526,23 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             activity.binding.mainBottomNavigation.selectedItemId = R.id.nav_browse
             activity.isNavigationProgrammatic = false
         }
-        
+
+        // The whole screen is coming in: its list doesn't glide on its own as well.
+        listMotion = false
         switchBrowseTab(initialTab)
+        listMotion = true
     }
+
+    private var listMotion = true
 
     fun switchBrowseTab(index: Int) {
         if (currentBrowseTab == index && index != 0) return
+        val previousTab = currentBrowseTab
         currentBrowseTab = index
         
         val themeColor = prefs.themeColor
-        val grey = Color.parseColor("#AAAAAA")
+        val grey = Color.parseColor("#8C9099")
+        val selected = Color.WHITE
         val browseBinding = binding.browseScreenContainer
         
         browseBinding.tabLive.setTextColor(grey)
@@ -632,9 +552,15 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         browseBinding.tabClips.setTextColor(grey)
         browseBinding.tabClipsIndicator.visibility = View.INVISIBLE
         
-        browseBinding.tabLiveIndicator.setBackgroundColor(themeColor)
-        browseBinding.tabCategoriesIndicator.setBackgroundColor(themeColor)
-        browseBinding.tabClipsIndicator.setBackgroundColor(themeColor)
+        val density = activity.resources.displayMetrics.density
+        // The selected tab: a light pill inside the glass segmented control.
+        fun lens() = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 999f * density
+            setColor(0x2EFFFFFF)
+        }
+        browseBinding.tabLiveIndicator.background = lens()
+        browseBinding.tabCategoriesIndicator.background = lens()
+        browseBinding.tabClipsIndicator.background = lens()
         
         browseBinding.browseCategoriesRecycler.visibility = View.GONE
         browseBinding.browseLiveChannelsRecycler.visibility = View.GONE
@@ -643,7 +569,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         
         when (index) {
             0 -> { // Live
-                browseBinding.tabLive.setTextColor(themeColor)
+                browseBinding.tabLive.setTextColor(selected)
                 browseBinding.tabLiveIndicator.visibility = View.VISIBLE
                 browseBinding.browseLiveChannelsRecycler.visibility = View.VISIBLE
                 browseBinding.browseLiveChannelsRecycler.requestApplyInsets()
@@ -652,7 +578,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 }
             }
             1 -> { // Categories
-                browseBinding.tabCategories.setTextColor(themeColor)
+                browseBinding.tabCategories.setTextColor(selected)
                 browseBinding.tabCategoriesIndicator.visibility = View.VISIBLE
                 browseBinding.browseCategoriesRecycler.visibility = View.VISIBLE
                 browseBinding.browseCategoriesRecycler.requestApplyInsets()
@@ -661,7 +587,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 }
             }
             2 -> { // Clips
-                browseBinding.tabClips.setTextColor(themeColor)
+                browseBinding.tabClips.setTextColor(selected)
                 browseBinding.tabClipsIndicator.visibility = View.VISIBLE
                 browseBinding.browseClipsRecycler.visibility = View.VISIBLE
                 browseBinding.browseClipsRecycler.requestApplyInsets()
@@ -671,9 +597,20 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Show filter button for Live and Clips tabs
         browseBinding.browseFilterButton.visibility = if (index == 0 || index == 2) View.VISIBLE else View.GONE
         browseBinding.browseBlockedManagerBtn.visibility = if (index == 1) View.VISIBLE else View.GONE
+        browseBinding.browseClipsFilterBar.visibility = if (index == 2) View.VISIBLE else View.GONE
+        if (index == 2) activity.browseClipsManager.syncFilterBar()
+
+        // The list of the new tab glides in from its side.
+        if (listMotion && previousTab != index && previousTab in 0..2) {
+            val list = when (index) {
+                0 -> browseBinding.browseLiveChannelsRecycler
+                1 -> browseBinding.browseCategoriesRecycler
+                else -> browseBinding.browseClipsRecycler
+            }
+            dev.xacnio.kciktv.mobile.ui.glass.ScreenMotion.enter(list, Integer.signum(index - previousTab), distanceDp = 22f, duration = 280L)
+        }
     }
 
     fun loadBrowseLiveChannels(isLoadMore: Boolean = false) {
@@ -752,7 +689,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             if (mode == "live_list" || mode == "live_grid") binding.browseScreenContainer.browseLiveChannelsRecycler.visibility = View.GONE
         } else {
             shimmerInclude.root.visibility = View.GONE
-            // Restore recycler visibility based on current tab
             if (currentBrowseTab == 0) {
                 if (binding.browseScreenContainer.browseLiveChannelsRecycler.visibility != View.VISIBLE) {
                     binding.browseScreenContainer.browseLiveChannelsRecycler.alpha = 0f
@@ -772,7 +708,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
     fun loadBrowseData(isLoadMore: Boolean = false) {
         if (isBrowseCategoriesLoading) {
             if (isLoadMore) return
-            // If refreshing but already loading, cancel previous job
             browseCategoriesJob?.cancel()
             isBrowseCategoriesLoading = false
         }
@@ -789,7 +724,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             hasMoreBrowseCategories = true
             isFollowedCategoriesFetched = false
         } else {
-            // Add loading item
             browseCategoriesList.add(null)
             browseCategoriesAdapter?.notifyItemInserted(browseCategoriesList.size - 1)
         }
@@ -798,7 +732,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             try {
                 val result = repository.getSubcategories(limit = 40, page = currentBrowseCategoryPage)
                 
-                // Fetch followed categories if not already fetched
                 val token = prefs.authToken
                 if (token != null && !isFollowedCategoriesFetched) {
                     val followedRes = repository.getFollowedCategories(token)
@@ -814,7 +747,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 
                 withContext(Dispatchers.Main) {
                     if (isLoadMore) {
-                        // Remove loading item
                         if (browseCategoriesList.isNotEmpty() && browseCategoriesList.last() == null) {
                             browseCategoriesList.removeAt(browseCategoriesList.size - 1)
                             browseCategoriesAdapter?.notifyItemRemoved(browseCategoriesList.size)
@@ -837,7 +769,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                         hasMoreBrowseCategories = response?.nextPageUrl != null
                     } else {
                         if (!isLoadMore) hasMoreBrowseCategories = false
-                        // If we loaded more but got 0 items, hasMore is false (keep existing logic or rely on next page url)
                         if (isLoadMore && categories.isEmpty()) hasMoreBrowseCategories = false
                     }
                     isBrowseCategoriesLoading = false
@@ -847,7 +778,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { 
                     if (isLoadMore) {
-                         // Remove loading item
                         if (browseCategoriesList.isNotEmpty() && browseCategoriesList.last() == null) {
                             browseCategoriesList.removeAt(browseCategoriesList.size - 1)
                             browseCategoriesAdapter?.notifyItemRemoved(browseCategoriesList.size)
@@ -875,10 +805,16 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         browseCategoriesList.addAll(categories)
         
         val recycler = binding.browseScreenContainer.browseCategoriesRecycler
-        // Use LinearLayoutManager - one category per row (matching shimmer design)
-        recycler.layoutManager = LinearLayoutManager(activity)
-        // Set padding to match shimmer (8dp all around + bottom for nav)
-        recycler.setPadding(8.dpToPx(activity.resources), 8.dpToPx(activity.resources), 8.dpToPx(activity.resources), 80.dpToPx(activity.resources))
+        // A grid of tall covers; the loading spinner row spans it. Same columns and padding as
+        // the shimmer (layout_browse_shimmer), so the grid lands where the skeleton was.
+        val columns = activity.resources.getInteger(R.integer.browse_category_columns)
+        recycler.layoutManager = androidx.recyclerview.widget.GridLayoutManager(activity, columns).apply {
+            spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int =
+                    if (browseCategoriesList.getOrNull(position) == null) columns else 1
+            }
+        }
+        recycler.setPadding(11.dpToPx(activity.resources), 8.dpToPx(activity.resources), 11.dpToPx(activity.resources), 80.dpToPx(activity.resources))
         recycler.clipToPadding = false
         
         browseCategoriesAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -904,7 +840,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                     val view = activity.layoutInflater.inflate(R.layout.item_loading_spinner, parent, false)
                     return LoadingViewHolder(view)
                 }
-                val view = activity.layoutInflater.inflate(R.layout.item_browse_category, parent, false)
+                val view = activity.layoutInflater.inflate(R.layout.item_browse_category_grid, parent, false)
                 return ViewHolder(view)
             }
             
@@ -924,14 +860,17 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 val tags = category.tags
                 if (!tags.isNullOrEmpty()) {
                     holder.tagsContainer.visibility = View.VISIBLE
-                    tags.take(3).forEach { tag ->
+                    // One tag on the cover: the card is narrow
+                    tags.take(1).forEach { tag ->
                         val tv = TextView(activity)
                         tv.text = tag
-                        tv.textSize = 10f
-                        tv.setTextColor(android.graphics.Color.parseColor("#CCCCCC"))
-                        tv.setBackgroundResource(R.drawable.bg_category_tag)
-                        
-                        val ph = 6.dpToPx(activity.resources)
+                        tv.textSize = 10.5f
+                        tv.setTextColor(android.graphics.Color.parseColor("#E6FFFFFF"))
+                        tv.setBackgroundResource(R.drawable.bg_thumb_chip)
+                        tv.maxLines = 1
+                        tv.ellipsize = android.text.TextUtils.TruncateAt.END
+
+                        val ph = 7.dpToPx(activity.resources)
                         val pv = 2.dpToPx(activity.resources)
                         tv.setPadding(ph, pv, ph, pv)
                         
@@ -939,7 +878,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                             ViewGroup.LayoutParams.WRAP_CONTENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT
                         )
-                        params.marginEnd = 8.dpToPx(activity.resources)
+                        params.marginEnd = 6.dpToPx(activity.resources)
                         tv.layoutParams = params
                         
                         holder.tagsContainer.addView(tv)
@@ -955,7 +894,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                     .error(R.color.placeholder_grey)
                     .into(holder.cover)
                 
-                // Follow Logic
                 val token = prefs.authToken
                 if (token != null) {
                     holder.btnFollow.visibility = View.VISIBLE
@@ -971,6 +909,8 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 holder.itemView.setOnClickListener {
                     openCategoryDetails(category)
                 }
+                // Held: a name cut short scrolls.
+                dev.xacnio.kciktv.mobile.ui.home.CardPreview.attachMarquee(holder.itemView, listOf(holder.name))
             }
             
             private fun updateHeartIcon(btn: android.widget.ImageButton, isFollowed: Boolean) {
@@ -979,7 +919,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                     btn.setColorFilter(Color.parseColor("#53FC18"))
                 } else {
                     btn.setImageResource(R.drawable.ic_heart_outline)
-                    btn.setColorFilter(Color.parseColor("#666666"))
+                    btn.setColorFilter(Color.parseColor("#E6FFFFFF"))
                 }
             }
 
@@ -1037,27 +977,24 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
     ) {
         if (recyclerView == null) return
         
-        // Responsive Layout based on available width
-        // Prefer explicit config if provided, layout update if stored, otherwise use current resources
         val currentConfig = config ?: lastConfiguration ?: activity.resources.configuration
         val screenWidthDp = currentConfig.screenWidthDp
         
         val spanCount = when {
-            screenWidthDp >= 840 -> 4 // Large Tablet / Desktop
-            screenWidthDp >= 580 -> 3 // Landscape Tablet / Large Phone Landscape
-            else -> if (isGrid) 2 else 1 // Phone Portrait: Respect user preference for Grid (2 cols)
+            screenWidthDp >= 840 -> 4
+            screenWidthDp >= 580 -> 3
+            else -> if (isGrid) 2 else 1 // user's grid choice applies on phones only
         }
         
-        // Determine layout manager
         val effectiveIsGrid = spanCount > 1
         
-        // Only re-create layout manager if type changes to prevent scroll reset
+        // Re-created only when the type changes, to keep the scroll position
         val currentLM = recyclerView.layoutManager
-        // Note: GridLayoutManager extends LinearLayoutManager, so we need explicit check
+        // GridLayoutManager extends LinearLayoutManager, hence the explicit checks
         val needsNewLM = when {
             effectiveIsGrid && currentLM !is GridLayoutManager -> true
             !effectiveIsGrid && (currentLM is GridLayoutManager || currentLM !is LinearLayoutManager) -> true
-            currentLM is GridLayoutManager && currentLM.spanCount != spanCount -> true // Span count changed
+            currentLM is GridLayoutManager && currentLM.spanCount != spanCount -> true
             currentLM == null -> true
             else -> false
         }
@@ -1072,7 +1009,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Set padding to match shimmer
+        // Padding matches the shimmer
         if (effectiveIsGrid) {
             recyclerView.setPadding(10.dpToPx(activity.resources), 0, 10.dpToPx(activity.resources), 80.dpToPx(activity.resources))
         } else {
@@ -1092,11 +1029,10 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             }
             
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-                // Use card layout for both modes if forced grid
                 val layoutRes = if (effectiveIsGrid) R.layout.item_following_channel_card else R.layout.item_following_channel_card
                 val view = activity.layoutInflater.inflate(layoutRes, parent, false)
                 
-                // Add margins for grid view to match shimmer (6dp all sides)
+                // 6dp margins all around, like the shimmer
                 if (effectiveIsGrid) {
                     val params = view.layoutParams as? RecyclerView.LayoutParams
                         ?: RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1122,7 +1058,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
 
                 val defaultThumb = dev.xacnio.kciktv.shared.util.Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
 
-                // Only reload if URL changed
                 if (holder.thumbnail.tag != thumbnailUrl) {
                     holder.thumbnail.tag = thumbnailUrl
                     val factory = com.bumptech.glide.request.transition.DrawableCrossFadeFactory.Builder().setCrossFadeEnabled(true).build()
@@ -1135,7 +1070,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                         .into(holder.thumbnail)
                 }
 
-                // Only reload profile pic if URL changed
                 if (holder.profilePic.tag != profileUrl) {
                     holder.profilePic.tag = profileUrl
                     Glide.with(holder.itemView.context)
@@ -1156,8 +1090,8 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 holder.tagsContainer?.let { container ->
                     container.removeAllViews()
                     channel.language?.let { lang ->
-                        val tagView = activity.layoutInflater.inflate(R.layout.item_tag, container, false) as TextView
-                        tagView.text = activity.getLanguageName(lang).uppercase()
+                        val tagView = activity.layoutInflater.inflate(R.layout.item_tag_chip, container, false) as TextView
+                        tagView.text = activity.getLanguageName(lang)
                         container.addView(tagView)
                     }
                 }
@@ -1167,19 +1101,11 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                     activity.streamFeedManager.openFeedFromBrowse(channels, position, sortContext, categoryIdContext, cursorProvider(), categoryNameContext)
                 }
                 
-                holder.itemView.setOnLongClickListener {
-                    // Open directly in main player
-                    // Set flag to return to category details after player closes
-                    if (isCategoryDetailsVisible) {
-                        activity.returnToCategoryDetails = true
-                    }
-                    binding.categoryDetailsContainer.root.visibility = View.GONE
-                    binding.browseScreenContainer.root.visibility = View.GONE
-                    activity.openChannel(channel)
-                    true
-                }
+                // Held: the live preview plays on the thumbnail; a tap opens the feed.
+                holder.itemView.setOnLongClickListener(null)
+                holder.itemView.isLongClickable = false
+                dev.xacnio.kciktv.mobile.ui.home.CardPreview.attach(holder.itemView, holder.thumbnail, listOf(holder.streamerName, holder.username, holder.category)) { channel.id.toLongOrNull() }
                 
-                // Profile pic click opens channel profile
                 holder.profilePic.setOnClickListener {
                     activity.channelProfileManager.openChannelProfile(channel.slug)
                 }
@@ -1188,7 +1114,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         
         recyclerView.adapter = browseLiveAdapter
         
-        // Increase view cache to prevent re-binding when scrolling back
+        // Big cache avoids re-binding when scrolling back
         recyclerView.setItemViewCacheSize(20)
         
         recyclerView.clearOnScrollListeners()
@@ -1222,7 +1148,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
     ) {
         returnToDropsOnClose = returnToDrops
 
-        // Capture previous screen state if fresh open
         if (!isCategoryDetailsVisible) {
             val isHomeVisible = binding.homeScreenContainer.root.visibility == View.VISIBLE
             val isFollowingVisible = binding.followingScreenContainer.root.visibility == View.VISIBLE
@@ -1237,21 +1162,21 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         
         android.util.Log.d("BrowseManager", "openCategoryDetails: category=${category.name}, fromHome=$fromHome, prevContainer=$previousContainerId")
         
-        // Use cached category entirely if available to keep UI stable (prevents viewers/followers jump)
+        // The cached category keeps viewers/followers from jumping
         val workingCategory = categoryCache[category.slug] ?: category
 
         val isTablet = activity.resources.getBoolean(R.bool.is_tablet)
         isCategoryGridMode = if (isTablet) true else (prefs.mobileLayoutMode == "grid")
 
         isCategoryDetailsVisible = true
-        categoryDetailsOpenedFromHome = fromHome // Keep for now
+        categoryDetailsOpenedFromHome = fromHome
         activity.setCurrentScreen(MobilePlayerActivity.AppScreen.CATEGORY_DETAILS)
         
         binding.categoryDetailsContainer.root.visibility = View.VISIBLE
         binding.browseScreenContainer.root.visibility = View.GONE
         binding.homeScreenContainer.root.visibility = View.GONE
         binding.followingScreenContainer.root.visibility = View.GONE
-        binding.mobileHeader.visibility = View.GONE // Hide header in category details
+        binding.mobileHeader.visibility = View.GONE
         
         setupCategoryStreamsShimmer(isCategoryGridMode)
         binding.categoryDetailsContainer.categoryDetailsShimmer.root.visibility = View.VISIBLE
@@ -1269,22 +1194,38 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             activity.getString(R.string.viewer_count_label, viewers)
         }
         binding.categoryDetailsContainer.categoryStats.text = initialStats
-        
+        bindCategoryStatChips(
+            viewers,
+            workingCategory.followersCount?.let { activity.formatViewerCount(it.toLong()) }
+        )
+
         openedCategory = workingCategory
-        currentCategorySort = "featured" // Reset sort on fresh open
+        currentCategorySort = "featured"
         // setupCategoryTabs() selects the Drops tab when set
         categoryDropsOnly = dropsOnly
         categoryHasDrops = dropsOnly
         checkCategoryDrops(workingCategory.id)
 
-        // loadCategoryStreams() is handled by the block check below
-        
+        // The cover: sharp as the poster, blurred as the backdrop behind the header
         val bannerUrl = category.banner?.src
+        val coverView = binding.categoryDetailsContainer.categoryCover
+        val backdropView = binding.categoryDetailsContainer.categoryBanner
         if (!bannerUrl.isNullOrEmpty()) {
-             Glide.with(activity).load(bannerUrl).into(binding.categoryDetailsContainer.categoryBanner)
+             Glide.with(activity).load(bannerUrl).into(coverView)
+             Glide.with(activity).load(bannerUrl)
+                 .transform(
+                     com.bumptech.glide.load.resource.bitmap.CenterCrop(),
+                     jp.wasabeef.glide.transformations.BlurTransformation(25, 4)
+                 )
+                 .into(backdropView)
+        } else {
+             // Don't keep the previous category's cover
+             Glide.with(activity).clear(coverView)
+             Glide.with(activity).clear(backdropView)
+             coverView.setImageDrawable(null)
+             backdropView.setImageDrawable(null)
         }
         
-        // Initial Follow State from Cache
         val isFollowedKnown = isFollowedCategoriesFetched
         if (isFollowedKnown) {
             val followed = followedCategorySlugs.contains(workingCategory.slug)
@@ -1292,16 +1233,14 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             binding.categoryDetailsContainer.categoryFollowButton.isEnabled = true
             binding.categoryDetailsContainer.categoryFollowLoading.visibility = View.GONE
         } else {
-            // Reset Follow Button to loading state
             binding.categoryDetailsContainer.categoryFollowButton.apply {
                 isEnabled = false
                 text = ""
-                setBackgroundColor(Color.parseColor("#333333"))
+                setBackgroundColor(Color.parseColor("#21FFFFFF"))
             }
             binding.categoryDetailsContainer.categoryFollowLoading.visibility = View.VISIBLE
         }
         
-        // Setup Block Button
         val blockBtn = binding.categoryDetailsContainer.categoryBlockButton
         val isBlocked = prefs.isCategoryBlocked(category.name)
         updateBlockButtonState(isBlocked)
@@ -1329,16 +1268,13 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Add Filter Button
         addCategoryFilterButton()
         
-        // Check Follow Status
         checkCategoryFollowStatus(category.slug)
 
-        // Setup Tabs
         setupCategoryTabs(category.slug)
 
-        // FINAL UI check for blocked state to ensure it overrides tabs/shimmer defaults
+        // Last, so the blocked state overrides tab/shimmer defaults
         if (prefs.isCategoryBlocked(category.name)) {
             applyCategoryBlockedUi(true)
         }
@@ -1358,9 +1294,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 val details = detailsResult.getOrNull()
                 
                 withContext(Dispatchers.Main) {
-                     // Details logic
                      if (details != null) {
-                        // Cache for next time
                         categoryCache[category.slug] = details
                         
                          val viewersStr = activity.formatViewerCount(details.viewers.toLong())
@@ -1371,10 +1305,14 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                             activity.getString(R.string.viewer_count_label, viewersStr)
                         }
                         binding.categoryDetailsContainer.categoryStats.text = text
+                        bindCategoryStatChips(
+                            viewersStr,
+                            details.followersCount?.let { activity.formatViewerCount(it.toLong()) }
+                        )
                      }
                 }
             } catch (e: Exception) {
-                // Ignore details error, main content handled by loadCategoryStreams
+                // Details are optional; loadCategoryStreams handles the main content
             }
         }
     }
@@ -1398,13 +1336,26 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             CATEGORY_TAB_CLIPS to container.tabClips,
             CATEGORY_TAB_DROPS to container.tabDrops
         ).forEach { (index, tab) ->
+            // The selected tab: a light capsule inside the glass segmented control (as on Browse)
             if (index == currentCategoryTab) {
-                tab.setTextColor(Color.parseColor("#53FC18"))
-                tab.setBackgroundResource(R.drawable.bg_item_ripple)
+                tab.setTextColor(Color.WHITE)
+                tab.setBackgroundResource(R.drawable.bg_tab_lens)
             } else {
-                tab.setTextColor(Color.parseColor("#888888"))
+                tab.setTextColor(Color.parseColor("#8C9099"))
                 tab.background = null
             }
+        }
+    }
+
+    /** The header's glass stat chips: viewers always, followers when known. */
+    private fun bindCategoryStatChips(viewers: String, followers: String?) {
+        val container = binding.categoryDetailsContainer
+        container.categoryViewersChip.text = activity.getString(R.string.viewer_count_label, viewers)
+        if (followers != null) {
+            container.categoryFollowersChip.text = activity.getString(R.string.category_followers_chip, followers)
+            container.categoryFollowersChip.visibility = View.VISIBLE
+        } else {
+            container.categoryFollowersChip.visibility = View.GONE
         }
     }
 
@@ -1439,7 +1390,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
     fun closeCategoryDetails() {
         android.util.Log.d("BrowseManager", "closeCategoryDetails: prevContainer=$previousContainerId")
         
-        // Reset flag since we are closing it
         activity.returnToCategoryDetails = false
         
         isCategoryDetailsVisible = false
@@ -1493,19 +1443,16 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         }
         if (binding.browseScreenContainer.root.visibility == View.VISIBLE) {
             
-            // Update Live Channels Grid
             if (currentBrowseTab == 0 && browseLiveChannelsList.isNotEmpty()) {
                 val recycler = binding.browseScreenContainer.browseLiveChannelsRecycler
                 setupBrowseChannelAdapter(recycler, browseLiveChannelsList, isBrowseGridMode, currentBrowseLiveSort, null, null, { nextBrowseLiveCursor }, config)
             }
             
-            // Update Clips Grid (delegated to clips manager)
             if (currentBrowseTab == 2) {
                 activity.browseClipsManager.updateLayout(config)
             }
         }
         
-        // Also update Category Details if visible
         if (isCategoryDetailsVisible && binding.categoryDetailsContainer.root.visibility == View.VISIBLE) {
             if (isCategoryStreamsTab && currentCategoryChannels.isNotEmpty()) {
                 val recycler = binding.categoryDetailsContainer.categoryStreamsRecycler
@@ -1521,21 +1468,20 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
          val recycler = binding.categoryDetailsContainer.categoryClipsRecycler
          if (recycler.adapter == null && categoryClipsList.isEmpty()) return
          
-         // Responsive Layout based on available width
          val currentConfig = config ?: lastConfiguration ?: activity.resources.configuration
          val screenWidthDp = currentConfig.screenWidthDp
         
         val spanCount = when {
-            screenWidthDp >= 840 -> 4 // Large Tablet / Desktop
-            screenWidthDp >= 580 -> 3 // Landscape Tablet / Large Phone Landscape
-            else -> if (isCategoryGridMode) 2 else 1 // Phone Portrait: Respect user preference for Grid (2 cols)
+            screenWidthDp >= 840 -> 4
+            screenWidthDp >= 580 -> 3
+            else -> if (isCategoryGridMode) 2 else 1 // user's grid choice applies on phones only
         }
         
         val effectiveIsGrid = spanCount > 1
         
-        // Only re-create layout manager if type changes
+        // Re-created only when the type changes
         val currentLM = recycler.layoutManager
-        // Note: GridLayoutManager extends LinearLayoutManager, so we need explicit check
+        // GridLayoutManager extends LinearLayoutManager, hence the explicit checks
         val needsNewLM = when {
             effectiveIsGrid && currentLM !is GridLayoutManager -> true
             !effectiveIsGrid && (currentLM is GridLayoutManager || currentLM !is LinearLayoutManager) -> true
@@ -1554,7 +1500,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Update padding
         if (effectiveIsGrid) {
             recycler.setPadding(8.dpToPx(activity.resources), 8.dpToPx(activity.resources), 8.dpToPx(activity.resources), 80.dpToPx(activity.resources))
         } else {
@@ -1562,10 +1507,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         }
         recycler.clipToPadding = false
         
-        // Update adapter if needed (to change view types?)
-        // The adapter might need to be notified or re-set to pick up the grid/list view type change if it handles it.
-        // ChannelClipAdapter usually handles view type in onBind or getItemViewType.
-        // If it supports switching, we might need to tell it.
         categoryClipsAdapter?.updateData(categoryClipsList, effectiveIsGrid)
     }
 
@@ -1573,7 +1514,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         val followBtn = binding.categoryDetailsContainer.categoryFollowButton
         val loading = binding.categoryDetailsContainer.categoryFollowLoading
         
-        // Show loading only if we don't know the status yet
         if (!isFollowedCategoriesFetched) {
             followBtn.isEnabled = false
             followBtn.text = ""
@@ -1597,7 +1537,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             val followedList = result.getOrNull()
             
             if (followedList != null) {
-                // Update Global Cache
                 followedCategorySlugs.clear()
                 followedCategorySlugs.addAll(followedList.map { it.slug })
                 isFollowedCategoriesFetched = true
@@ -1622,13 +1561,17 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
     private fun updateFollowButtonState(isFollowed: Boolean) {
         val followBtn = binding.categoryDetailsContainer.categoryFollowButton
         if (isFollowed) {
+             // Following: a glass pill with a light rim
              followBtn.text = activity.getString(R.string.unfollow)
-             followBtn.setBackgroundColor(Color.parseColor("#333333"))
+             followBtn.setBackgroundColor(Color.parseColor("#1FFFFFFF"))
+             followBtn.setStrokeColor(android.content.res.ColorStateList.valueOf(Color.parseColor("#29FFFFFF")))
              followBtn.setTextColor(Color.WHITE)
         } else {
+             // Follow: the solid accent pill
              followBtn.text = activity.getString(R.string.follow)
              followBtn.setBackgroundColor(Color.parseColor("#53FC18"))
-             followBtn.setTextColor(Color.BLACK)
+             followBtn.setStrokeColor(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT))
+             followBtn.setTextColor(Color.parseColor("#0B0C0E"))
         }
     }
 
@@ -1637,7 +1580,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         val loading = binding.categoryDetailsContainer.categoryFollowLoading
         
         followBtn.isEnabled = false
-        followBtn.text = "" // Hide text during action
+        followBtn.text = ""
         loading.visibility = View.VISIBLE
         
         activity.lifecycleScope.launch(Dispatchers.IO) {
@@ -1654,7 +1597,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                     }
                     activity.followingManager.loadFollowedCategories()
                 }.onFailure {
-                    updateFollowButtonState(currentStatus) // Revert state UI
+                    updateFollowButtonState(currentStatus)
                     Toast.makeText(activity, activity.getString(R.string.error_generic), Toast.LENGTH_SHORT).show()
                 }
             }
@@ -1667,14 +1610,12 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             // Keep content container visible (for header)
             container.categoryDetailsContent.visibility = View.VISIBLE
             
-            // Hide Tabs and Content
             container.categoryTabsContainer.visibility = View.GONE
             container.categoryStreamsRecycler.visibility = View.GONE
             container.categoryClipsRecycler.visibility = View.GONE
             container.categoryClipsShimmer.root.visibility = View.GONE
             container.categoryDetailsShimmer.root.visibility = View.GONE
             
-            // Show Blocked Message
             container.categoryEmptyState.visibility = View.VISIBLE
             container.emptyStateText.text = activity.getString(R.string.category_hidden_msg)
             container.emptyStateIcon.setImageResource(R.drawable.ic_block)
@@ -1697,15 +1638,22 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
     private fun updateBlockButtonState(isBlocked: Boolean) {
         val btn = binding.categoryDetailsContainer.categoryBlockButton
         if (isBlocked) {
+            // Hidden: a red-tinted glass pill (tap to show the category again)
+            val red = Color.parseColor("#FF6B6B")
             btn.text = activity.getString(R.string.category_hidden)
             btn.setIconResource(R.drawable.ic_visibility)
-            btn.setIconTint(android.content.res.ColorStateList.valueOf(Color.WHITE))
-            btn.setBackgroundColor(Color.parseColor("#FF5252")) 
+            btn.setIconTint(android.content.res.ColorStateList.valueOf(red))
+            btn.setTextColor(red)
+            btn.setBackgroundColor(Color.parseColor("#24FF5252"))
+            btn.setStrokeColor(android.content.res.ColorStateList.valueOf(Color.parseColor("#59FF5252")))
         } else {
+            // Hide: a plain glass pill
             btn.text = activity.getString(R.string.category_hide)
             btn.setIconResource(R.drawable.ic_block)
-            btn.setIconTint(android.content.res.ColorStateList.valueOf(Color.WHITE))
-            btn.setBackgroundColor(Color.parseColor("#333333"))
+            btn.setIconTint(android.content.res.ColorStateList.valueOf(Color.parseColor("#C7FFFFFF")))
+            btn.setTextColor(Color.WHITE)
+            btn.setBackgroundColor(Color.parseColor("#14FFFFFF"))
+            btn.setStrokeColor(android.content.res.ColorStateList.valueOf(Color.parseColor("#1FFFFFFF")))
         }
     }
 
@@ -1716,7 +1664,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             return
         }
 
-        val bottomSheet = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+        val bottomSheet = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_blocked_categories, null)
         bottomSheet.setContentView(view)
 
@@ -1740,7 +1688,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 val categoryName = blockedList[position]
                 holder.name.text = categoryName
                 
-                // Derive a potential slug for icon lookup
+                // A guessed slug for the icon lookup
                 val derivedSlug = categoryName.lowercase().replace(" ", "-").replace("&", "").replace(",", "").replace("--", "-")
                 holder.icon.setImageResource(CategoryUtils.getCategoryIcon(derivedSlug))
 
@@ -1757,7 +1705,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                         recycler.visibility = View.GONE
                     }
 
-                    // Refresh Browse data in background
                     when (currentBrowseTab) {
                         0 -> loadBrowseLiveChannels()
                         1 -> loadBrowseData()
@@ -1781,7 +1728,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         container.categoryClipsRecycler.visibility = View.GONE
         container.categoryEmptyState.visibility = View.GONE
 
-        // Reset clips state
         isClipsLoaded = false
         categoryClipsList.clear()
         if (categoryClipsAdapter != null) {
@@ -1832,7 +1778,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             // Clips
             container.categoryStreamsRecycler.visibility = View.GONE
             
-            // Check layout preference (Grid vs List)
             val isGrid = prefs.mobileLayoutMode == "grid"
             setupClipsLayoutManager(isGrid)
             setupClipsShimmer(isGrid)
@@ -1865,7 +1810,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         isCategoryClipsLoading = true
         
         if (!isLoadMore) {
-            // Reset pagination state for fresh load
             nextCategoryClipsCursor = null
             hasMoreCategoryClips = true
             categoryClipsList.clear()
@@ -1976,15 +1920,13 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             categoryClipsAdapter = dev.xacnio.kciktv.shared.ui.adapter.ChannelClipAdapter(
                 categoryClipsList, 
                 isGrid,
-                onItemClick = { clickedClip -> openCategoryClipFeed(clickedClip) },
-                onItemLongClick = { clickedClip -> openClipInPlayer(clickedClip) }
+                onItemClick = { clickedClip -> openCategoryClipFeed(clickedClip) }
             )
             recycler.adapter = categoryClipsAdapter
             
-            // Increase view cache to prevent re-binding when scrolling back
+            // Big cache avoids re-binding when scrolling back
             recycler.setItemViewCacheSize(20)
             
-            // Add scroll listener for infinite scroll
             recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     super.onScrolled(recyclerView, dx, dy)
@@ -1998,7 +1940,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                         else -> 0
                     }
                     
-                    // Load more only when at the very last item
                     if (lastVisibleItem >= totalItemCount - 1 && hasMoreCategoryClips && !isCategoryClipsLoading) {
                         openedCategory?.let { cat ->
                             binding.categoryDetailsContainer.categoryClipsLoadingMore.visibility = View.VISIBLE
@@ -2032,7 +1973,7 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                 isMature = false,
                 vodStartsAt = null,
                 vod = null,
-                category = null, // Could fill this if we have category info
+                category = null,
                 creator = clip.creator,
                 channel = clip.channel,
                 livestreamId = null,
@@ -2042,19 +1983,17 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
             )
         }
         
-        // Pass "view" and "day" as default sort for now
         activity.clipFeedManager.openFeed(playDetailsList, index, sort = "view", time = "day", initialCursor = null) 
     }
 
     private fun openClipInPlayer(clip: dev.xacnio.kciktv.shared.data.model.ChannelClip) {
         val channel = clip.channel ?: return
         
-        // Set flag to return to category details after player closes
         if (isCategoryDetailsVisible) {
             activity.returnToCategoryDetails = true
         }
         
-        // Hide browse/category views but keep state for returning
+        // Hidden, not destroyed, so returning keeps the state
         binding.categoryDetailsContainer.root.visibility = View.GONE
         binding.browseScreenContainer.root.visibility = View.GONE
         
@@ -2091,7 +2030,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
         }
         recycler.clipToPadding = false
         
-        // Update adapter if it exists to refresh view types
         if (categoryClipsAdapter != null) {
             setupCategoryClipsAdapter()
         }
@@ -2134,17 +2072,16 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
     private fun setupStreamsScrollListener() {
         val recyclerView = binding.categoryDetailsContainer.categoryStreamsRecycler
         
-        // Remove any existing scroll listeners to avoid duplicates
+        // Avoids duplicate listeners on re-setup
         recyclerView.clearOnScrollListeners()
         
-        // Increase view cache to prevent re-binding when scrolling back
+        // Big cache avoids re-binding when scrolling back
         recyclerView.setItemViewCacheSize(20)
         
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 super.onScrolled(recyclerView, dx, dy)
                 
-                // Only trigger load more when scrolling down
                 if (dy <= 0) return
                 
                 val layoutManager = recyclerView.layoutManager
@@ -2155,7 +2092,6 @@ class BrowseManager(private val activity: MobilePlayerActivity) {
                     else -> 0
                 }
                 
-                // Load more when 3 items remaining (smoother experience)
                 val threshold = 3
                 if (lastVisibleItem >= totalItemCount - threshold && 
                     totalItemCount > 0 && 

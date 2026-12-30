@@ -1,12 +1,3 @@
-/**
- * File: CollectiblesAdapter.kt
- *
- * Description: RecyclerView adapter for the Collectibles page — renders the intro/inventory
- * header, per-group section headers, and the card grid itself as one flat, recycling list.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.collectibles
 
 import android.graphics.drawable.Drawable
@@ -27,7 +18,9 @@ import dev.xacnio.kciktv.shared.util.CardImageUrl
 
 class CollectiblesAdapter(
     private val onSortClick: (View) -> Unit,
-    private val onCardClick: (CollectibleCard) -> Unit
+    private val onCardClick: (CollectibleCard) -> Unit,
+    private val onFilter: (ownedOnly: Boolean) -> Unit = {},
+    private val rarityName: (String) -> String = { it }
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     companion object {
@@ -37,9 +30,9 @@ class CollectiblesAdapter(
     }
 
     sealed class Item {
-        /** Intro blurb + "x of y Unlocked" summary + the sort control. */
-        data class Inventory(val unlocked: Int, val total: Int, val sortLabel: String) : Item()
-        data class Section(val title: String, val unlocked: Int, val total: Int) : Item()
+        data class Inventory(val unlocked: Int, val total: Int, val sortLabel: String, val ownedOnly: Boolean = false) : Item()
+        /** `tint`: the rarity's colour when grouped by rarity (a dot before the title). */
+        data class Section(val title: String, val unlocked: Int, val total: Int, val tint: Int? = null) : Item()
         data class Card(val card: CollectibleCard) : Item()
     }
 
@@ -51,7 +44,6 @@ class CollectiblesAdapter(
         notifyDataSetChanged()
     }
 
-    /** Full-span rows (everything except the cards themselves). */
     fun isFullSpan(position: Int): Boolean = getItemViewType(position) != TYPE_CARD
 
     override fun getItemCount(): Int = items.size
@@ -83,25 +75,45 @@ class CollectiblesAdapter(
         private val count: TextView = itemView.findViewById(R.id.collectiblesInventoryCount)
         private val sortButton: View = itemView.findViewById(R.id.collectiblesSortButton)
         private val sortLabel: TextView = itemView.findViewById(R.id.collectiblesSortLabel)
+        private val percent: TextView = itemView.findViewById(R.id.collectiblesInventoryPercent)
+        private val progress: android.widget.ProgressBar = itemView.findViewById(R.id.collectiblesInventoryProgress)
+        private val filterAll: TextView = itemView.findViewById(R.id.collectiblesFilterAll)
+        private val filterOwned: TextView = itemView.findViewById(R.id.collectiblesFilterOwned)
 
         fun bind(item: Item.Inventory) {
-            count.text = itemView.context.getString(
-                R.string.collectibles_unlocked_count, item.unlocked, item.total
-            )
+            val ctx = itemView.context
+            count.text = ctx.getString(R.string.collectibles_unlocked_count, item.unlocked, item.total)
+            val share = if (item.total > 0) item.unlocked.toFloat() / item.total else 0f
+            percent.text = "${(share * 100).toInt()}%"
+            progress.progress = (share * 1000).toInt()
             sortLabel.text = item.sortLabel
             sortButton.setOnClickListener { onSortClick(sortButton) }
+            filterAll.text = "${ctx.getString(R.string.clip_filter_all)} · ${item.total}"
+            filterOwned.text = "${ctx.getString(R.string.collectibles_group_unlocked)} · ${item.unlocked}"
+            filterAll.isSelected = !item.ownedOnly
+            filterOwned.isSelected = item.ownedOnly
+            filterAll.setOnClickListener { if (item.ownedOnly) onFilter(false) }
+            filterOwned.setOnClickListener { if (!item.ownedOnly) onFilter(true) }
         }
     }
 
     inner class SectionViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val title: TextView = itemView.findViewById(R.id.collectibleSectionTitle)
         private val subtitle: TextView = itemView.findViewById(R.id.collectibleSectionSubtitle)
+        private val dot: View = itemView.findViewById(R.id.collectibleSectionDot)
 
         fun bind(item: Item.Section) {
             title.text = item.title
-            subtitle.text = itemView.context.getString(
-                R.string.collectibles_unlocked_count, item.unlocked, item.total
-            )
+            subtitle.text = "${item.unlocked}/${item.total}"
+            if (item.tint != null) {
+                dot.visibility = View.VISIBLE
+                dot.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(item.tint)
+                }
+            } else {
+                dot.visibility = View.GONE
+            }
         }
     }
 
@@ -109,11 +121,38 @@ class CollectiblesAdapter(
         private val image: ImageView = itemView.findViewById(R.id.collectibleCardImage)
         private val lockBadge: View = itemView.findViewById(R.id.collectibleLockBadge)
         private val shimmer: View = itemView.findViewById(R.id.collectibleShimmer)
+        private val box: View = itemView.findViewById(R.id.collectibleCardBox)
+        private val rarityRow: View = itemView.findViewById(R.id.collectibleRarityRow)
+        private val rarityDot: View = itemView.findViewById(R.id.collectibleRarityDot)
+        private val rarityText: TextView = itemView.findViewById(R.id.collectibleRarityName)
 
         fun bind(card: CollectibleCard) {
-            // Cards you don't own are dimmed and get a lock badge, matching Kick's own grid.
-            image.alpha = if (card.owned) 1.0f else 0.35f
+            val d = itemView.resources.displayMetrics.density
+            val tint = RarityColors.of(card.rarity)
+            // Owned: edged in its rarity's colour. Not owned: faded to grey under a "Locked" pill.
+            box.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 12 * d
+                setColor(0x38000000)
+                setStroke((2 * d).toInt(), if (card.owned) (tint and 0x00FFFFFF) or (0x99 shl 24) else 0x14FFFFFF)
+            }
+            image.alpha = if (card.owned) 1.0f else 0.3f
+            image.colorFilter = if (card.owned) null else android.graphics.ColorMatrixColorFilter(
+                android.graphics.ColorMatrix().apply { setSaturation(0f) }
+            )
             lockBadge.visibility = if (card.owned) View.GONE else View.VISIBLE
+
+            val rarity = card.rarity.orEmpty()
+            if (rarity.isEmpty()) {
+                rarityRow.visibility = View.GONE
+            } else {
+                rarityRow.visibility = View.VISIBLE
+                rarityDot.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(tint)
+                }
+                rarityText.text = rarityName(rarity)
+                rarityText.setTextColor(if (card.owned) tint else 0xFF8C9099.toInt())
+            }
 
             // Reset per-bind: this holder may be recycled from an already-loaded card.
             shimmer.visibility = View.VISIBLE

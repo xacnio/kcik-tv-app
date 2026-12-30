@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="max_content_width">10000dp</dimen>
+    <!-- Liquid glass bottom bar -->
+    <dimen name="glass_nav_height">56dp</dimen>
+    <dimen name="glass_nav_tab_width">66dp</dimen>
 </resources>

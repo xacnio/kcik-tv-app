@@ -1,13 +1,3 @@
-/**
- * File: HoldBubbleView.kt
- *
- * Description: A circular hover that grows from a touch point. Driven externally via [radius];
- * it runs no animation of its own. Used as a hold-to-confirm indicator — once the bubble covers
- * the view, the hold has completed.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.widget
 
 import android.content.Context

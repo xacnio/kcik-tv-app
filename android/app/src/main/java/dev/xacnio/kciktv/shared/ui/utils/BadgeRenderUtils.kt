@@ -1,11 +1,3 @@
-/**
- * File: BadgeRenderUtils.kt
- *
- * Description: Utility helper class providing static methods for Badge Render.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.utils
 
 import android.content.Context
@@ -19,9 +11,6 @@ import dev.xacnio.kciktv.shared.data.model.ChannelUserBadge
 import dev.xacnio.kciktv.shared.data.model.ChatBadgeV2
 import dev.xacnio.kciktv.shared.ui.utils.ApngBadgeManager
 
-/**
- * Utility object for rendering chat badges into views
- */
 object BadgeRenderUtils {
 
     /** Gift-count thresholds, descending, so the first match is the highest tier reached. */
@@ -44,19 +33,10 @@ object BadgeRenderUtils {
     }
 
 
-    /**
-     * Renders a single badge into the container with optional inactive styling
-     * 
-     * @param context Android context for creating views and loading resources
-     * @param container The LinearLayout container to add the badge to
-     * @param badge The badge data to render
-     * @param size Size in pixels for the badge icon
-     * @param margin Right margin in pixels between badges
-     * @param subscriberBadges Map of months to subscriber badge URLs for the current channel
-     */
+    /** [subscriberBadges]: months -> badge URL for the current channel. */
     fun renderSingleBadgeIntoSheet(
         context: Context,
-        container: LinearLayout?,
+        container: android.view.ViewGroup?,
         badge: ChannelUserBadge,
         size: Int,
         margin: Int,
@@ -103,7 +83,7 @@ object BadgeRenderUtils {
                             imageView.setImageDrawable(drawable)
                             (drawable as? android.graphics.drawable.Animatable)?.start()
                         } else {
-                            // APNG failed, fall back to Glide static load
+                            // Not an APNG: static Glide load
                             Glide.with(context).load(badgeUrl).into(imageView)
                         }
                     }
@@ -120,7 +100,7 @@ object BadgeRenderUtils {
     /** Renders one badges_v2 entry. Split out so badges can be merged with the v1 list and sorted together. */
     fun renderSingleBadgeV2IntoSheet(
         context: Context,
-        container: LinearLayout?,
+        container: android.view.ViewGroup?,
         badge: ChatBadgeV2,
         size: Int,
         margin: Int
@@ -153,13 +133,10 @@ object BadgeRenderUtils {
         }
     }
 
-    /**
-     * Renders a chat sender's badges into [container], clearing it first so it is safe to
-     * call from a recycled list row. Same v2-then-v1 ordering the chat lines use.
-     */
+    /** Clears [container] first (safe for recycled rows); same v2-then-v1 order as chat lines. */
     fun renderChatSenderBadges(
         context: Context,
-        container: LinearLayout?,
+        container: android.view.ViewGroup?,
         badges: List<dev.xacnio.kciktv.shared.data.model.ChatBadge>?,
         badgesV2: List<ChatBadgeV2>?,
         size: Int,
@@ -195,7 +172,7 @@ object BadgeRenderUtils {
     /** Renders v1 and v2 badges as one row, interleaved and ordered by sort_order across both lists. */
     fun renderAllBadgesIntoSheet(
         context: Context,
-        container: LinearLayout?,
+        container: android.view.ViewGroup?,
         badges: List<ChannelUserBadge>?,
         badgesV2: List<ChatBadgeV2>?,
         size: Int,

@@ -2,22 +2,30 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="60dp"
+    android:layout_height="wrap_content"
+    android:minHeight="62dp"
     android:background="@drawable/bg_item_ripple"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="20dp">
+    android:paddingStart="14dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="10dp">
 
     <ImageView
         android:id="@+id/settingIcon"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        app:tint="#888888" />
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:importantForAccessibility="no"
+        android:padding="8dp"
+        android:background="@drawable/bg_settings_icon_tile"
+        app:tint="#E6FFFFFF" />
 
     <TextView
         android:id="@+id/settingEmojiIcon"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="@drawable/bg_settings_icon_tile"
         android:gravity="center"
         android:textSize="18sp"
         android:visibility="gone" />
@@ -25,31 +33,36 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="14dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/settingTitle"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
             android:textColor="#FFFFFF"
             android:textSize="15sp" />
 
         <TextView
             android:id="@+id/settingSubtitle"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#888888"
-            android:textSize="13sp"
+            android:layout_marginTop="2dp"
+            android:lineSpacingExtra="1.5dp"
+            android:textColor="#8C9099"
+            android:textSize="12.5sp"
             android:visibility="gone" />
     </LinearLayout>
 
     <ImageView
         android:id="@+id/settingChevron"
-        android:layout_width="20dp"
-        android:layout_height="20dp"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="8dp"
         android:src="@drawable/ic_chevron_right"
-        app:tint="#555555" />
+        app:tint="#4DFFFFFF" />
 
 </LinearLayout>

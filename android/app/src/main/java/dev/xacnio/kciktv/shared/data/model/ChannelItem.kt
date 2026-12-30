@@ -1,11 +1,3 @@
-/**
- * File: ChannelItem.kt
- *
- * Description: Implementation of Channel Item functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import android.os.Parcelable
@@ -16,9 +8,6 @@ import java.util.Locale
 import dev.xacnio.kciktv.shared.data.model.ChannelDetailResponse
 import dev.xacnio.kciktv.shared.data.model.ChannelItem
 
-/**
- * Simplified channel model used within the app
- */
 @Parcelize
 data class ChannelItem(
     val id: String,
@@ -41,7 +30,7 @@ data class ChannelItem(
     val livestreamId: Long? = null,
     val categoryId: Long? = null,
     val livestreamSlug: String? = null,
-    val chatroomId: Long? = null  // Chatroom ID for chat history API
+    val chatroomId: Long? = null
 ) : Parcelable {
     companion object {
         fun fromLiveStreamItem(item: LiveStreamItem): ChannelItem {
@@ -52,7 +41,6 @@ data class ChannelItem(
             val categorySlug = item.category?.slug ?: item.categories?.firstOrNull()?.slug
             val viewerCount = if (item.viewerCount > 0) item.viewerCount else (item.viewers ?: 0)
             
-            // Try to parse startTime if available
             val startTime = item.startTime?.let { dateStr ->
                 try {
                     val cleaned = if (dateStr.contains(".")) dateStr.substringBefore(".") + "Z" else dateStr
@@ -77,7 +65,7 @@ data class ChannelItem(
                 viewerCount = viewerCount,
                 thumbnailUrl = getBestImageUrl(item.thumbnail?.src, item.thumbnail?.srcset),
                 profilePicUrl = profilePicUrl,
-                playbackUrl = null, // Will be fetched separately from API
+                playbackUrl = null, // fetched separately
                 categoryName = categoryName,
                 categorySlug = categorySlug,
                 language = item.language,
@@ -94,7 +82,7 @@ data class ChannelItem(
 
         fun fromFollowedChannelItem(item: FollowedChannelItem): ChannelItem {
             return ChannelItem(
-                id = item.channelSlug, // Use slug if there is no string id in API
+                id = item.channelSlug, // followed API has no channel id
                 slug = item.channelSlug,
                 username = item.userUsername,
                 title = item.sessionTitle,
@@ -103,11 +91,11 @@ data class ChannelItem(
                 profilePicUrl = item.profilePicture,
                 playbackUrl = null,
                 categoryName = item.categoryName,
-                categorySlug = null, // Not available in followed API directly yet
-                language = null, // V2 API doesn't provide language info
+                categorySlug = null,
+                language = null,
                 isLive = item.isLive,
-                isMature = false, // Not available in followed-page API at the moment
-                verified = false, // Not available in this API
+                isMature = false,
+                verified = false,
                 offlineBannerUrl = null,
                 tags = null,
                 categoryId = null
@@ -136,7 +124,6 @@ data class ChannelItem(
                     ?: "https://kick.com/img/default-channel-banners/offline-banner.webp",
                 startTimeMillis = ls?.startTime?.let { dateStr ->
                     try {
-                        // Format: "2026-01-12 13:51:16"
                         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
                         sdf.timeZone = TimeZone.getTimeZone("UTC")
                         sdf.parse(dateStr)?.time
@@ -150,9 +137,7 @@ data class ChannelItem(
             )
         }
 
-        /**
-         * Parses Kick's srcset and returns the last (usually smallest/optimized) URL
-         */
+        /** Takes the last srcset entry (usually Kick's smallest/optimized one). */
         fun getBestImageUrl(src: String?, srcset: String?): String? {
             if (srcset.isNullOrEmpty()) return src
             return try {
@@ -168,27 +153,15 @@ data class ChannelItem(
         }
     }
     
-     /**
-     * Returns the HLS stream URL
-     */
     fun getStreamUrl(): String? {
         return playbackUrl
     }
 
-    /**
-     * Returns the profile picture URL or a consistent default one if null
-     */
     fun getEffectiveProfilePicUrl(): String {
         if (!profilePicUrl.isNullOrEmpty()) return profilePicUrl
-        // Use a consistent default avatar based on username string hash (1-6)
-        val hash = username.hashCode()
-        val index = (if (hash < 0) -hash else hash) % 6 + 1
-        return "https://kick.com/img/default-profile-pictures/default-avatar-$index.webp"
+        return uniffi.kciktv_mobile.defaultAvatarUrl(username)
     }
 
-    /**
-     * Returns the offline banner URL or a default Kick banner if null
-     */
     fun getEffectiveOfflineBannerUrl(): String {
         if (!offlineBannerUrl.isNullOrEmpty()) return offlineBannerUrl
         return "https://kick.com/img/default-channel-banners/offline-banner.webp"

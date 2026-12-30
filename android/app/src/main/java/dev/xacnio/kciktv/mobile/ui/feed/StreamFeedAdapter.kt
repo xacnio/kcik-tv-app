@@ -1,13 +1,3 @@
-/**
- * File: StreamFeedAdapter.kt
- *
- * Description: RecyclerView Adapter for the vertical Stream Feed.
- * It manages the display of live stream previews, binding video players to SurfaceTextures,
- * and handling user interactions such as mute, follow, and channel navigation within the feed.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.feed
 
 import android.graphics.Bitmap
@@ -100,7 +90,7 @@ class StreamFeedAdapter(
 
     override fun onBindViewHolder(holder: StreamViewHolder, position: Int, payloads: MutableList<Any>) {
         if (payloads.contains("MUTE_UPDATE")) {
-            // Mute state updated - visual indicator shown on tap instead
+            // The indicator shows on tap instead
         } else {
             super.onBindViewHolder(holder, position, payloads)
         }
@@ -119,49 +109,53 @@ class StreamFeedAdapter(
         private var videoWidth = 0
         private var videoHeight = 0
         
-        // TextureView callback
         private val surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                 val s = Surface(surface)
                 currentSurface = s
                 currentPlayer?.let { player ->
                     player.setSurface(s)
-                    // Ensure texture is visible when surface becomes available
                     binding.feedPlayerTexture.alpha = 1f
                 }
             }
 
             override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-                // Handle resize if needed
             }
 
             override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                // Return false to keep the SurfaceTexture alive
-                // This prevents video freeze when views are recycled during scroll
-                // We'll manually clean up in detachPlayer()
+                // false keeps the SurfaceTexture alive across recycling (no freeze); detachPlayer() releases it
                 return false
             }
 
             override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                // Frame updated - player is rendering
             }
         }
 
+        /** The glass buttons blur the video and the blurred thumbnail behind them. */
+        private fun wireGlass(video: View) {
+            val under = { listOf<View>(video, binding.backgroundImage) }
+            fun walk(v: View) {
+                if (v is dev.xacnio.kciktv.mobile.ui.glass.GlassHost) v.glass.sources = under
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(binding.root)
+            // Those on the video itself: the frame under them (the video is their parent)
+            val frame = { listOf<View>(binding.feedPlayerTexture, binding.lastFrameImage) }
+            (binding.visualMuteIndicator as? dev.xacnio.kciktv.mobile.ui.glass.GlassHost)?.glass?.sources = frame
+            (binding.playIcon as? dev.xacnio.kciktv.mobile.ui.glass.GlassHost)?.glass?.sources = frame
+        }
+
         init {
+            wireGlass(binding.streamPreviewContainer)
             binding.feedPlayerTexture.surfaceTextureListener = surfaceTextureListener
         }
         
-        /**
-         * Applies width constraint for tablet/portrait mode.
-         * In portrait orientation or on tablets (600dp+), the feed content
-         * is centered and constrained to 9:16 aspect ratio for optimal vertical video viewing.
-         */
+        /** In landscape and on portrait tablets the feed is constrained to 9:16, centered. */
         fun applyFeedWidthConstraint(parentWidth: Int = -1, parentHeight: Int = -1) {
             val context = binding.root.context
             val resources = context.resources
             val displayMetrics = resources.displayMetrics
             
-            // Use provided dimensions, or fallback to rootView/displayMetrics
             var screenWidth = parentWidth
             var screenHeight = parentHeight
             
@@ -177,7 +171,6 @@ class StreamFeedAdapter(
 
             val isPortrait = screenHeight > screenWidth
             
-            // Check if tablet (sw600dp+)
             val sw600dp = (600 * displayMetrics.density).toInt()
             val minDimension = minOf(screenWidth, screenHeight)
             val isTablet = minDimension >= sw600dp
@@ -186,19 +179,16 @@ class StreamFeedAdapter(
             val params = wrapper.layoutParams as? FrameLayout.LayoutParams ?: return
             
             if (!isPortrait) {
-                // Landscape mode (Any device): constrain width to 9:16 ratio based on screen height
                 val maxWidth = (screenHeight * 9f / 16f).toInt()
                 params.width = minOf(maxWidth, screenWidth)
                 params.height = FrameLayout.LayoutParams.MATCH_PARENT
                 params.gravity = android.view.Gravity.CENTER
             } else if (isTablet) {
-                // Portrait mode on tablet: constrain width to 9:16 ratio based on screen height
                 val maxWidth = (screenHeight * 9f / 16f).toInt()
                 params.width = minOf(maxWidth, screenWidth)
                 params.height = FrameLayout.LayoutParams.MATCH_PARENT
                 params.gravity = android.view.Gravity.CENTER
             } else {
-                // Portrait Phone: use full width
                 params.width = FrameLayout.LayoutParams.MATCH_PARENT
                 params.height = FrameLayout.LayoutParams.MATCH_PARENT
                 params.gravity = android.view.Gravity.CENTER
@@ -210,14 +200,11 @@ class StreamFeedAdapter(
         fun bind(stream: ChannelItem) {
             val context = binding.root.context
             
-            // Apply tablet/portrait width constraint for vertical feed
             applyFeedWidthConstraint()
 
-            // Load blurred background
             val defaultThumb = Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
             val thumbUrl = stream.thumbnailUrl ?: defaultThumb
             
-            // Check aspect ratio from thumbnail
             Glide.with(context)
                 .asBitmap()
                 .load(thumbUrl)
@@ -236,27 +223,22 @@ class StreamFeedAdapter(
                 .transform(CenterCrop(), BlurTransformation(25, 3))
                 .error(Glide.with(context).load(defaultThumb).transform(CenterCrop(), BlurTransformation(25, 3)))
                 .into(binding.backgroundImage)
-            // Thumbnail hidden by request
             binding.streamThumbnail.visibility = View.GONE
 
-            // Load avatar
             val avatarUrl = stream.getEffectiveProfilePicUrl()
             Glide.with(context)
                 .load(avatarUrl)
                 .circleCrop()
                 .into(binding.channelAvatar)
-            // Stream info
             binding.channelName.text = stream.username.ifEmpty { stream.slug }
             binding.streamTitle.text = stream.title ?: context.getString(R.string.live_now)
             
-            // Category info
             binding.categoryName.text = stream.categoryName ?: context.getString(R.string.unknown_category)
             
             val iconRes = dev.xacnio.kciktv.shared.util.CategoryUtils.getCategoryIcon(stream.categorySlug)
             binding.categoryIcon.setImageResource(iconRes)
-            binding.categoryIcon.imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#888888"))
+            binding.categoryIcon.imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#53FC18"))
 
-            // Viewers
             val viewers = stream.viewerCount
             binding.viewersCount.text = when {
                 viewers >= 1000000 -> String.format("%.1fM", viewers / 1000000.0)
@@ -264,17 +246,14 @@ class StreamFeedAdapter(
                 else -> viewers.toString()
             }
 
-            // Live badge
             binding.liveBadge.visibility = if (stream.isLive) View.VISIBLE else View.GONE
             
-            // IMPORTANT: Reset player state when ViewHolder is rebound
-            // This fixes issues with ViewHolder recycling
+            // Reset on rebind: the ViewHolder may be recycled
             currentPlayer?.setSurface(null)
             currentPlayer = null
             currentSurface = null
             isPlayerActive = false
             
-            // Reset view state
             binding.feedPlayerTexture.visibility = View.GONE
             binding.feedPlayerTexture.alpha = 1f
             binding.lastFrameImage.visibility = View.GONE
@@ -283,14 +262,11 @@ class StreamFeedAdapter(
             binding.visualMuteIndicator.visibility = View.GONE
             binding.streamEndedText.visibility = View.GONE
 
-            // Click listeners
-            // Tap on video area to toggle mute
             binding.streamPreviewContainer.setOnClickListener {
                 onMuteToggle()
                 showMuteIndicator()
             }
             
-            // Long press on video to go to stream
             binding.streamPreviewContainer.setOnLongClickListener {
                 onStreamClick(stream)
                 true
@@ -313,7 +289,6 @@ class StreamFeedAdapter(
             }
 
             binding.btnMore.setOnClickListener {
-                // Go to stream on more click
                 onStreamClick(stream)
             }
         }
@@ -373,9 +348,7 @@ class StreamFeedAdapter(
             binding.playOverlay.visibility = View.GONE
         }
 
-        /**
-         * Shows cached last frame bitmap for instant visual when returning to this stream
-         */
+        /** Cached last frame, shown at once when returning to this stream. */
         fun showLastFrame(bitmap: Bitmap?) {
             if (bitmap != null && !bitmap.isRecycled) {
                 binding.lastFrameImage.setImageBitmap(bitmap)
@@ -385,15 +358,12 @@ class StreamFeedAdapter(
             }
         }
 
-        /**
-         * Captures current frame from TextureView
-         * Returns null if TextureView is not available or has no content
-         */
+        /** Null when the TextureView isn't available or has no content. */
         fun captureCurrentFrame(): Bitmap? {
             return try {
                 if (binding.feedPlayerTexture.isAvailable && isPlayerActive) {
                     binding.feedPlayerTexture.bitmap?.let { originalBitmap ->
-                        // Create a copy since original bitmap may be reused
+                        // A copy: the original bitmap may be reused
                         originalBitmap.copy(Bitmap.Config.ARGB_8888, false)
                     }
                 } else {
@@ -405,7 +375,6 @@ class StreamFeedAdapter(
         }
 
         fun attachPlayer(player: Player) {
-            // Disconnect old player from surface
             if (currentPlayer != player) {
                 currentPlayer?.setSurface(null)
             }
@@ -413,14 +382,12 @@ class StreamFeedAdapter(
             currentPlayer = player
             isPlayerActive = true
             
-            // Make texture visible immediately
             binding.feedPlayerTexture.alpha = 1f
             binding.feedPlayerTexture.visibility = View.VISIBLE
             binding.lastFrameImage.visibility = View.GONE
             binding.playOverlay.visibility = View.GONE
             binding.streamEndedText.visibility = View.GONE
             
-            // Create new Surface from SurfaceTexture
             if (binding.feedPlayerTexture.isAvailable) {
                 val newSurface = Surface(binding.feedPlayerTexture.surfaceTexture)
                 currentSurface = newSurface
@@ -428,28 +395,41 @@ class StreamFeedAdapter(
             }
         }
 
-        /**
-         * Prepares the view for preload player attachment
-         * Makes texture available without showing it
-         */
+        /** Gives a preload player a surface while keeping the texture invisible. */
         fun prepareForPreload(player: Player) {
-            // Disconnect old player from surface
             if (currentPlayer != player) {
                 currentPlayer?.setSurface(null)
             }
             
             currentPlayer = player
-            // Keep invisible but create surface
             binding.feedPlayerTexture.alpha = 0f
             binding.feedPlayerTexture.visibility = View.VISIBLE
             
-            // Create new Surface from SurfaceTexture
             if (binding.feedPlayerTexture.isAvailable) {
                 val newSurface = Surface(binding.feedPlayerTexture.surfaceTexture)
                 currentSurface = newSurface
                 player.setSurface(newSurface)
                 // Don't release old Surface - it shares SurfaceTexture
             }
+        }
+
+        /** Lent to the player transition it plays on in the flying drop; given back it returns paused. */
+        fun videoSource(): dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.VideoSource? {
+            val player = currentPlayer ?: return null
+            val tex = binding.feedPlayerTexture
+            if (!isPlayerActive || tex.visibility != View.VISIBLE || !tex.isAvailable || player.state != Player.State.PLAYING) return null
+            return dev.xacnio.kciktv.mobile.ui.player.PlayerTransition.VideoSource(
+                tex,
+                { player.quality?.let { q -> if (q.width > 0 && q.height > 0) q.width to q.height else null } },
+                { s ->
+                    if (s != null) {
+                        player.setSurface(s)
+                    } else {
+                        if (currentPlayer === player) player.setSurface(currentSurface)
+                        player.pause()
+                    }
+                },
+            )
         }
 
         fun detachPlayer() {
@@ -491,15 +471,11 @@ class StreamFeedAdapter(
             if (width > 0 && height > 0) {
                 this.videoWidth = width
                 this.videoHeight = height
-                // Re-apply scale with new dimensions
                 setScaleMode(isCurrentlyFullscreen)
             }
         }
 
-        /**
-         * Sets the video scale mode
-         * @param fullscreen true = Zoom/Fill Screen, false = Fit Center/Top
-         */
+        /** true fills the screen (center crop); false fits: centered in portrait, a card under the header in landscape. */
         fun setScaleMode(fullscreen: Boolean) {
             isCurrentlyFullscreen = fullscreen
             val container = binding.streamPreviewContainer
@@ -508,7 +484,9 @@ class StreamFeedAdapter(
             val resources = container.context.resources
             val displayMetrics = resources.displayMetrics
             val density = displayMetrics.density
-            val defaultTopMargin = (64 * density).toInt() 
+            // Under the header (8dp + 40dp under the status bar) with a gap, see layout_stream_feed
+            val defaultTopMargin = (62 * density).toInt() + statusInset
+            val sideMargin = (10 * density).toInt()
             
             val ratio = if (videoWidth > 0 && videoHeight > 0) {
                 videoWidth.toFloat() / videoHeight.toFloat()
@@ -518,11 +496,9 @@ class StreamFeedAdapter(
             val isPortrait = ratio < 1.0f
 
             if (fullscreen) {
-                // Fullscreen (Zoom/Fill): Scale container to cover the entire screen based on ratio
-                // This simulates "Center Crop"
+                // Fill: cover the full screen height (center crop)
                 val screenHeight = displayMetrics.heightPixels
                 
-                // Calculate width required to maintain aspect ratio with full screen height
                 val targetWidth = (screenHeight * ratio).toInt()
                 
                 params.width = targetWidth
@@ -535,8 +511,10 @@ class StreamFeedAdapter(
                 
                 params.dimensionRatio = null
                 params.topMargin = 0
+                params.marginStart = 0
+                params.marginEnd = 0
+                setCardCorners(container, 0f)
             } else {
-                // Fit Mode: Keep aspect ratio within constraints
                 params.topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
                 params.startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
                 params.endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
@@ -551,44 +529,60 @@ class StreamFeedAdapter(
                 }
 
                 if (isPortrait) {
-                    // Portrait: Center vertically, remove top margin (User Request: "Stand in middle")
+                    // Portrait: centered vertically, no top margin
                     params.bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
                     params.topMargin = 0
+                    params.marginStart = 0
+                    params.marginEnd = 0
+                    setCardCorners(container, 0f)
                 } else {
-                    // Landscape: Align top with margin (Standard UI)
+                    // Landscape: a rounded card under the header
                     params.bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
                     params.topMargin = defaultTopMargin
+                    params.marginStart = sideMargin
+                    params.marginEnd = sideMargin
+                    setCardCorners(container, 14 * density)
                 }
             }
             
             container.layoutParams = params
         }
         
-        /**
-         * Applies status bar and navigation bar padding to UI elements
-         */
         fun applyInsetsPadding(statusBarHeight: Int, navBarHeight: Int) {
-            // Update top margin for stream preview (status bar padding)
-            binding.streamPreviewContainer.let { container ->
-                val params = container.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-                val density = container.context.resources.displayMetrics.density
-                val defaultTopMargin = (64 * density).toInt()
-                params?.topMargin = defaultTopMargin + statusBarHeight
-                container.layoutParams = params
-            }
+            val density = binding.root.context.resources.displayMetrics.density
+            // The video's top margin follows the status bar; setScaleMode owns it
+            statusInset = statusBarHeight
+            setScaleMode(isCurrentlyFullscreen)
 
-            // Update bottom margins for UI elements (nav bar padding)
+            val bottom = (20 * density).toInt() + navBarHeight
             binding.bottomInfoContainer.let { container ->
                 val params = container.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-                params?.bottomMargin = 32 + navBarHeight // Original 32dp + nav bar
+                params?.bottomMargin = bottom
                 container.layoutParams = params
             }
 
             binding.actionsContainer.let { container ->
                 val params = container.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-                params?.bottomMargin = 80 + navBarHeight // Original 80dp + nav bar
+                params?.bottomMargin = bottom
                 container.layoutParams = params
             }
+        }
+
+        private var statusInset = 0
+
+        /** Rounds the video card; 0 makes it a plain rectangle again (fill mode, vertical video). */
+        private fun setCardCorners(view: View, radius: Float) {
+            if (radius <= 0f) {
+                view.clipToOutline = false
+                view.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                return
+            }
+            view.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, radius)
+                }
+            }
+            view.clipToOutline = true
         }
     }
 }

@@ -1,12 +1,3 @@
-/**
- * File: ShatterView.kt
- *
- * Description: Draws a bitmap broken into irregular shards that fly apart and fall, like a torn
- * up piece of paper. Driven externally via [progress]; it runs no animation of its own.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.widget
 
 import android.content.Context
@@ -69,9 +60,8 @@ class ShatterView(context: Context) : View(context) {
         val cellWidth = width / COLS
         val cellHeight = height / ROWS
 
-        // One shared jittered vertex grid, so neighbouring shards keep identical edges and the
-        // card looks torn apart instead of sliced into rectangles. Border vertices are pinned so
-        // the card's silhouette stays crisp right up until it breaks.
+        // Shared jittered vertex grid so neighbouring shards keep identical edges (torn, not sliced);
+        // border vertices are pinned so the silhouette stays crisp.
         val gridX = Array(ROWS + 1) { FloatArray(COLS + 1) }
         val gridY = Array(ROWS + 1) { FloatArray(COLS + 1) }
         for (row in 0..ROWS) {
@@ -100,8 +90,7 @@ class ShatterView(context: Context) : View(context) {
                 val pivotY = (gridY[row][col] + gridY[row][col + 1] +
                     gridY[row + 1][col + 1] + gridY[row + 1][col]) / 4f
 
-                // Each shard is thrown along its own line out from the middle, so the card bursts
-                // outward instead of every piece sliding the same way.
+                // Each shard flies out along its own line from the centre.
                 val outX = (pivotX - centerX) / centerX
                 val outY = (pivotY - centerY) / centerY
                 shards.add(
@@ -134,8 +123,7 @@ class ShatterView(context: Context) : View(context) {
             val eased = 1f - (1f - t) * (1f - t) // ease-out: quick burst, slowing drift
             canvas.translate(shard.dx * eased, shard.dy * eased + fallPx * t * t)
             canvas.rotate(shard.spin * eased, shard.pivotX, shard.pivotY)
-            // Clip to the shard, then paint the whole bitmap through it — each piece keeps the
-            // art that was actually under it.
+            // Clip to the shard and paint the whole bitmap through it, so each piece keeps its art.
             canvas.clipPath(shard.path)
             paint.alpha = ((1f - t * t) * 255f).toInt().coerceIn(0, 255)
             canvas.drawBitmap(bitmap, null, destRect, paint)

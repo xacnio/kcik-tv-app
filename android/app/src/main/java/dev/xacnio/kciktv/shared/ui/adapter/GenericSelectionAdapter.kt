@@ -1,11 +1,3 @@
-/**
- * File: GenericSelectionAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Generic Selection lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.graphics.Color
@@ -49,19 +41,17 @@ class GenericSelectionAdapter(
 
         fun updateVisuals(item: SelectionItem, hasFocus: Boolean, themeColor: Int) {
             if (item.isHeader) {
-                // Header Styling
                 itemView.background = null
                 itemView.isFocusable = false
                 itemView.isClickable = false
                 
-                txtName.setTextColor(Color.parseColor("#80FFFFFF")) // Semi-transparent white
+                txtName.setTextColor(Color.parseColor("#80FFFFFF"))
                 txtName.typeface = android.graphics.Typeface.DEFAULT_BOLD
                 txtName.textSize = 12f
                 txtName.isSelected = false
                 
                 imgIndicator.visibility = View.GONE
                 
-                // Adjust padding for header
                 itemView.setPadding(
                     itemView.paddingLeft,
                     (24 * itemView.resources.displayMetrics.density).toInt(),
@@ -71,7 +61,6 @@ class GenericSelectionAdapter(
                 return
             }
 
-            // Normal Item Styling
             itemView.isFocusable = true
             itemView.isClickable = true
             itemView.setPadding(

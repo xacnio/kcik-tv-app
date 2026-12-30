@@ -1,12 +1,3 @@
-/**
- * File: ActiveChatter.kt
- *
- * Description: Model for one participant of the current chat session, plus the role/badge/level
- * classification the Active Chatters panel groups, filters and sorts by.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 /** Section a chatter falls into when the list is grouped by role. Highest badge wins. */

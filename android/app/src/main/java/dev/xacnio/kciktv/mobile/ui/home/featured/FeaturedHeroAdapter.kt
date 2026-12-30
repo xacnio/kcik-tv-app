@@ -53,7 +53,6 @@ class FeaturedHeroAdapter(
     override fun onBindViewHolder(holder: PageViewHolder, position: Int) {
         val channel = channels[position]
 
-        // Thumbnail
         var thumbnailUrl = channel.thumbnailUrl
         if (thumbnailUrl.isNullOrEmpty()) {
             thumbnailUrl = "https://images.kick.com/video_thumbnails/${channel.slug}/uuid/fullsize"
@@ -73,7 +72,6 @@ class FeaturedHeroAdapter(
                 .into(holder.thumbnail)
         }
 
-        // Profile pic
         val profileUrl = channel.getEffectiveProfilePicUrl()
         if (holder.profilePic.tag != profileUrl) {
             holder.profilePic.tag = profileUrl
@@ -84,7 +82,6 @@ class FeaturedHeroAdapter(
                 .into(holder.profilePic)
         }
 
-        // Text fields
         holder.username.text = channel.username
         holder.category.text = CategoryUtils.getLocalizedCategoryName(
             activity, channel.categoryName, channel.categorySlug
@@ -92,7 +89,6 @@ class FeaturedHeroAdapter(
         holder.title.text = channel.title?.takeIf { it.isNotBlank() } ?: channel.username
         holder.viewerCount.text = FormatUtils.formatViewerCount(channel.viewerCount)
 
-        // Tags (language + up to 2 custom tags)
         holder.tagsRow.removeAllViews()
         val tagsToShow = buildList {
             if (!channel.language.isNullOrEmpty()) {
@@ -115,7 +111,6 @@ class FeaturedHeroAdapter(
             holder.tagsRow.addView(tagView)
         }
 
-        // Click handlers
         holder.watchCta.setOnClickListener { onChannelClick(channel) }
         holder.itemView.setOnClickListener { onChannelClick(channel) }
         holder.profilePic.setOnClickListener { onProfileClick(channel) }

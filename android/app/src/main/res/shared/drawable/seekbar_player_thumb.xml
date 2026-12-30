@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The progress knob: a small white bead with a green ring; it grows while held. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:enterFadeDuration="120"
+    android:exitFadeDuration="160">
+    <item android:state_pressed="true">
+        <layer-list>
+            <item>
+                <shape android:shape="oval">
+                    <size android:width="22dp" android:height="22dp" />
+                    <solid android:color="#3353FC18" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:width="14dp" android:height="14dp">
+                <shape android:shape="oval">
+                    <solid android:color="#FFFFFFFF" />
+                    <stroke android:width="2.5dp" android:color="#FF53FC18" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item android:state_enabled="false">
+        <layer-list>
+            <item>
+                <shape android:shape="oval">
+                    <size android:width="22dp" android:height="22dp" />
+                    <solid android:color="#00000000" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item>
+                <shape android:shape="oval">
+                    <size android:width="22dp" android:height="22dp" />
+                    <solid android:color="#00000000" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:width="11dp" android:height="11dp">
+                <shape android:shape="oval">
+                    <solid android:color="#FFFFFFFF" />
+                    <stroke android:width="2dp" android:color="#FF53FC18" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

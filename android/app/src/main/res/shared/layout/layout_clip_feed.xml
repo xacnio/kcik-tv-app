@@ -4,7 +4,7 @@
     android:id="@+id/clipFeedContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000">
+    android:background="#0C0D10">
 
     <!-- Vertical ViewPager for swipe navigation -->
     <androidx.viewpager2.widget.ViewPager2

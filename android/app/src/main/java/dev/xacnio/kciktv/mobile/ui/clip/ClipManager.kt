@@ -1,13 +1,3 @@
-/**
- * File: ClipManager.kt
- *
- * Description: Handles the workflow for creating and editing clips.
- * It manages the bottom sheet interface for clip generation, including the WebView-based
- * authentication bypass for KPSDK validation and the subsequent clip trimming editor.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.clip
 
 import android.content.Context
@@ -23,6 +13,7 @@ import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 import dev.xacnio.kciktv.R
 import dev.xacnio.kciktv.shared.data.model.ChannelItem
 import dev.xacnio.kciktv.shared.data.model.ClipResponse
+import dev.xacnio.kciktv.shared.data.api.RustCore
 import dev.xacnio.kciktv.shared.data.prefs.AppPreferences
 import dev.xacnio.kciktv.shared.data.repository.ChannelRepository
 import dev.xacnio.kciktv.databinding.ActivityMobilePlayerBinding
@@ -45,39 +36,40 @@ class ClipManager(
     private var clipEditorShown = false
     private var clipLoadingDialog: BottomSheetDialog? = null
     private var isClipLoadingCancelled = false
+    /** The draft's source as the core names it (`{kind:"live",video_id}` / `{kind:"video",uuid,start}`); publishing reuses it. */
+    private var clipSource: Map<String, Any?> = emptyMap()
+
+    /** The core's published clip (`finalize_clip`). */
+    private data class FinalizedClip(
+        @com.google.gson.annotations.SerializedName("id") val id: String?,
+        @com.google.gson.annotations.SerializedName("thumbnail_url") val thumbnailUrl: String?,
+        @com.google.gson.annotations.SerializedName("duration") val duration: Double?
+    )
 
     fun handleClipRequest(channel: ChannelItem) {
-        // Reset cancellation flag
         isClipLoadingCancelled = false
         
-        // Immediately show bottom sheet with shimmer loading
-        val dialog = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
         val sheetView = activity.layoutInflater.inflate(R.layout.bottom_sheet_create_clip, null)
         dialog.setContentView(sheetView)
         
-        // Force expanded state
         dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         dialog.behavior.skipCollapsed = true
-        dialog.behavior.isDraggable = false // Prevent accidental drag during loading
+        dialog.behavior.isDraggable = false // no drag while loading
         
         val displayMetrics = activity.resources.displayMetrics
         dialog.behavior.peekHeight = displayMetrics.heightPixels
         
-        // Store reference for cleanup
         clipLoadingDialog = dialog
         
-        // Setup dismiss listener - cancels loading if user closes during shimmer
+        // Closing it during the shimmer cancels the load
         dialog.setOnDismissListener {
             if (!clipEditorShown) {
-                // User closed during loading - cancel everything
                 isClipLoadingCancelled = true
                 Log.d("ClipManager", "Clip loading cancelled by user")
                 
-                // Unmute live stream
                 activity.ivsPlayer?.isMuted = false
                 
-                // Reset button state (if applicable - might need to expose a method in Activity)
-                // Assuming we can access binding directly
                 binding.clipButton.visibility = View.VISIBLE
                 binding.clipButtonSpinner.visibility = View.GONE
             }
@@ -86,18 +78,15 @@ class ClipManager(
         
         dialog.show()
         
-        // Start loading in background
         lifecycleScope.launch {
             var livestreamSlug = channel.livestreamSlug
 
             if (livestreamSlug.isNullOrEmpty()) {
-                // Try to fetch latest details if slug is missing
                 repository.getChannelDetails(channel.slug).onSuccess { details ->
                     livestreamSlug = details.livestream?.slug
                 }
             }
             
-            // Check if cancelled
             if (isClipLoadingCancelled) return@launch
             
             Log.d("ClipManager", "Resolved Livestream slug: $livestreamSlug")
@@ -122,7 +111,6 @@ class ClipManager(
                 return@launch
             }
 
-            // Mute live stream
             activity.ivsPlayer?.isMuted = true
 
             // Use WebView Bypass for KPSDK (Cloudflare)
@@ -148,14 +136,50 @@ class ClipManager(
     }
 
     private fun createClipViaWebView(targetId: String, token: String, dialog: BottomSheetDialog, sheetView: View, isDvrVideo: Boolean, startTimeSeconds: Int? = null, @Suppress("UNUSED_PARAMETER") channelSlug: String) {
-        val apiUrl = if (isDvrVideo) "https://kick.com/api/internal/v1/videos/$targetId/clips" else "https://kick.com/api/internal/v1/livestreams/$targetId/clips"
-        val apiBody = if (isDvrVideo) "{\"start_time\": $startTimeSeconds, \"duration\": 180}" else "{\"duration\": 180}"
+        lifecycleScope.launch {
+            // The core (shared with the desktop app) asks web.kick.com; a live clip is made from the broadcast's video id.
+            val source: Map<String, Any?>? = if (isDvrVideo) {
+                mapOf("kind" to "video", "uuid" to targetId, "start" to (startTimeSeconds ?: 0))
+            } else {
+                runCatching { RustCore.call<String?>("live_video_id", mapOf("slug" to targetId), token) }
+                    .onFailure { Log.w("ClipManager", "Live video id lookup failed: ${it.message}") }
+                    .getOrNull()?.let { mapOf("kind" to "live", "video_id" to it) }
+            }
+            if (isClipLoadingCancelled) return@launch
+            clipSource = source ?: emptyMap()
+            if (source != null) {
+                val draft = runCatching { RustCore.call<ClipResponse>("create_clip_draft", source, token) }
+                if (isClipLoadingCancelled) return@launch
+                draft.getOrNull()?.let {
+                    onClipDraft(it, dialog, sheetView, token, targetId, isDvrVideo)
+                    return@launch
+                }
+                Log.w("ClipManager", "Core clip draft failed, trying the WebView: ${draft.exceptionOrNull()?.message}")
+            }
+            createClipInWebView(source, targetId, token, dialog, sheetView, isDvrVideo, startTimeSeconds)
+        }
+    }
+
+    /** The draft request made by the hidden kick.com WebView (its cookies get past Kasada when the core is refused). */
+    private fun createClipInWebView(source: Map<String, Any?>?, targetId: String, token: String, dialog: BottomSheetDialog, sheetView: View, isDvrVideo: Boolean, startTimeSeconds: Int?) {
+        val videoId = (source?.get("video_id") ?: source?.get("uuid")) as? String
+        val apiUrl: String
+        val apiBody: String
+        if (videoId != null) {
+            apiUrl = "https://web.kick.com/api/v1/clips"
+            apiBody = org.json.JSONObject().apply {
+                put("video_id", videoId)
+                if (isDvrVideo) put("position", (startTimeSeconds ?: 0).coerceAtLeast(0))
+            }.toString()
+        } else {
+            apiUrl = if (isDvrVideo) "https://kick.com/api/internal/v1/videos/$targetId/clips" else "https://kick.com/api/internal/v1/livestreams/$targetId/clips"
+            apiBody = if (isDvrVideo) "{\"start_time\": $startTimeSeconds, \"duration\": 180}" else "{\"duration\": 180}"
+        }
 
         Log.d("ClipManager", "Creating clip via WebViewManager: $apiUrl")
 
         activity.webViewManager.createClip(apiUrl, apiBody, token) { result ->
             activity.runOnUiThread {
-                // Check cancellation
                 if (isClipLoadingCancelled) return@runOnUiThread
 
                 result.onSuccess { json ->
@@ -166,25 +190,7 @@ class ClipManager(
                         val body = responseJson.optString("body")
 
                         if (success && body.isNotEmpty()) {
-                             val clipResponse = com.google.gson.Gson().fromJson(body, dev.xacnio.kciktv.shared.data.model.ClipResponse::class.java)
-                             
-                             // Check class-level flag and cancellation
-                             if (!clipEditorShown && !isClipLoadingCancelled) {
-                                 Log.d("ClipManager", "Clip loaded successfully, transitioning to editor...")
-                                 clipEditorShown = true
-                                 
-                                 // Transition from shimmer to content
-                                 val vodTitle = activity.currentVodTitle
-                                 val dvrTitle = activity.currentDvrTitle
-                                 val channelTitle = activity.currentChannel?.title
-                                 
-                                 val title = if (!vodTitle.isNullOrEmpty()) vodTitle
-                                             else if (!dvrTitle.isNullOrEmpty()) dvrTitle
-                                             else if (!channelTitle.isNullOrEmpty()) channelTitle
-                                             else "Clip"
-
-                                 transitionToClipEditor(dialog, sheetView, clipResponse, token, targetId, title, activity.currentChannel?.slug ?: (if (isDvrVideo) "" else targetId), isDvrVideo)
-                             }
+                            onClipDraft(parseDraft(body), dialog, sheetView, token, targetId, isDvrVideo)
                         } else {
                             if (!isClipLoadingCancelled) {
                                 dialog.dismiss()
@@ -212,6 +218,38 @@ class ClipManager(
         }
     }
 
+    /** A draft answer from the WebView: unwraps `data`, takes `preview_url` as the video and whole seconds (Gson's Int). */
+    private fun parseDraft(body: String): ClipResponse {
+        val root = org.json.JSONObject(body)
+        val draft = root.optJSONObject("data") ?: root
+        if (draft.optString("url").isNullOrBlank() || draft.isNull("url")) {
+            draft.optString("preview_url").takeIf { it.isNotBlank() && !draft.isNull("preview_url") }?.let { draft.put("url", it) }
+        }
+        val editor = draft.optJSONObject("clip_editor")
+        val seconds = draft.optDouble("source_duration").takeIf { !it.isNaN() && it > 0 }
+            ?: editor?.optDouble("duration")?.takeIf { !it.isNaN() && it > 0 } ?: 180.0
+        draft.put("source_duration", Math.round(seconds))
+        editor?.put("duration", Math.round(seconds))
+        return com.google.gson.Gson().fromJson(draft.toString(), ClipResponse::class.java)
+    }
+
+    private fun onClipDraft(clipResponse: ClipResponse, dialog: BottomSheetDialog, sheetView: View, token: String, targetId: String, isDvrVideo: Boolean) {
+        if (clipEditorShown || isClipLoadingCancelled) return
+        Log.d("ClipManager", "Clip loaded successfully, transitioning to editor...")
+        clipEditorShown = true
+
+        val vodTitle = activity.currentVodTitle
+        val dvrTitle = activity.currentDvrTitle
+        val channelTitle = activity.currentChannel?.title
+
+        val title = if (!vodTitle.isNullOrEmpty()) vodTitle
+                    else if (!dvrTitle.isNullOrEmpty()) dvrTitle
+                    else if (!channelTitle.isNullOrEmpty()) channelTitle
+                    else "Clip"
+
+        transitionToClipEditor(dialog, sheetView, clipResponse, token, targetId, title, activity.currentChannel?.slug ?: (if (isDvrVideo) "" else targetId), isDvrVideo)
+    }
+
     private fun transitionToClipEditor(
         dialog: com.google.android.material.bottomsheet.BottomSheetDialog,
         sheetView: View,
@@ -222,14 +260,11 @@ class ClipManager(
         channelSlug: String,
         isDvrVideo: Boolean
     ) {
-        // ===== TRANSITION: Hide shimmer, show content =====
         val shimmerContainer = sheetView.findViewById<View>(R.id.clipLoadingShimmer)
         val editorContent = sheetView.findViewById<View>(R.id.clipEditorContent)
         
-        // Stop shimmer animation if using ShimmerLayout
         (shimmerContainer as? dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout)?.stopShimmer()
         
-        // Animate transition
         shimmerContainer?.animate()
             ?.alpha(0f)
             ?.setDuration(200)
@@ -244,19 +279,16 @@ class ClipManager(
             }
             ?.start()
         
-        // Allow dragging now that content is loaded
         dialog.behavior.isDraggable = true
         
-        // Update dismiss listener for editor mode
-        dialog.setOnDismissListener(null) // Clear loading dismiss listener
+        dialog.setOnDismissListener(null)
         
         var isTrimming = false
         var isSeeking = false
 
-        // UI Elements
         val playerView = sheetView.findViewById<com.amazonaws.ivs.player.PlayerView>(R.id.clipPlayerView)
         
-        // Disable IVS Player's native controls overlay to prevent duplicate controls
+        // The custom controls below replace IVS's own
         playerView.setControlsEnabled(false)
         val rangeSlider = sheetView.findViewById<com.google.android.material.slider.RangeSlider>(R.id.clipRangeSlider)
         val titleInput = sheetView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.clipTitleInput)
@@ -268,7 +300,6 @@ class ClipManager(
         val loading = sheetView.findViewById<android.widget.ProgressBar>(R.id.clipLoading)
         val closeButton = sheetView.findViewById<android.widget.ImageButton>(R.id.closeButton)
         
-        // New custom controls
         val playPauseButton = sheetView.findViewById<android.widget.ImageButton>(R.id.clipPlayPauseButton)
         val clipSeekBar = sheetView.findViewById<android.widget.SeekBar>(R.id.clipSeekBar)
         val clipCurrentTime = sheetView.findViewById<android.widget.TextView>(R.id.clipCurrentTime)
@@ -282,21 +313,18 @@ class ClipManager(
         
         channelName.text = activity.getString(R.string.create_clip, activity.currentChannel?.username ?: channelSlug)
 
-        // Format time helper
         fun formatTime(seconds: Float): String {
             val mins = (seconds / 60).toInt()
             val secs = (seconds % 60).toInt()
             return String.format("%d:%02d", mins, secs)
         }
 
-        // Initialize startTime/endTime with safe values
         val totalSourceDur = clipResponse.sourceDuration.toFloat()
         // Default to last 60 seconds
         val defaultStart = (totalSourceDur - 60f).coerceAtLeast(0f)
         var startTime = defaultStart
         var endTime: Float
 
-        // Setup ExoPlayer
         val clipPlayer = playerView.player
         var url: String? = clipResponse.url
         if (url == null) {
@@ -310,13 +338,11 @@ class ClipManager(
         }
         clipPlayer.load(android.net.Uri.parse(url))
         
-        // Play/Pause button logic
         fun updatePlayPauseIcon() {
             val iconRes = if (clipPlayer.state == com.amazonaws.ivs.player.Player.State.PLAYING) R.drawable.ic_pause else R.drawable.ic_play_arrow
             playPauseButton.setImageResource(iconRes)
         }
         
-        // Seek to trim start position when ready (only once)
         var initialSeekDone = false
         clipPlayer.addListener(object : com.amazonaws.ivs.player.Player.Listener() {
             override fun onStateChanged(state: com.amazonaws.ivs.player.Player.State) {
@@ -329,7 +355,6 @@ class ClipManager(
                     clipPlayer.seekTo(initialSeekMs)
                     clipPlayer.play()
                     
-                    // Force update UI for initial state
                     val totalDuration = clipResponse.sourceDuration.toFloat()
                     val progress = if (totalDuration > 0) (playStartSec / totalDuration * 1000).toInt() else 0
                     clipSeekBar.progress = progress
@@ -356,7 +381,6 @@ class ClipManager(
             override fun onVideoSizeChanged(width: Int, height: Int) {}
         })
         
-        // Initial Slider Values (Defensive)
         val totalDur = clipResponse.sourceDuration.toFloat().coerceAtLeast(10f)
         rangeSlider.valueFrom = 0f
         rangeSlider.valueTo = totalDur
@@ -369,14 +393,12 @@ class ClipManager(
         startTime = safeStart
         endTime = safeEnd
         
-        // Update clip time display based on trim range
         fun updateClipTimeDisplay() {
             clipEndTime.text = formatTime(endTime - startTime)
             clipTrimStartTime.text = formatTime(startTime)
             clipTrimEndTime.text = formatTime(endTime)
         }
         
-        // Update trim markers on seekbar
         fun updateTrimMarkers() {
             val doUpdate = {
                 val totalDuration = clipResponse.sourceDuration.toFloat()
@@ -388,17 +410,14 @@ class ClipManager(
                     val startX = (startTime / totalDuration * usableWidth + clipSeekBar.paddingStart).toInt()
                     val endX = (endTime / totalDuration * usableWidth + clipSeekBar.paddingStart).toInt()
                     
-                    // Position start marker
                     val startParams = trimStartMarker.layoutParams as android.widget.FrameLayout.LayoutParams
                     startParams.leftMargin = startX
                     trimStartMarker.layoutParams = startParams
                     
-                    // Position end marker
                     val endParams = trimEndMarker.layoutParams as android.widget.FrameLayout.LayoutParams
                     endParams.leftMargin = endX
                     trimEndMarker.layoutParams = endParams
                     
-                    // Position highlight range
                     val highlightParams = trimRangeHighlight.layoutParams as android.widget.FrameLayout.LayoutParams
                     highlightParams.leftMargin = startX
                     highlightParams.width = (endX - startX).coerceAtLeast(0)
@@ -406,11 +425,9 @@ class ClipManager(
                 }
             }
             
-            // Check if layout is complete
             if (seekBarContainer.width > 0) {
                 seekBarContainer.post { doUpdate() }
             } else {
-                // Layout not complete yet, wait for it
                 seekBarContainer.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         seekBarContainer.viewTreeObserver.removeOnGlobalLayoutListener(this)
@@ -420,7 +437,6 @@ class ClipManager(
             }
         }
         
-        // Update texts
         fun updateInfo() {
             val duration = (endTime - startTime).toInt()
             durationText.text = activity.getString(R.string.duration_format, duration)
@@ -452,23 +468,20 @@ class ClipManager(
             updatePlayPauseIcon()
         }
         
-        // Player Loop Logic + SeekBar Update (Check every 100ms)
+        // Loops playback within the trim range; polled every 100ms
         val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val progressRunnable = object : Runnable {
             override fun run() {
                 val currentPos = clipPlayer.position / 1000f
                 
-                // Loop within range
                 if (clipPlayer.state == com.amazonaws.ivs.player.Player.State.PLAYING && (currentPos > endTime + 0.3f || currentPos < startTime - 0.5f)) { 
                     clipPlayer.seekTo((startTime * 1000).toLong())
                 }
                 
-                // Update SeekBar and time display (only if not seeking and not trimming)
                 if (!isSeeking && !isTrimming) {
                     val totalDuration = clipResponse.sourceDuration.toFloat()
                     val progress = if (totalDuration > 0) (currentPos / totalDuration * 1000).toInt() else 0
                     
-                    // Avoid jitter by only updating if change is significant (>1%) or precise time changed
                     if (kotlin.math.abs(clipSeekBar.progress - progress) > 0) {
                         clipSeekBar.progress = progress
                     }
@@ -480,7 +493,6 @@ class ClipManager(
         }
         progressHandler.post(progressRunnable)
         
-        // SeekBar user interaction
         clipSeekBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
@@ -501,14 +513,13 @@ class ClipManager(
                     Log.d("ClipEditor", "clipSeekBar seeking to absolute: $seekTime s")
                     clipPlayer.seekTo((seekTime * 1000).toLong())
                     
-                    // Failsafe
+                    // Failsafe if onSeekCompleted never comes
                     it.postDelayed({ isSeeking = false }, 2000)
                 }
                 // isSeeking will be reset in onSeekCompleted
             }
         })
         
-        // Slider Logic with Instant Seek
         var lastMovingThumb = 0 // 0: Start, 1: End
         var previousSliderStart = startTime
         var previousSliderEnd = endTime
@@ -519,7 +530,6 @@ class ClipManager(
             var end = values[1]
             var correctionNeeded = false
             
-            // Detect which thumb moved by comparing with previous values
             val startChanged = kotlin.math.abs(start - previousSliderStart) > 0.01f
             val endChanged = kotlin.math.abs(end - previousSliderEnd) > 0.01f
             
@@ -528,7 +538,6 @@ class ClipManager(
             } else if (endChanged && !startChanged) {
                 lastMovingThumb = 1
             }
-            // If both changed (due to correction), keep previous lastMovingThumb
 
             // Constraints (10s - 180s)
             val duration = end - start
@@ -536,7 +545,6 @@ class ClipManager(
                 if (lastMovingThumb == 1) start = (end - 10f).coerceAtLeast(0f)
                 else end = (start + 10f).coerceAtMost(clipResponse.sourceDuration.toFloat())
                 
-                // Final boundary verification
                 if (end - start < 10f) {
                     if (lastMovingThumb == 1) end = (start + 10f).coerceAtMost(clipResponse.sourceDuration.toFloat())
                     else start = (end - 10f).coerceAtLeast(0f)
@@ -550,32 +558,26 @@ class ClipManager(
 
             if (correctionNeeded) {
                  slider.setValues(start, end)
-                 // Update previous values even on correction
                  previousSliderStart = start
                  previousSliderEnd = end
                  return@addOnChangeListener
             }
 
-            // Update state
             startTime = start
             endTime = end
             updateInfo()
             
-            // Seek to the thumb position being moved
             if (fromUser) {
-                // Seek to the position of the thumb that was actually moved
                 val seekPosition = if (lastMovingThumb == 0) start else end
                 val seekMs = (seekPosition * 1000).toLong()
                 
-                // Force frame update
                 clipPlayer.seekTo(seekMs)
                 
-                // Log position
                 playerView.postDelayed({
                     Log.d("ClipEditor", "After seek delay: currentPosition=${clipPlayer.position}ms, target=$seekMs")
                 }, 100)
                 
-                // Update video player controls to show ABSOLUTE position during trimming
+                // Controls show the absolute position while trimming
                 val totalDuration = clipResponse.sourceDuration.toFloat()
                 val absolutePosition = seekPosition
                 
@@ -622,16 +624,27 @@ class ClipManager(
             val inputTitle = titleInput.text.toString().trim()
             val finalTitle = if (inputTitle.isEmpty()) streamTitle else inputTitle
             
-            // Escape title for JSON
-            val escapedTitle = finalTitle
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-            
-            // Finalize clip using WebView for KPSDK bypass
-            val finalizeUrl = if (isDvrVideo) "https://kick.com/api/internal/v1/videos/$livestreamSlug/clips/${clipResponse.id}/finalize" else "https://kick.com/api/internal/v1/livestreams/$livestreamSlug/clips/${clipResponse.id}/finalize"
-            val jsonBody = """{"duration":$duration,"start_time":$start,"title":"$escapedTitle"}"""
+            fun published(clipId: String, thumbnailUrl: String, durationSecs: Int) {
+                dialog.dismiss()
+                showClipCreatedSheet(clipId, channelSlug, thumbnailUrl, durationSecs, finalTitle)
+            }
+
+            fun finalizeInWebView(web: Boolean) {
+            val finalizeUrl = if (web) "https://web.kick.com/api/v1/clips/${clipResponse.id}/finalize"
+                else if (isDvrVideo) "https://kick.com/api/internal/v1/videos/$livestreamSlug/clips/${clipResponse.id}/finalize" else "https://kick.com/api/internal/v1/livestreams/$livestreamSlug/clips/${clipResponse.id}/finalize"
+            val jsonBody = if (web) {
+                org.json.JSONObject().apply {
+                    put("title", finalTitle)
+                    put("trim_duration", duration.coerceAtLeast(1))
+                    put("trim_start", start.coerceAtLeast(0))
+                }.toString()
+            } else {
+                org.json.JSONObject().apply {
+                    put("duration", duration)
+                    put("start_time", start)
+                    put("title", finalTitle)
+                }.toString()
+            }
             
             Log.d("ClipEditor", "Finalizing Clip: $finalizeUrl")
 
@@ -645,13 +658,13 @@ class ClipManager(
                             val body = responseJson.optString("body")
 
                             if (success && body.isNotEmpty()) {
-                                 val responseObj = org.json.JSONObject(body)
-                                 val clipId = responseObj.optString("id")
+                                 val root = org.json.JSONObject(body)
+                                 val responseObj = root.optJSONObject("data") ?: root
+                                 val clipId = responseObj.optString("id").takeIf { it.isNotBlank() } ?: clipResponse.id
                                  val thumbnailUrl = responseObj.optString("thumbnail_url")
-                                 val durationSecs = responseObj.optInt("duration", 0)
+                                 val durationSecs = responseObj.optDouble("duration").takeIf { !it.isNaN() }?.toInt() ?: duration
                                  
-                                 dialog.dismiss()
-                                 showClipCreatedSheet(clipId, channelSlug, thumbnailUrl, durationSecs, escapedTitle)
+                                 published(clipId, thumbnailUrl, durationSecs)
                             } else {
                                 Toast.makeText(activity, activity.getString(R.string.clip_publish_failed, code), Toast.LENGTH_SHORT).show()
                                 btnPublish.isEnabled = true
@@ -671,6 +684,22 @@ class ClipManager(
                      }
                 }
             }
+            }
+
+            lifecycleScope.launch {
+                // The core publishes on web.kick.com; the hidden WebView is the fallback.
+                val source = clipSource
+                if (source.isNotEmpty()) {
+                    val args = source + mapOf("clip_id" to clipResponse.id, "start" to start, "duration" to duration, "title" to finalTitle)
+                    val core = runCatching { RustCore.call<FinalizedClip>("finalize_clip", args, token) }
+                    core.getOrNull()?.let {
+                        published(it.id?.takeIf { id -> id.isNotBlank() } ?: clipResponse.id, it.thumbnailUrl ?: "", it.duration?.toInt() ?: duration)
+                        return@launch
+                    }
+                    Log.w("ClipEditor", "Core finalize failed, trying the WebView: ${core.exceptionOrNull()?.message}")
+                }
+                finalizeInWebView(source.isNotEmpty())
+            }
         }
         
         dialog.setOnDismissListener {
@@ -683,7 +712,7 @@ class ClipManager(
     }
 
     private fun showClipCreatedSheet(clipId: String, channelSlug: String, thumbnailUrl: String, durationSecs: Int, title: String) {
-        val dialog = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
         val sheetView = activity.layoutInflater.inflate(R.layout.bottom_sheet_clip_created, null)
         dialog.setContentView(sheetView)
 
@@ -724,17 +753,14 @@ class ClipManager(
         }
 
         btnOpenClip.setOnClickListener {
-            // Internal Player Logic
             if (activity.currentChannel != null) {
                 dialog.dismiss()
                 
-                // Use existing channel or dummy if needed
                 val currentChan = activity.currentChannel!! 
                 
-                // Construct a temporary Clip object
                 val tempClip = dev.xacnio.kciktv.shared.data.model.ChannelClip(
                     id = clipId,
-                    title = title, // Title passed from creation
+                    title = title,
                     url = clipUrl,
                     thumbnailUrl = thumbnailUrl,
                     views = 0,
@@ -749,7 +775,6 @@ class ClipManager(
                     )
                 )
                 
-                // Play
                 activity.vodManager.playClip(tempClip, currentChan)
             } else {
                 Toast.makeText(activity, activity.getString(R.string.error_occurred), Toast.LENGTH_SHORT).show()

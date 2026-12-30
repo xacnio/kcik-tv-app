@@ -1,13 +1,3 @@
-/**
- * File: MobilePlayerListener.kt
- *
- * Description: Implements the IVS Player Listener interface.
- * It handles critical player events including state changes (Playing, Ended), buffering, errors,
- * video size changes, and metadata updates (used for stream uptime and latency calculations).
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.os.Build
@@ -39,32 +29,27 @@ class MobilePlayerListener(private val activity: MobilePlayerActivity) : Player.
                     activity.hideLoading()
                     activity.binding.playPauseButton.setImageResource(R.drawable.ic_play_arrow)
                     
-                    // Check if we're in VOD mode (DVR playback OR VodManager VOD/CLIP)
                     val isNormalVodMode = activity.vodManager.currentPlaybackMode != dev.xacnio.kciktv.mobile.ui.player.VodManager.PlaybackMode.LIVE
                     val isDvrMode = activity.currentStreamUrl == activity.dvrPlaybackUrl && activity.dvrPlaybackUrl != null
                     val isVodMode = isNormalVodMode || isDvrMode
                     
                     Log.d(TAG, "Player ENDED - mode: ${activity.vodManager.currentPlaybackMode}, isDvr: $isDvrMode, isVodMode: $isVodMode")
                     
-                    // Skip VOD logic if we're returning to live
                     if (activity.isReturningToLive) {
                         Log.d(TAG, "Returning to live in progress, ignoring ENDED state")
-                        // Don't treat this as VOD end or stream check
                     } else if (isVodMode) {
                         if (isDvrMode) {
-                            // Calculate Real Latency to decide strategy
                             val start = activity.playbackStatusManager.streamCreatedAtMillis
                             val playPos = activity.ivsPlayer?.position ?: 0
                             val now = System.currentTimeMillis()
                             val realLatency = if (start != null) (now - start) - playPos else 0
                             
-                            // If we are at the edge (latency < 30s), switch to REAL Live Source
-                            // This handles "segment waiting" better by using the Live manifest
+                            // Near the live edge (<30s): switch to the live manifest, which handles segment waiting better.
                             if (realLatency < 30000) {
                                 Log.d(TAG, "DVR Ended near live edge -> Switching to Live Source")
                                 activity.liveDvrManager.returnToLive()
                             } else {
-                                // We are behind, reload DVR to fetch new segments
+                                // Behind live: reload DVR to fetch new segments.
                                 Log.d(TAG, "DVR playback ended behind live - reloading to fetch new segments")
                                 activity.showLoading()
                                 
@@ -85,13 +70,11 @@ class MobilePlayerListener(private val activity: MobilePlayerActivity) : Player.
                                 }, 2000)
                             }
                         } else {
-                            // VOD playback ended - just pause, don't show offline screen
                             Log.d(TAG, "VOD playback ended")
-                            // Keep controls visible so user can replay or seek
                             activity.showOverlay()
                         }
                     } else {
-                        // Stream ended, verify status (User Logic: 10 tries, 3s interval, stop on 404, resume on body change)
+                        // Stream ended: poll up to 10 times (3s apart), stop on 404, resume if the playlist changes.
                         val streamUrl = activity.currentStreamUrl
                         if (streamUrl != null) {
                             activity.lifecycleScope.launch {
@@ -105,13 +88,12 @@ class MobilePlayerListener(private val activity: MobilePlayerActivity) : Player.
                                     val channel = activity.currentChannel
 
                                     if (attempt == 1) {
-                                        // Show offline state once on first detection — repeated calls would
-                                        // re-trigger showOverlay() whose 3-second auto-hide timer matches
-                                        // the retry interval, causing the offline text to flicker.
+                                        // Show offline state only once: showOverlay()'s 3s auto-hide matches the
+                                        // retry interval, so repeated calls make the offline text flicker.
                                         activity.showOfflineState(null, null, channel?.offlineBannerUrl)
                                         cachedBody = body
                                     } else {
-                                        // If response body changes (and not 404), stream is likely valid/updated -> continue playing
+                                        // Playlist changed (and not 404): the stream is back.
                                         if (body != cachedBody && code != -1 && code != 404) {
                                             Log.d(TAG, "Analysis: Playlist content changed -> Restarting Playback")
                                             activity.runOnUiThread {
@@ -138,11 +120,8 @@ class MobilePlayerListener(private val activity: MobilePlayerActivity) : Player.
         Log.e(TAG, "Player error: ${error.errorMessage} code: ${error.code}")
         activity.runOnUiThread {
             if (error.code == 404 || error.errorMessage.contains("Failed to load playlist", ignoreCase = true) == true) {
-                // Don't show technical error, just ensure offline state is visible
+                // No technical error; just show the offline state.
                 val channel = activity.currentChannel
-                // bannerUrl param 1 seems to be unused in original call? original used: showOfflineState(bannerUrl, null, channel?.getEffectiveOfflineBannerUrl())
-                // Original: val bannerUrl = channel?.offlineBannerUrl
-                // So pass channel?.offlineBannerUrl as first arg
                 activity.showOfflineState(channel?.offlineBannerUrl, null, channel?.getEffectiveOfflineBannerUrl())
             } else {
                 activity.showError("Player Error: ${error.errorMessage}")
@@ -159,10 +138,8 @@ class MobilePlayerListener(private val activity: MobilePlayerActivity) : Player.
             } else {
                 activity.getString(R.string.video_quality_format, quality.height, quality.framerate.toInt())
             }
-            // Verify if new quality respects mobile data limits
             activity.checkAndApplyQualityLimit()
             
-            // Update notification with new quality if active
             if (activity.isBackgroundAudioEnabled || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInPictureInPictureMode)) {
                  activity.showNotification()
             }
@@ -173,7 +150,6 @@ class MobilePlayerListener(private val activity: MobilePlayerActivity) : Player.
     override fun onSeekCompleted(position: Long) {}
     override fun onVideoSizeChanged(width: Int, height: Int) {
         activity.runOnUiThread {
-            // Adjust video container or aspect ratio if needed
         }
     }
     
@@ -185,7 +161,6 @@ class MobilePlayerListener(private val activity: MobilePlayerActivity) : Player.
                 if (metadataString.trim().startsWith("{")) {
                     val json = org.json.JSONObject(metadataString)
                     
-                    // Direct Uptime Update from Metadata
                     val streamTime = when {
                         json.has("STREAM-TIME") -> json.optDouble("STREAM-TIME", -1.0)
                         json.has("X-STREAM-TIME") -> json.optDouble("X-STREAM-TIME", -1.0)

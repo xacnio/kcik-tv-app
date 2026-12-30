@@ -1,3 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The emote panel, inside the chat's glass dock (ChatDock clears its background so the glass
+     shows through): category tiles on top, the picked category's name, then the emotes. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -5,17 +8,27 @@
     android:background="#121212"
     android:orientation="vertical">
 
-    <!-- Tab Bar (Horizontal Scroll of category icons) -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/glass_hairline" />
+
+    <!-- Tab strip -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="52dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:background="#1a1a1a">
+        android:paddingEnd="8dp">
 
         <HorizontalScrollView
+            android:id="@+id/emoteTabScroll"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:fadingEdgeLength="24dp"
+            android:overScrollMode="never"
+            android:requiresFadingEdge="horizontal"
             android:scrollbars="none">
 
             <LinearLayout
@@ -29,34 +42,44 @@
 
         <ImageButton
             android:id="@+id/modEmoteSettingsButton"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_gravity="center_vertical"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="8dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_glass_circle"
+            android:contentDescription="@null"
+            android:padding="9dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_settings"
             android:visibility="gone"
-            android:tint="#AAAAAA" />
+            app:tint="#CCFFFFFF" />
 
         <!-- Backspace, pinned beside the settings button rather than floating over the grid. -->
         <ImageButton
             android:id="@+id/btnDeleteEmote"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_gravity="center_vertical"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_glass_circle"
+            android:contentDescription="@string/delete"
             android:padding="8dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_backspace"
-            android:contentDescription="@string/delete"
-            android:tint="#AAAAAA" />
+            app:tint="#CCFFFFFF" />
     </LinearLayout>
 
-    <View
+    <!-- The picked category's name -->
+    <TextView
+        android:id="@+id/emoteCategoryTitle"
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="#222222" />
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:textColor="#8C9099"
+        android:textSize="12.5sp" />
 
     <!-- Loading State -->
     <FrameLayout
@@ -80,5 +103,11 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:padding="8dp" />
+        android:fadingEdgeLength="16dp"
+        android:overScrollMode="never"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="10dp"
+        android:requiresFadingEdge="vertical"
+        android:scrollbars="none" />
 </LinearLayout>

@@ -1,12 +1,6 @@
-/**
- * File: UserActionsSheetManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for User Actions Sheet.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.sheet
+
+import dev.xacnio.kciktv.mobile.ui.channel.ChannelLoadManager
 
 import android.util.Log
 import android.view.View
@@ -34,16 +28,13 @@ import dev.xacnio.kciktv.shared.data.model.ChatSender
 import dev.xacnio.kciktv.shared.data.model.MessageType
 import dev.xacnio.kciktv.shared.ui.adapter.UserHistoryAdapter
 import dev.xacnio.kciktv.shared.ui.utils.BadgeRenderUtils
+import dev.xacnio.kciktv.shared.ui.utils.kickDate
 import dev.xacnio.kciktv.shared.util.ShimmerDrawable
 import dev.xacnio.kciktv.shared.util.TimeUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Manager class for handling User Actions Bottom Sheet UI
- * Extracted from MobilePlayerActivity for better code organization
- */
 class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
     
     private val TAG = "UserActionsSheetManager"
@@ -52,9 +43,12 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
     private val repository get() = activity.repository
     private val chatStateManager get() = activity.chatStateManager
     
-    fun showUserActionsSheet(sender: ChatSender) {
+    /** A chat other than the player's (Chats tab); [shown] is the history for non-moderators. */
+    data class Room(val slug: String, val channelId: Long, val canModerate: Boolean, val shown: List<dev.xacnio.kciktv.shared.data.model.ChatMessage>)
+
+    fun showUserActionsSheet(sender: ChatSender, room: Room? = null) {
         val sheetView = activity.layoutInflater.inflate(R.layout.bottom_sheet_user_actions, null)
-        val userActionsSheet = BottomSheetDialog(activity).apply {
+        val userActionsSheet = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity).apply {
             setContentView(sheetView)
             
             setOnShowListener { dialog ->
@@ -63,17 +57,14 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                 if (bottomSheet != null) {
                     val behavior = BottomSheetBehavior.from(bottomSheet)
                     
-                    // Calculate 70% of screen height
                     val displayMetrics = activity.resources.displayMetrics
                     val screenHeight = displayMetrics.heightPixels
                     val sheetHeight = (screenHeight * 0.70).toInt()
                     
-                    // Set fixed height and prevent full screen expansion
                     val layoutParams = bottomSheet.layoutParams
                     layoutParams.height = sheetHeight
                     bottomSheet.layoutParams = layoutParams
                     
-                    // Configure behavior - fixed at 70%, no expanding
                     behavior.peekHeight = sheetHeight
                     behavior.maxHeight = sheetHeight
                     behavior.state = BottomSheetBehavior.STATE_EXPANDED
@@ -90,7 +81,8 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
         val avatarView = sheetView.findViewById<ImageView>(R.id.userAvatarSheet)
         val avatarShimmer = sheetView.findViewById<View>(R.id.avatarShimmerSheet)
         val badgesContainer = sheetView.findViewById<LinearLayout>(R.id.badgesContainerSheet)
-        val banSwitch = sheetView.findViewById<SwitchMaterial>(R.id.banSwitchSheet)
+        // Ban asks for confirmation; a switch would ban on a stray tap
+        val banSwitch = sheetView.findViewById<TextView>(R.id.banButtonSheet)
         val timeoutSection = sheetView.findViewById<View>(R.id.timeoutSectionSheet)
         val historyRecycler = sheetView.findViewById<RecyclerView>(R.id.userHistoryRecyclerSheet)
         val emptyHistoryText = sheetView.findViewById<TextView>(R.id.emptyHistoryTextSheet)
@@ -99,30 +91,25 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
         val historyLoadingSpinner = sheetView.findViewById<ProgressBar>(R.id.historyLoadingSpinner)
         val historyHeaderText = sheetView.findViewById<TextView>(R.id.historyHeaderText)
         
-        // Ban status views
         val banStatusContainer = sheetView.findViewById<View>(R.id.banStatusContainerSheet)
         val banStatusTitle = sheetView.findViewById<TextView>(R.id.banStatusTitleSheet)
         val banStatusDetail = sheetView.findViewById<TextView>(R.id.banStatusDetailSheet)
         val unbanButton = sheetView.findViewById<MaterialButton>(R.id.unbanButtonSheet)
         
-        val isModeratorOrOwner = activity.isModeratorOrOwner
+        val isModeratorOrOwner = room?.canModerate ?: activity.isModeratorOrOwner
         
-        // Set history header text based on moderator status
         if (isModeratorOrOwner) {
             historyHeaderText.text = activity.getString(R.string.message_history_all)
         } else {
             historyHeaderText.text = activity.getString(R.string.message_history_session)
-            loadAllHistoryBtn.visibility = View.GONE // Hide load all button for non-moderators
+            loadAllHistoryBtn.visibility = View.GONE
         }
         
-        // Start shimmer animation on avatar placeholder (starts automatically in init)
         val shimmerDrawable = ShimmerDrawable()
         avatarShimmer.background = shimmerDrawable
         
-        // Show loading spinner initially
         loadingProgress.visibility = View.VISIBLE
         
-        // Initial user info
         usernameText.text = sender.username
         try {
             val color = sender.color?.let { android.graphics.Color.parseColor(it) } ?: 0xFF53FC18.toInt()
@@ -131,24 +118,22 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
             usernameText.setTextColor(0xFF53FC18.toInt())
         }
 
-        // Setup History Components with REVERSE layout
-        // This makes old messages added at "end" (visually top) without scroll jumping
+        // Reverse layout: older messages go at the end (visually top) without scroll jumps
         lateinit var historyAdapter: UserHistoryAdapter
         lateinit var fetchAllHistory: () -> Unit
         val layoutManager = LinearLayoutManager(activity).apply {
-            stackFromEnd = true  // Start from bottom
-            reverseLayout = true // Reverse the order (newest at bottom visually)
+            stackFromEnd = true
+            reverseLayout = true
         }
         historyRecycler.layoutManager = layoutManager
-        historyRecycler.itemAnimator = null // Disable animations
+        historyRecycler.itemAnimator = null
         historyRecycler.isNestedScrollingEnabled = false
         
-        // Prevent RecyclerView scroll from triggering BottomSheet drag
+        // Keep RecyclerView scrolls from dragging the BottomSheet
         historyRecycler.addOnItemTouchListener(object : RecyclerView.OnItemTouchListener {
             override fun onInterceptTouchEvent(rv: RecyclerView, e: android.view.MotionEvent): Boolean {
                 when (e.action) {
                     android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_MOVE -> {
-                        // Disable parent scrolling when touching RecyclerView
                         rv.parent?.requestDisallowInterceptTouchEvent(true)
                     }
                 }
@@ -158,19 +143,20 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
             override fun onRequestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {}
         })
 
-        // Resolve Channel Info safely
         var resolvedChannelId = 0L
-        val currentSlug = activity.currentChannel?.let { item ->
+        val currentSlug = if (room != null) {
+            resolvedChannelId = room.channelId
+            room.slug
+        } else activity.currentChannel?.let { item ->
             resolvedChannelId = item.id.toLongOrNull() ?: 0L
             item.slug
         } ?: ""
 
-        // Helper to load history
         var historyCursor: String? = null
         var isHistoryLoading = false
         var userId = sender.id
 
-        // Returns Pair(hasMore, loadedMessageCount)
+        // (hasMore, loadedMessageCount)
         suspend fun loadHistoryChunk(): Pair<Boolean, Int> {
             if (resolvedChannelId == 0L || userId == 0L) {
                 Log.e(TAG, "Aborting history load: ChannelId=$resolvedChannelId, UserId=$userId")
@@ -180,14 +166,12 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
             
             Log.d(TAG, "Fetching history via WebView for user $userId in channel $resolvedChannelId with cursor $historyCursor")
 
-            // Use WebView Fetch
             val resultText = activity.fetchHistoryViaWebView(resolvedChannelId, userId, historyCursor)
             
             var success = false
             var loadedCount = 0
             resultText.onSuccess { result ->
                 withContext(Dispatchers.Default) {
-                    // Mapping Logic (Copied from Repository)
                     fun parseIsoDate(isoString: String?): Long {
                         if (isoString == null) return System.currentTimeMillis()
                         return try {
@@ -244,11 +228,9 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                         loadedCount = mappedMessages.size
                         
                         if (mappedMessages.isNotEmpty()) {
-                            // Add messages - reverse layout handles scroll automatically
                             historyAdapter.addMessages(mappedMessages.reversed())
                             emptyHistoryText.visibility = View.GONE
                             historyRecycler.visibility = View.VISIBLE
-                            // No scroll restore needed - reverseLayout keeps position stable
                         } else if (historyAdapter.itemCount == 0) {
                             emptyHistoryText.visibility = View.VISIBLE
                             historyRecycler.visibility = View.GONE
@@ -273,7 +255,6 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
         fun fetchHistoryBatch() {
             if (isHistoryLoading) return
             
-            // Show loading in adapter
             historyAdapter.setLoading(true)
             loadAllHistoryBtn.isEnabled = false
             historyLoadingSpinner.visibility = View.VISIBLE
@@ -298,7 +279,6 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Loads ALL history (no limit)
         fetchAllHistory = {
             if (!isHistoryLoading) {
                 historyAdapter.setLoading(true)
@@ -313,7 +293,7 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                     }
                     withContext(Dispatchers.Main) {
                         historyAdapter.setLoading(false)
-                        historyAdapter.setHasMore(false) // All loaded
+                        historyAdapter.setHasMore(false)
                         loadAllHistoryBtn.text = activity.getString(R.string.history_all_loaded)
                         loadAllHistoryBtn.alpha = 0.5f
                         historyLoadingSpinner.visibility = View.GONE
@@ -322,21 +302,18 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // Initialize adapter (callback not used anymore - button is in header)
         historyAdapter = UserHistoryAdapter(activity, emptyList())
         historyRecycler.adapter = historyAdapter
         
-        // Button click listener
         loadAllHistoryBtn.setOnClickListener { fetchAllHistory() }
 
-        // Initialize Data: Resolve ID if needed, then fetch
         if (!isModeratorOrOwner) {
             if (userId == 0L) {
                 emptyHistoryText.text = activity.getString(R.string.user_id_not_found)
                 emptyHistoryText.visibility = View.VISIBLE
             } else {
-                // For non-moderators: Filter messages from current chat session
-                val sessionMessages = activity.chatAdapter.currentList
+                // Non-moderators only see the current chat session's messages
+                val sessionMessages = (room?.shown ?: activity.chatAdapter.currentList)
                     .filter { it.sender.id == userId && it.type == MessageType.CHAT }
                     .sortedByDescending { it.createdAt }
                 
@@ -350,13 +327,11 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                 }
             }
         } else {
-            // For moderators: Use API to fetch full history
+            // Moderators get the full history from the API
             activity.lifecycleScope.launch {
-                // Resolution block
                 if (resolvedChannelId == 0L || userId == 0L) {
                     activity.runOnUiThread { loadingProgress.visibility = View.VISIBLE }
                     
-                    // Resolve Channel ID if missing
                     if (resolvedChannelId == 0L && currentSlug.isNotEmpty()) {
                         repository.getChannelDetails(currentSlug).onSuccess { detail ->
                              resolvedChannelId = detail.id ?: 0L
@@ -364,7 +339,7 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                         }
                     }
 
-                    // Resolve User ID if missing (Critical for /user command)
+                    // Needed for the /user command
                     if (userId == 0L && currentSlug.isNotEmpty()) {
                         repository.getChannelUserInfo(currentSlug, sender.username, prefs.authToken).onSuccess { u ->
                             userId = u.id ?: 0L
@@ -385,23 +360,19 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
             }
         }
 
-        // Load more on scroll to top (reverse layout: visually top = last positions)
-        // Only needed for moderators who load from API with pagination
+        // Load more near the visual top (list end in reverse layout); only moderators paginate
         if (isModeratorOrOwner) {
             historyRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    // dy < 0 = scrolling up visually (finger moves down, content moves up)
-                    // In reverse layout, this moves towards the END of the list (older messages at top)
+                    // dy < 0 scrolls toward older messages
                     if (dy < 0) {
                         val lastVisible = layoutManager.findLastVisibleItemPosition()
                         val totalItems = historyAdapter.itemCount
-                        // If we're near the end of the list (visually top)
                         if (lastVisible >= totalItems - 3 && !isHistoryLoading && historyCursor != null) {
                             fetchHistoryBatch()
                         }
                     }
                     
-                    // Also check if we're at the very top and can't scroll further
                     if (!recyclerView.canScrollVertically(-1) && !isHistoryLoading && historyCursor != null) {
                         fetchHistoryBatch()
                     }
@@ -409,21 +380,16 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
             })
         }
 
-        // Moderation Permissions
         val canModerate = isModeratorOrOwner && prefs.isLoggedIn && !sender.username.equals(prefs.username, ignoreCase = true)
         banSwitch.visibility = if (canModerate) View.VISIBLE else View.GONE
         timeoutSection.visibility = if (canModerate) View.VISIBLE else View.GONE
 
-        // Load detailed user info (Badges, dates, ban status)
         if (currentSlug.isNotEmpty()) {
             activity.lifecycleScope.launch {
                 repository.getChannelUserInfo(currentSlug, sender.username, prefs.authToken).onSuccess { u ->
                     activity.runOnUiThread {
-                        // Profile Pic
                         val profileUrl = if (!u.profilePic.isNullOrEmpty()) u.profilePic else {
-                            val hash = sender.username.hashCode()
-                            val index = (if (hash < 0) -hash else hash) % 6 + 1
-                            "https://kick.com/img/default-profile-pictures/default-avatar-$index.webp"
+                            uniffi.kciktv_mobile.defaultAvatarUrl(sender.username)
                         }
                         Glide.with(activity)
                             .load(profileUrl)
@@ -458,7 +424,6 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                             })
                             .into(avatarView)
 
-                        // Badges
                         badgesContainer.removeAllViews()
                         val bSize = (16 * activity.resources.displayMetrics.density).toInt()
                         val m = (4 * activity.resources.displayMetrics.density).toInt()
@@ -467,7 +432,6 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                             bSize, m, chatStateManager.subscriberBadges
                         )
 
-                        // Dates
                         val followText = sheetView.findViewById<TextView>(R.id.followDateSheet)
                         val subText = sheetView.findViewById<TextView>(R.id.subDurationSheet)
                         
@@ -492,9 +456,14 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                             subText.visibility = View.VISIBLE
                         }
 
-                        // Handle ban status display
+                        kickDate(u.createdAt)?.let { created ->
+                            sheetView.findViewById<TextView>(R.id.accountCreatedSheet)?.apply {
+                                text = activity.getString(R.string.account_created_format, created)
+                                visibility = View.VISIBLE
+                            }
+                        }
+
                         if (u.isBanned && canModerate) {
-                            // User is banned - show ban status and hide timeout section & ban switch
                             banStatusContainer?.visibility = View.VISIBLE
                             timeoutSection.visibility = View.GONE
                             banSwitch.visibility = View.GONE
@@ -505,75 +474,83 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                                 banStatusTitle?.text = activity.getString(R.string.ban_timeout)
                             }
                             
-                            // Set unban button text from strings
                             unbanButton?.text = activity.getString(R.string.action_unban)
                             
-                            // Build detail text with ban info
-                            val detailParts = mutableListOf<String>()
+                            // Ban details from the user's record; the channel's ban list fills in banner, reason and date
+                            fun renderBanDetail(banFallback: dev.xacnio.kciktv.shared.data.model.BanItem?) {
+                                val detailParts = mutableListOf<String>()
                             
-                            // Remaining time for timeout
-                            if (!u.isPermanentBan) {
-                                u.banExpiresAt?.let { expiresAt ->
+                                if (!u.isPermanentBan) {
+                                    u.banExpiresAt?.let { expiresAt ->
+                                        try {
+                                            val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                                            format.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                                            val cleanedDate = expiresAt.substringBefore(".")
+                                            val expirationDate = format.parse(cleanedDate)
+                                            if (expirationDate != null) {
+                                                val remainingMs = expirationDate.time - System.currentTimeMillis()
+                                                if (remainingMs > 0) {
+                                                    val remainingStr = TimeUtils.formatRemainingTime(activity, remainingMs)
+                                                    detailParts.add(activity.getString(R.string.ban_remaining_format, remainingStr))
+                                                }
+                                            }
+                                        } catch (_: Exception) {}
+                                    }
+                                }
+                            
+                                // banner, then bannedBy, then the ban list, then bannerId
+                                val bannerName = u.banned?.banner?.username 
+                                    ?: u.banned?.bannedBy?.username 
+                                    ?: banFallback?.bannedBy?.username
+                                    ?: u.banned?.bannerId?.toString()
+                            
+                                if (bannerName != null) {
+                                    detailParts.add(activity.getString(R.string.ban_banned_by_format, bannerName))
+                                }
+
+                                val reason = ChannelLoadManager.realBanReason(u.banned?.reason)
+                                    ?: ChannelLoadManager.realBanReason(banFallback?.banInfo?.reason)
+                                if (reason != null) {
+                                    detailParts.add(activity.getString(R.string.ban_reason_format, reason))
+                                } else if (banFallback != null) {
+                                    detailParts.add(activity.getString(R.string.ban_reason_format, activity.getString(R.string.ban_no_reason)))
+                                }
+                            
+                                val rawDate = u.banned?.createdAt ?: banFallback?.banInfo?.bannedAt
+                                rawDate?.let { rd ->
                                     try {
                                         val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
                                         format.timeZone = java.util.TimeZone.getTimeZone("UTC")
-                                        val cleanedDate = expiresAt.substringBefore(".")
-                                        val expirationDate = format.parse(cleanedDate)
-                                        if (expirationDate != null) {
-                                            val remainingMs = expirationDate.time - System.currentTimeMillis()
-                                            if (remainingMs > 0) {
-                                                val remainingStr = TimeUtils.formatRemainingTime(activity, remainingMs)
-                                                detailParts.add(activity.getString(R.string.ban_remaining_format, remainingStr))
-                                            }
+                                        val cleanedDate = rd.substringBefore(".")
+                                        val banDate = format.parse(cleanedDate)
+                                        if (banDate != null) {
+                                            val displayFormat = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault())
+                                            detailParts.add(activity.getString(R.string.ban_date_format, displayFormat.format(banDate)))
                                         }
                                     } catch (_: Exception) {}
                                 }
-                            }
                             
-                            // Banned by / Reason / Date Fallback
-                            val banFallback = activity.currentChannelBans.find { it.bannedUser?.username.equals(sender.username, ignoreCase = true) }
-
-                            // Banned by (Try banner object, then bannedBy object, then ban list fallback, then bannerId fallback)
-                            val bannerName = u.banned?.banner?.username 
-                                ?: u.banned?.bannedBy?.username 
-                                ?: banFallback?.bannedBy?.username
-                                ?: u.banned?.bannerId?.toString()
-                            
-                            if (bannerName != null) {
-                                detailParts.add(activity.getString(R.string.ban_banned_by_format, bannerName))
-                            }
-
-                            // Ban Reason
-                            val reason = u.banned?.reason ?: banFallback?.banInfo?.reason
-                            reason?.let { r ->
-                                if (r.isNotBlank() && !r.equals("No reason provided", ignoreCase = true)) {
-                                    detailParts.add(activity.getString(R.string.ban_reason_format, r))
+                                if (detailParts.isNotEmpty()) {
+                                    banStatusDetail?.text = detailParts.joinToString(" • ")
+                                    banStatusDetail?.visibility = View.VISIBLE
+                                } else {
+                                    banStatusDetail?.visibility = View.GONE
                                 }
-                            }
                             
-                            // Ban date
-                            val rawDate = u.banned?.createdAt ?: banFallback?.banInfo?.bannedAt
-                            rawDate?.let { rd ->
-                                try {
-                                    val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-                                    format.timeZone = java.util.TimeZone.getTimeZone("UTC")
-                                    val cleanedDate = rd.substringBefore(".")
-                                    val banDate = format.parse(cleanedDate)
-                                    if (banDate != null) {
-                                        val displayFormat = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault())
-                                        detailParts.add(activity.getString(R.string.ban_date_format, displayFormat.format(banDate)))
-                                    }
-                                } catch (_: Exception) {}
                             }
-                            
-                            if (detailParts.isNotEmpty()) {
-                                banStatusDetail?.text = detailParts.joinToString(" • ")
-                                banStatusDetail?.visibility = View.VISIBLE
+                            renderBanDetail(activity.channelLoadManager.cachedBanFor(currentSlug, sender.username))
+                            val needsList = (u.banned?.banner?.username ?: u.banned?.bannedBy?.username) == null ||
+                                ChannelLoadManager.realBanReason(u.banned?.reason) == null || u.banned?.createdAt == null
+                            // Only on request: the list is thousands of entries and takes seconds.
+                            val detailsButton = sheetView.findViewById<TextView>(R.id.banDetailsButton)
+                            if (needsList && !activity.channelLoadManager.hasBans(currentSlug)) {
+                                activity.channelLoadManager.bindBanDetailsButton(detailsButton, currentSlug, sender.username, sheetView) { found ->
+                                    renderBanDetail(found)
+                                }
                             } else {
-                                banStatusDetail?.visibility = View.GONE
+                                detailsButton?.visibility = View.GONE
                             }
-                            
-                            // Unban button functionality
+
                             unbanButton?.setOnClickListener {
                                 unbanButton.isEnabled = false
                                 activity.lifecycleScope.launch {
@@ -581,11 +558,9 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                                     activity.runOnUiThread {
                                         unbanButton.isEnabled = true
                                         result.onSuccess {
-                                            // Hide ban status and show timeout/ban controls again
                                             banStatusContainer?.visibility = View.GONE
                                             timeoutSection.visibility = View.VISIBLE
                                             banSwitch.visibility = View.VISIBLE
-                                            banSwitch.isChecked = false
                                             Toast.makeText(activity, R.string.mod_unban_success, Toast.LENGTH_SHORT).show()
                                         }.onFailure {
                                             Toast.makeText(activity, R.string.mod_unban_failed, Toast.LENGTH_SHORT).show()
@@ -597,43 +572,22 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                             banStatusContainer?.visibility = View.GONE
                         }
 
-                        // Ban Switch Initial State
-                        var ignoreNextBanSwitchChange = false
                         if (canModerate && !u.isBanned) {
-                            banSwitch.isChecked = u.banned != null
-                            banSwitch.setOnCheckedChangeListener { _, isChecked ->
-                                if (ignoreNextBanSwitchChange) {
-                                    ignoreNextBanSwitchChange = false
-                                    return@setOnCheckedChangeListener
-                                }
-                                
-                                activity.lifecycleScope.launch {
-                                    val result = if (isChecked) {
-                                        repository.banUser(currentSlug, sender.username, prefs.authToken ?: "")
-                                    } else {
-                                        repository.unbanUser(currentSlug, sender.username, prefs.authToken ?: "")
-                                    }
-                                    
-                                    result.onSuccess {
-                                        activity.runOnUiThread {
-                                            Toast.makeText(activity, if (isChecked) activity.getString(R.string.user_banned_success) else activity.getString(R.string.user_unbanned_success), Toast.LENGTH_SHORT).show()
-                                        }
-                                    }.onFailure { err ->
-                                        activity.runOnUiThread {
-                                            Toast.makeText(activity, activity.getString(R.string.operation_failed, err.message), Toast.LENGTH_SHORT).show()
-                                            
-                                            // Revert without triggering logic again
-                                            ignoreNextBanSwitchChange = true
-                                            banSwitch.isChecked = !isChecked
-                                        }
-                                    }
-                                }
+                            banSwitch.visibility = View.VISIBLE
+                            banSwitch.setOnClickListener {
+                                userActionsSheet.dismiss()
+                                activity.chatModerationManager.showBanConfirmationDialog(sender.username, currentSlug)
+                            }
+                            // Long press: the same, but asks for a reason
+                            banSwitch.setOnLongClickListener {
+                                userActionsSheet.dismiss()
+                                activity.chatModerationManager.showBanConfirmationDialog(sender.username, currentSlug, withReason = true)
+                                true
                             }
                         }
 
                     }
                 }.onFailure {
-                    // Stop shimmer and hide loading on failure
                     activity.runOnUiThread {
                         shimmerDrawable.stop()
                         avatarShimmer.visibility = View.GONE
@@ -643,14 +597,12 @@ class UserActionsSheetManager(private val activity: MobilePlayerActivity) {
                 }
             }
         } else {
-            // If no slug available, hide loading indicators immediately
             shimmerDrawable.stop()
             avatarShimmer.visibility = View.GONE
             avatarView.visibility = View.VISIBLE
             loadingProgress.visibility = View.GONE
         }
 
-        // Setup Timeout Buttons
         if (canModerate) {
             val timeoutMap = mapOf(
                 R.id.btnTimeout1m to 1,

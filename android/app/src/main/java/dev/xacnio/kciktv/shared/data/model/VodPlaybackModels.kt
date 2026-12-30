@@ -1,13 +1,3 @@
-/**
- * File: VodPlaybackModels.kt
- *
- * Description: Models for Kick's web.kick.com VOD list and playback endpoints.
- * The legacy kick.com video endpoints no longer return a playable source, so
- * playback URLs are resolved through POST /api/v1/stream/{videoId}/playback.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName

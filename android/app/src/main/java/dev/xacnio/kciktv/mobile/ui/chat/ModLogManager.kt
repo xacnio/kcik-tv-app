@@ -22,8 +22,6 @@ class ModLogManager(private val activity: MobilePlayerActivity) {
 
     private val allCategories = setOf(*ModLogCategory.values())
 
-    // --- Cache ---
-
     private var cachedEvents: List<ChatroomEvent>? = null
     private var prefetchJob: Job? = null
     private var isPrefetching = false
@@ -55,13 +53,11 @@ class ModLogManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    // --- Sheet ---
-
     fun showModLog() {
         val chatroomId = activity.chatStateManager.currentChatroomId ?: return
         val token = prefs.authToken ?: return
 
-        val dialog = BottomSheetDialog(activity, R.style.Theme_KcikTV_Dialog)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.Theme_KcikTV_Dialog)
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_mod_log, null)
         dialog.setContentView(view)
         activity.trackBottomSheet(dialog)

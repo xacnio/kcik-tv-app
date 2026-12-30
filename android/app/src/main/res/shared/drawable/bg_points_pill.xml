@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Channel points beside the chat field: a capsule washed in Kick green. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#3353FC18">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#1F53FC18" />
+            <stroke android:width="1dp" android:color="#3353FC18" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
+</ripple>

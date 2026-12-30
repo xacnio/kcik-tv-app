@@ -1,12 +1,3 @@
-/**
- * File: DropsAdapter.kt
- *
- * Description: RecyclerView adapter for the Drops page — renders the intro blurb and one card
- * per campaign with its category, rewards and channels.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.drops
 
 import android.view.LayoutInflater
@@ -230,7 +221,6 @@ class DropsAdapter(
                     val claimButton = view.findViewById<TextView>(R.id.dropRewardClaimButton)
                     val state = rewardProgress[reward.id]
                     if (state == null) {
-                        // Signed out or not started: required watch time
                         status.text = TimeUtils.formatDuration(context, required)
                         bar.visibility = View.GONE
                     } else {

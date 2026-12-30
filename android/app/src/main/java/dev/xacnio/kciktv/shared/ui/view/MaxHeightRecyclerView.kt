@@ -1,11 +1,3 @@
-/**
- * File: MaxHeightRecyclerView.kt
- *
- * Description: Implementation of Max Height Recycler View functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.view
 
 import android.content.Context

@@ -44,6 +44,11 @@ data class DailyChallenge(
     @SerializedName("consolation") val consolation: ChallengeConsolation?,
     @SerializedName("drop_table") val dropTable: List<ChallengeDropTableEntry> = emptyList(),
     @SerializedName("id") val id: String,
+    /** "Daily Reward", "Weekly Reward", a seasonal case's name… */
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("description") val description: String? = null,
+    /** A seasonal case Kick puts forward. */
+    @SerializedName("featured") val featured: Boolean = false,
     @SerializedName("recurrence") val recurrence: String?,
     @SerializedName("status") val status: String?,
     @SerializedName("window") val window: ChallengeWindow,
@@ -83,7 +88,9 @@ data class ChallengeWindow(
 data class ChallengeWinner(
     @SerializedName("card_url") val cardUrl: String?,
     @SerializedName("id") val id: String?,
-    @SerializedName("rarity") val rarity: String?
+    @SerializedName("rarity") val rarity: String?,
+    /** Set when the case paid only level progress; then id is all zeros and card_url/rarity are placeholders. */
+    @SerializedName("watch_time") val watchTime: ChallengeConsolation? = null
 )
 
 data class ClaimChallengeResponse(
@@ -124,4 +131,30 @@ data class CollectibleCard(
     @SerializedName("owned") val owned: Boolean,
     @SerializedName("rarity") val rarity: String?,
     @SerializedName("type") val type: String?
+)
+
+/** web.kick.com `api/v2/rewards`: everything the signed-in user owns. */
+data class RewardInventoryResponse(
+    @SerializedName("data") val data: RewardInventoryData?
+)
+
+data class RewardInventoryData(
+    @SerializedName("rewards") val rewards: List<InventoryReward>?
+)
+
+/** One thing won: an emote, a badge, KICKs, a code, a skin, a streak recharge. */
+data class InventoryReward(
+    @SerializedName("id") val id: String?,
+    @SerializedName("reward_id") val rewardId: String?,
+    @SerializedName("display_label") val displayLabel: String?,
+    /** `common` … `mythic`. */
+    @SerializedName("rarity") val rarity: String?,
+    /** `drops`, `gamification_reward_chest`, `daily_rewards`, `seasonal_rewards` or `manual`. */
+    @SerializedName("source") val source: String?,
+    /** The campaign or case it came from. */
+    @SerializedName("source_label") val sourceLabel: String?,
+    @SerializedName("thumbnail_url") val thumbnailUrl: String?,
+    /** `badge`, `emote`, `kicks`, `redeemable_code`, `skin` or `streak_recharge`. */
+    @SerializedName("type") val type: String?,
+    @SerializedName("obtained_at") val obtainedAt: String?
 )

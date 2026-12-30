@@ -1,13 +1,3 @@
-/**
- * File: VodManager.kt
- *
- * Description: Manages VOD (Video on Demand) and Clip playback logic.
- * It handles the specific UI layout for VODs, manages chat replay simulation by fetching historical messages,
- * and tracks/saves the user's watch progress.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.annotation.SuppressLint
@@ -69,7 +59,6 @@ class VodManager(
 
     var currentPlaybackMode = PlaybackMode.LIVE
 
-    // VOD/Clip Chat Replay
     private var vodChatStartTime: String? = null
     private var vodChannelId: Long? = null
     private var lastVodChatFetchPosition: Long = 0
@@ -79,7 +68,7 @@ class VodManager(
         java.util.concurrent.ConcurrentHashMap<Long, MutableList<ChatMessage>>()
     private var lastProcessedSecond: Long = -1L
     
-    // Accessed by MobilePlayerActivity for Clip creation
+    // Read by MobilePlayerActivity for clip creation.
     var currentVideo: dev.xacnio.kciktv.shared.data.model.ChannelVideo? = null
     var currentClip: dev.xacnio.kciktv.shared.data.model.ChannelClip? = null
 
@@ -121,27 +110,26 @@ class VodManager(
         return true
     }
 
-    // Buffer tracking - how far ahead we've fetched (in absolute milliseconds)
+    // Absolute ms up to which chat has been fetched.
     private var vodChatBufferedUntilMs: Long = 0L
-    private val BUFFER_AHEAD_MS = 60_000L  // Buffer 1 minute ahead
+    private val BUFFER_AHEAD_MS = 60_000L
     private var isVodFetching = false
     private var vodFetchJob: kotlinx.coroutines.Job? = null
 
-    // Seek detection - track last known position to detect jumps
     private var lastKnownPositionMs: Long = 0L
 
     private val vodChatHandler = Handler(Looper.getMainLooper())
     private val vodChatRunnable = object : Runnable {
         override fun run() {
             checkAndFetchVodChat()
-            vodChatHandler.postDelayed(this, 2000)  // Check every 2 seconds
+            vodChatHandler.postDelayed(this, 2000)
         }
     }
 
     private val vodProgressHandler = Handler(Looper.getMainLooper())
     private val vodProgressRunnable = object : Runnable {
         override fun run() {
-            // Skip UI updates in mini player mode
+            // Chat isn't visible in mini player mode.
             if (!activity.miniPlayerManager.isMiniPlayerMode) {
                 updateVodProgress()
             }
@@ -152,7 +140,6 @@ class VodManager(
     private val vodSimulationHandler = Handler(Looper.getMainLooper())
     private val vodSimulationRunnable = object : Runnable {
         override fun run() {
-            // Skip chat simulation in mini player mode (chat is not visible)
             if (!activity.miniPlayerManager.isMiniPlayerMode) {
                 simulateVodChat()
             }
@@ -161,14 +148,14 @@ class VodManager(
     }
 
     fun startVodChatReplay(channelId: Long, startTime: String) {
-        // Legacy: parse string
+        // Legacy string start time.
         var clean = startTime
         if (!clean.contains("T")) clean = clean.replace(" ", "T") + ".000Z"
         startVodChatReplay(channelId, dev.xacnio.kciktv.shared.util.DateParseUtils.parseIsoDate(clean))
     }
 
     fun startVodChatReplay(channelId: Long, startTimeMillis: Long, initialOffsetMs: Long = 0L) {
-        // IMPORTANT: Stop live chat WebSocket first
+        // Stop the live chat WebSocket first.
         activity.stopChatWebSocket()
 
         vodChannelId = channelId
@@ -176,7 +163,7 @@ class VodManager(
         vodChatStartTime = dev.xacnio.kciktv.shared.util.DateParseUtils.toIsoString(startTimeMillis)
 
         lastVodChatFetchPosition = 0
-        vodChatBufferedUntilMs = vodChatStartTimeMillis + initialOffsetMs // Apply offset for seek
+        vodChatBufferedUntilMs = vodChatStartTimeMillis + initialOffsetMs
         vodChatFetchedIds.clear()
         vodChatShownIds.clear()
         vodChatBuckets.clear()
@@ -189,15 +176,12 @@ class VodManager(
             "VOD Chat: Starting replay - channelId=$channelId, startTimeMillis=$vodChatStartTimeMillis"
         )
 
-        // Clear chat and start fetching
         activity.chatUiManager.chatAdapter.clearMessages()
         vodChatHandler.removeCallbacks(vodChatRunnable)
         vodSimulationHandler.removeCallbacks(vodSimulationRunnable)
 
-        // Start buffer check loop
         vodChatHandler.postDelayed(vodChatRunnable, 500)
 
-        // Start simulation loop (frequent updates)
         vodSimulationHandler.postDelayed(vodSimulationRunnable, 200)
 
         activity.binding.chatContainer.visibility = View.VISIBLE
@@ -220,15 +204,11 @@ class VodManager(
         saveWatchProgress()
         currentVideo = null
         
-        // Restore UI elements hidden during VOD
         activity.binding.mentionsButton.visibility = View.VISIBLE
-        // Reset VOD mode in Chat UI (removes padding)
+        // Removes the VOD padding.
         activity.chatUiManager.setVodMode(false)
     }
 
-    /**
-     * Check if we need to fetch more chat and trigger fetch if needed
-     */
     private fun checkAndFetchVodChat() {
         val player = activity.ivsPlayer
         if (player == null) {
@@ -243,7 +223,7 @@ class VodManager(
         val playerState = player.state
         Log.d(TAG, "VOD Chat Check: playerState=$playerState")
 
-        // If player is paused, don't fetch
+        // Paused or idle: don't fetch.
         if (playerState == com.amazonaws.ivs.player.Player.State.IDLE ||
             playerState == com.amazonaws.ivs.player.Player.State.ENDED
         ) {
@@ -265,16 +245,12 @@ class VodManager(
             "VOD Chat Check: position=$currentPositionMs, bufferedUntil=$vodChatBufferedUntilMs, target=$targetBufferTimeMs, isFetching=$isVodFetching"
         )
 
-        // If we haven't buffered enough ahead, start fetching
         if (vodChatBufferedUntilMs < targetBufferTimeMs && !isVodFetching) {
             Log.d(TAG, "VOD Chat Check: Starting fetch...")
             fetchVodChatMessagesUntil(targetBufferTimeMs)
         }
     }
 
-    /**
-     * Fetch chat messages until we have buffered up to targetTimeMs
-     */
     private fun fetchVodChatMessagesUntil(targetTimeMs: Long) {
         val channelId = vodChannelId ?: return
         if (isVodFetching) return
@@ -287,10 +263,8 @@ class VodManager(
                     java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
                 sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
 
-                // Track next fetch time
                 var nextFetchMillis = vodChatBufferedUntilMs
 
-                // Fetch loop
                 while (vodChatBufferedUntilMs < targetTimeMs) {
 
                     val nextFetchIso = sdf.format(java.util.Date(nextFetchMillis))
@@ -303,7 +277,7 @@ class VodManager(
                         val messages = chatResult.messages
                         val cursor = chatResult.cursor
 
-                        // Check for duplicate start (stuck loop prevention)
+                        // Same first message as before: skip ahead so the loop can't get stuck.
                         val firstMsg = messages.firstOrNull()
                         val isDuplicateStart =
                             firstMsg != null && vodChatFetchedIds.contains(firstMsg.id)
@@ -316,7 +290,6 @@ class VodManager(
                             val newMessages = messages.filter { !vodChatFetchedIds.contains(it.id) }
 
                             if (newMessages.isNotEmpty()) {
-                                // Add messages to buckets
                                 val debugBuckets = mutableMapOf<Long, Int>()
 
                                 newMessages.forEachIndexed { _, msg ->
@@ -337,10 +310,8 @@ class VodManager(
                                     debugBuckets[bucketSec] = (debugBuckets[bucketSec] ?: 0) + 1
                                 }
 
-                                // Log Dump
                                 debugBuckets.toSortedMap().forEach { (sec, count) ->
                                     val timeStr = formatDuration(sec * 1000)
-                                    // Get first few random msgs from bucket for verification
                                     val sample = vodChatBuckets[sec]?.take(3)
                                         ?.map { "${it.createdAt}(${it.content})" }
                                     Log.d(
@@ -350,12 +321,11 @@ class VodManager(
                                 }
 
                                 val max = newMessages.maxOf { it.createdAt }
-                                // add 1 second
                                 if (max > vodChatBufferedUntilMs) {
                                     vodChatBufferedUntilMs = max
                                 }
                             } else {
-                                // Gap handling from cursor
+                                // No new messages: advance past the gap using the cursor (µs).
                                 cursor?.toLongOrNull()?.let { micros ->
                                     val millis = micros / 1000
                                     if (millis > vodChatBufferedUntilMs) vodChatBufferedUntilMs =
@@ -363,14 +333,12 @@ class VodManager(
                                 }
                             }
 
-                            // Update next time based on latest message (createdAt + 1s)
                             val latestMsgTime = messages.maxOfOrNull { it.createdAt }
 
                             if (latestMsgTime != null) {
                                 nextFetchMillis = latestMsgTime + 1000
                                 fetchContinued = true
                             } else if (cursor != null) {
-                                // Fallback to cursor if no messages
                                 val micros = cursor.toLongOrNull()
                                 if (micros != null) {
                                     val millis = micros / 1000
@@ -396,7 +364,6 @@ class VodManager(
         }
     }
 
-    // Track which messages have been shown (separate from fetched IDs)
     private val vodChatShownIds = mutableSetOf<String>()
 
     private fun simulateVodChat() {
@@ -409,19 +376,17 @@ class VodManager(
         val currentVideoSecond = currentPositionMs / 1000
         val currentReplayTimeMs = vodChatStartTimeMillis + currentPositionMs
 
-        // Detect seek
         val positionDiff = kotlin.math.abs(currentPositionMs - lastKnownPositionMs)
         if (positionDiff > 2000 && lastKnownPositionMs > 0) {
             Log.d(TAG, "VOD Chat: Seek detected! Resetting state.")
 
-            // Cancel ongoing fetch immediately to stop old loop
+            // Stop the old fetch loop.
             vodFetchJob?.cancel()
             isVodFetching = false
 
             activity.chatUiManager.chatAdapter.clearMessages()
             vodChatShownIds.clear()
 
-            // Reset buffer if needed
             if (currentReplayTimeMs < vodChatBufferedUntilMs - BUFFER_AHEAD_MS || currentReplayTimeMs > vodChatBufferedUntilMs) {
                 vodChatBufferedUntilMs = currentReplayTimeMs
                 vodChatFetchedIds.clear()
@@ -430,12 +395,10 @@ class VodManager(
         }
         lastKnownPositionMs = currentPositionMs
 
-        // Efficient Window: Scan -5s to +2s
-        // Enough to catch message boundaries without scanning too much
+        // Scan -5s..+2s around the playhead.
         val startScan = (currentVideoSecond - 5).coerceAtLeast(0)
         val endScan = currentVideoSecond + 2
 
-        // Log scanning occasionally
         if (currentVideoSecond % 5 == 0L) {
             Log.d(
                 TAG,
@@ -450,7 +413,6 @@ class VodManager(
         for (sec in startScan..endScan) {
             val bucket = vodChatBuckets[sec]
             bucket?.forEach { msg ->
-                // Show message only if its time has passed
                 if (msg.createdAt <= currentReplayTimeMs) {
                     if (!vodChatShownIds.contains(msg.id)) {
                         messagesToShow.add(msg)
@@ -459,7 +421,6 @@ class VodManager(
                     }
                 } else {
                     skippedFuture++
-                    // Log sample future message occasionally
                     if (skippedFuture == 1 && currentVideoSecond % 5 == 0L) {
                         val diff = msg.createdAt - currentReplayTimeMs
                         Log.d(TAG, "VOD Sim: Future msg ${msg.id} in bucket $sec. Diff=${diff}ms")
@@ -491,6 +452,9 @@ class VodManager(
     }
 
     private var lastSaveTime = 0L
+    /** Last write to prefs; at most once a minute (core's `vod_store_every_ms`), or at once when the video
+     *  is left or the app goes away. */
+    private var lastStoredTime = 0L
 
     fun updateVodProgress() {
         val player = activity.ivsPlayer ?: return
@@ -507,27 +471,27 @@ class VodManager(
             val totalTimeStr = formatDuration(duration)
             binding.streamTimeBadge.text = "$currentTimeStr / $totalTimeStr"
             binding.streamTimeBadge.visibility = View.VISIBLE
-            // Hide uptimeDivider in VOD/Clip mode - it's only for live streams
+            // uptimeDivider is live-only.
             binding.uptimeDivider.visibility = View.GONE
             
-            // Check if video is finished (less than 10s remaining)
-            if (duration - currentPos < 10000) {
+            // Watched to the end (core rule): forget the position.
+            if (uniffi.kciktv_mobile.vodFinished(currentPos, duration)) {
                  val videoId = currentVideo?.uuid ?: currentVideo?.id?.toString()
                  if (videoId != null) {
                      prefs.removeVodProgress(videoId)
-                     // If user is on Following screen or background, try to refresh continue watching list
                      if (activity.currentScreen == MobilePlayerActivity.AppScreen.FOLLOWING) {
                          activity.followingManager.loadContinueWatching()
                          Log.d(TAG, "VOD Sim: Refreshed continue watching list")
                      }
                  }
-                 // Prevent saving again
-                 lastSaveTime = System.currentTimeMillis() + 60000 // Push back save time
+                 // Push the next save back.
+                 lastSaveTime = System.currentTimeMillis() + 60000
             } else {
-                // Save progress every 5 seconds
+                // Position every 5s for the screen; to prefs only once a minute.
                 if (System.currentTimeMillis() - lastSaveTime > 5000) {
-                    saveWatchProgress()
-                    // Refresh UI if needed
+                    if (System.currentTimeMillis() - lastStoredTime >= uniffi.kciktv_mobile.vodStoreEveryMs()) {
+                        saveWatchProgress()
+                    }
                     if (activity.currentScreen == MobilePlayerActivity.AppScreen.FOLLOWING) {
                          val videoId = currentVideo?.uuid ?: currentVideo?.id?.toString()
                          if (videoId != null) {
@@ -551,10 +515,11 @@ class VodManager(
         val position = player.position
         
         if (position > 0 && duration > 0) {
-            // Do NOT save if within last 10 seconds (use same logic as updateVodProgress)
-            if (duration - position < 10000) {
+            // Not started or watched to the end: nothing to resume (core rule).
+            if (!uniffi.kciktv_mobile.vodResumable(position, duration)) {
                 return
             }
+            lastStoredTime = System.currentTimeMillis()
 
             val state = dev.xacnio.kciktv.shared.data.prefs.AppPreferences.VodWatchState(
                 videoId = video.uuid ?: video.id?.toString() ?: return,
@@ -606,29 +571,25 @@ class VodManager(
             return
         }
 
-        // FIRST: Stop live WebSocket immediately
+        // Stop the live WebSocket first.
         activity.stopChatWebSocket()
         activity.overlayManager.resetForNewChannel()
         
-        // Cancel any ongoing loading operations to prevent race conditions
+        // Avoids races with a pending load.
         activity.playerManager.cancelLoadingOperations()
         
-        // Stop any existing VOD chat replay
         stopVodChatReplay()
         
-        // Disable DVR/Live specific timers
         activity.playbackStatusManager.streamCreatedAtMillis = null
         activity.playbackStatusManager.stopUptimeUpdater()
         activity.playbackControlManager.stopProgressUpdater()
         activity.viewerCountHandler.removeCallbacks(activity.viewerCountRunnable)
         activity.currentLivestreamId = null
 
-        // Exit Mini Player if active
         if (activity.miniPlayerManager.isMiniPlayerMode) {
              activity.miniPlayerManager.exitMiniPlayerMode()
         }
 
-        // Reset chat UI for new content
         activity.chatUiManager.reset()
         activity.chatUiManager.resumeChatUi()
         activity.chatUiManager.chatAdapter.setSubscriberBadges(emptyMap())
@@ -636,39 +597,24 @@ class VodManager(
         currentPlaybackMode = PlaybackMode.VOD
         activity.updatePlaybackUI()
         
-        // Enable VOD mode in Chat UI
         activity.chatUiManager.setVodMode(true)
 
         activity.ivsPlayer?.pause()
         currentVideo = video
-        currentClip = null // Clear clip when playing VOD
+        currentClip = null
 
-        // activity.currentChannelIndex and allChannels are private in activity, 
-        // they should remain handled by activity if possible or made internal.
-        // For now, let's see if we can skip updating currentChannelIndex here or make it internal.
-        
         activity.currentChannel = channel
 
-        binding.mobileHeader.visibility = View.GONE
-        binding.playerScreenContainer.visibility = View.VISIBLE
-        binding.homeScreenContainer.root.visibility = View.GONE
-        binding.browseScreenContainer.root.visibility = View.GONE
-        binding.followingScreenContainer.root.visibility = View.GONE
-        binding.searchContainer.visibility = View.GONE
-        binding.categoryDetailsContainer.root.visibility = View.GONE
-        binding.channelProfileContainer.root.visibility = View.GONE
-        binding.bottomNavContainer.visibility = View.GONE
-        binding.bottomNavGradient.visibility = View.GONE
+        showPlayerScreen()
         activity.isHomeScreenVisible = false
 
         activity.showLoading()
         
-        // Log analytics event (anonymous)
         activity.analytics.logVodView()
 
         binding.mentionsButton.visibility = View.GONE
-        // Kick's video lists now return an empty source, and signed manifests saved with
-        // watch progress expire, so those are resolved again from the video id below.
+        // Kick's video lists return an empty source and saved signed manifests expire,
+        // so those are resolved again from the video id below.
         val knownUrl = video.source?.takeIf { it.isNotBlank() && !it.contains(SIGNED_MANIFEST_PATH) }
         if (knownUrl != null) {
             loadDirectUrl(knownUrl, startPositionMs)
@@ -690,11 +636,9 @@ class VodManager(
                         try {
                             activity.currentProfileBitmap = resource
                             binding.infoProfileImage.setImageBitmap(resource)
-                            // if (activity.isBackgroundAudioEnabled) activity.showNotification() 
                         } catch (e: Exception) {}
                     }
                     override fun onLoadCleared(placeholder: Drawable?) {
-                        // activity.currentProfileBitmap = null // Optional cleanup
                     }
                 })
         }
@@ -722,10 +666,9 @@ class VodManager(
 
             var chatroomIdValue = channel.id.toLongOrNull()
             
-            // If ID is missing (e.g. from Continue Watching), try to fetch it using slug
+            // ID can be missing (e.g. from Continue Watching): fetch it by slug.
             if (chatroomIdValue == null && !channel.slug.isNullOrEmpty()) {
                  try {
-                     // Use specific type to help inference
                      val result: Result<dev.xacnio.kciktv.shared.data.model.ChannelDetailResponse> = repository.getChannelDetails(channel.slug)
                      result.onSuccess { ch ->
                          chatroomIdValue = ch.id
@@ -743,7 +686,7 @@ class VodManager(
             if (finalChatroomId != null) {
                 var finalStartTime = 0L
 
-                // 1. Try to fetch precise time from m3u8
+                // Precise start time from the m3u8, else createdAt.
                 try {
                     val hlsTime = fetchHlsStartTime(playbackUrl)
                     if (hlsTime != null && hlsTime > 0) {
@@ -754,7 +697,6 @@ class VodManager(
                     Log.w(TAG, "playVideo: HLS fetch failed", e)
                 }
 
-                // 2. Fallback to createdAt string
                 if (finalStartTime == 0L && vodCreatedStr != null) {
                     var cleanStr = vodCreatedStr
                     if (!cleanStr.contains("T")) {
@@ -764,9 +706,6 @@ class VodManager(
                     Log.d(TAG, "playVideo: Fallback to createdAt: $finalStartTime (str=$cleanStr)")
                 }
                 
-                // 3. (Handled by refreshChatIdentity below)
-                
-                // 4. Fetch Subscriber Badges and User Identity for Chat Replay
                 refreshChatIdentity(channel.slug, fullChannel)
                 
                 withContext(Dispatchers.Main) {
@@ -783,7 +722,6 @@ class VodManager(
     }
 
     fun playClipById(clipId: String) {
-        // Cancel any ongoing loading operations
         activity.playerManager.cancelLoadingOperations()
         
         saveCurrentState()
@@ -847,6 +785,28 @@ class VodManager(
         }
     }
 
+    /** Flies in from the thumbnail it was opened from when there is one, else shows at once. */
+    private fun showPlayerScreen(toFront: Boolean = false) {
+        val wasVisible = binding.playerScreenContainer.visibility == View.VISIBLE
+        binding.playerScreenContainer.visibility = View.VISIBLE
+        if (toFront) binding.playerScreenContainer.bringToFront()
+        val hideOthers = {
+            binding.mobileHeader.visibility = View.GONE
+            binding.channelProfileContainer.root.visibility = View.GONE
+            binding.homeScreenContainer.root.visibility = View.GONE
+            binding.browseScreenContainer.root.visibility = View.GONE
+            binding.followingScreenContainer.root.visibility = View.GONE
+            binding.searchContainer.visibility = View.GONE
+            binding.categoryDetailsContainer.root.visibility = View.GONE
+            binding.bottomNavContainer.visibility = View.GONE
+            binding.bottomNavGradient.visibility = View.GONE
+        }
+        if (wasVisible || !PlayerTransition.run(binding.playerScreenContainer, binding.videoContainer, hideOthers, activity.transitionUi())) {
+            PlayerTransition.drop()
+            hideOthers()
+        }
+    }
+
     fun playClip(clip: dev.xacnio.kciktv.shared.data.model.ChannelClip, channelData: Any?) {
         val channel: ChannelItem
         val fullChannel: dev.xacnio.kciktv.shared.data.model.ChannelDetailResponse?
@@ -858,7 +818,6 @@ class VodManager(
             channel = channelData
             fullChannel = null
         } else {
-            // Fallback to channel info in clip if available
             val clipChannel = clip.channel
             if (clipChannel != null) {
                 channel = ChannelItem(
@@ -881,29 +840,24 @@ class VodManager(
             }
         }
 
-        // FIRST: Stop live WebSocket immediately to prevent race conditions
+        // Stop the live WebSocket first to avoid races.
         activity.stopChatWebSocket()
         activity.overlayManager.resetForNewChannel()
         
-        // Cancel any ongoing loading operations
         activity.playerManager.cancelLoadingOperations()
         
-        // Stop any existing VOD chat replay
         stopVodChatReplay()
         
-        // Disable DVR/Live specific timers
         activity.playbackStatusManager.streamCreatedAtMillis = null
         activity.playbackStatusManager.stopUptimeUpdater()
         activity.playbackControlManager.stopProgressUpdater()
         activity.viewerCountHandler.removeCallbacks(activity.viewerCountRunnable)
         activity.currentLivestreamId = null
         
-        // Exit Mini Player if active
         if (activity.miniPlayerManager.isMiniPlayerMode) {
              activity.miniPlayerManager.exitMiniPlayerMode()
         }
 
-        // Reset chat UI for new content
         activity.chatUiManager.reset()
         activity.chatUiManager.resumeChatUi()
         activity.chatUiManager.chatAdapter.setSubscriberBadges(emptyMap())
@@ -916,31 +870,19 @@ class VodManager(
         activity.ivsPlayer?.pause()
         activity.currentChannel = channel
 
-        binding.mobileHeader.visibility = View.GONE
-        binding.channelProfileContainer.root.visibility = View.GONE
-        binding.homeScreenContainer.root.visibility = View.GONE
-        binding.browseScreenContainer.root.visibility = View.GONE
-        binding.followingScreenContainer.root.visibility = View.GONE
-        binding.searchContainer.visibility = View.GONE
-        binding.categoryDetailsContainer.root.visibility = View.GONE
-        binding.playerScreenContainer.visibility = View.VISIBLE
-        binding.playerScreenContainer.bringToFront()
-        binding.bottomNavContainer.visibility = View.GONE
-        binding.bottomNavGradient.visibility = View.GONE
+        showPlayerScreen(toFront = true)
         activity.isHomeScreenVisible = false
         
         binding.videoTopBar.visibility = View.GONE
         binding.mentionsButton.visibility = View.GONE
         activity.showLoading()
         
-        // Log analytics event (anonymous)
         activity.analytics.logClipView()
 
         lifecycleScope.launch {
             repository.getClipPlayDetails(clip.id).onSuccess { response ->
                 val clipDetails = response.clip
                 withContext(Dispatchers.Main) {
-                     // Load Profile Pic for Clips too
                      Glide.with(activity)
                         .asBitmap()
                         .load(channel.getEffectiveProfilePicUrl())
@@ -967,20 +909,18 @@ class VodManager(
                                 (clipDetails?.viewCount ?: clip.views ?: 0).toLong()
                             )
                             
-                            // Watch Full VOD Button
                             if (clipDetails?.vod?.id != null) {
                                 setupWatchFullVodButton(clipDetails.vod.id, clipDetails.vodStartsAt ?: 0, fullChannel = fullChannel)
                             }
                         }
                         val startedAt = clipDetails?.startedAt
-                        // Use channel.id for chat history API
+                        // The chat history API takes the channel id.
                         val chatroomIdValue = channel.id.toLongOrNull()
                         Log.d(TAG, "playClip: startedAt=$startedAt, chatroomId=$chatroomIdValue")
                         if (startedAt != null && chatroomIdValue != null) {
                             startVodChatReplay(chatroomIdValue, startedAt)
                         }
                         
-                        // Fetch identity for clips too (subscriber badges, moderator status)
                         refreshChatIdentity(channel.slug, fullChannel)
                     } else {
                         Toast.makeText(activity, activity.getString(R.string.clip_url_not_found), Toast.LENGTH_SHORT)
@@ -1008,7 +948,12 @@ class VodManager(
         }
     }
 
+    /** Last URL given to the player for a VOD or clip; what a download saves. */
+    var currentSourceUrl: String? = null
+        private set
+
     fun loadDirectUrl(url: String, startPositionMs: Long = 0L) {
+        currentSourceUrl = url
         activity.playerManager.resetPlayer()
         activity.ivsPlayer?.load(android.net.Uri.parse(url))
         activity.ivsPlayer?.play()
@@ -1021,7 +966,6 @@ class VodManager(
             }, 1000)
         }
 
-        // Don't show seekbar in theatre mode
         if (!activity.fullscreenToggleManager.isTheatreMode) {
             binding.playerSeekBar.visibility = View.VISIBLE
         }
@@ -1035,11 +979,9 @@ class VodManager(
 
     private fun fetchHlsStartTime(masterUrl: String): Long? {
         try {
-            // 1. Fetch Master Playlist
             val masterContent = java.net.URL(masterUrl).readText()
 
-            // 2. Find Variant (assuming first stream)
-            // Look for lines not starting with #
+            // Takes the first variant (first non-# line).
             val lines = masterContent.lines()
             var variantUrl: String? = null
 
@@ -1052,8 +994,6 @@ class VodManager(
 
             if (variantUrl == null) return null
 
-            // Resolve relative URL
-            // If variantUrl starts with http, it's absolute. Else relative to master.
             val finalVariantUrl = if (variantUrl.startsWith("http")) {
                 variantUrl
             } else {
@@ -1061,17 +1001,14 @@ class VodManager(
                 "$base/$variantUrl"
             }
 
-            // 3. Fetch Variant Playlist
             val variantContent = java.net.URL(finalVariantUrl).readText()
 
-            // 4. Find EXT-X-PROGRAM-DATE-TIME
-            // #EXT-X-PROGRAM-DATE-TIME:2025-06-13T14:12:35.054Z
+            // e.g. #EXT-X-PROGRAM-DATE-TIME:2025-06-13T14:12:35.054Z
             val programDatePrefix = "#EXT-X-PROGRAM-DATE-TIME:"
             val dateLine = variantContent.lines().find { it.startsWith(programDatePrefix) }
 
             if (dateLine != null) {
                 val isoDate = dateLine.removePrefix(programDatePrefix).trim()
-                // Use parser that supports Milliseconds
                 return dev.xacnio.kciktv.shared.util.DateParseUtils.parseIsoDateWithMs(isoDate)
             }
 
@@ -1085,20 +1022,27 @@ class VodManager(
          if (parent != null) {
               var btn = parent.findViewWithTag<android.widget.Button>("vod_btn")
               if (btn == null) {
+                   // A chip like the category's, before the chevron.
+                   val d = activity.resources.displayMetrics.density
                    btn = android.widget.Button(activity).apply {
                        tag = "vod_btn"
-                       textSize = 12f
+                       textSize = 11f
+                       isAllCaps = false
                        setTextColor(android.graphics.Color.WHITE)
-                       background = androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.bg_item_ripple)
+                       background = androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.bg_info_chip)
+                       stateListAnimator = null
                        minHeight = 0
                        minimumHeight = 0
-                       setPadding(20, 10, 20, 10)
+                       minWidth = 0
+                       minimumWidth = 0
+                       setPadding((9 * d).toInt(), (2 * d).toInt(), (9 * d).toInt(), (2 * d).toInt())
                        layoutParams = android.widget.LinearLayout.LayoutParams(
                            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
                            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                       ).apply { topMargin = 8 }
+                       ).apply { marginStart = (6 * d).toInt() }
                    }
-                   parent.addView(btn)
+                   val at = parent.indexOfChild(binding.infoExpandButton)
+                   if (at >= 0) parent.addView(btn, at) else parent.addView(btn)
               }
               btn.text = activity.getString(R.string.watch_full_vod)
               btn.visibility = View.VISIBLE
@@ -1144,25 +1088,19 @@ class VodManager(
                           )
                       }
                       
-                       // PlayVideo will clear and setup UI for VOD
                        playVideo(video, fullChannel ?: currentChannel, offsetSeconds * 1000L)
                  }
              }.onFailure {
                  withContext(Dispatchers.Main) {
                       Toast.makeText(activity, activity.getString(R.string.video_load_failed), Toast.LENGTH_SHORT).show()
-                      // Ideally allow user to stay on clip
                  }
              }
          }
     }
-    /**
-     * Fetches current user's identity and channel subscriber badges for the given slug.
-     */
     private fun refreshChatIdentity(channelSlug: String, fullChannel: dev.xacnio.kciktv.shared.data.model.ChannelDetailResponse? = null) {
         lifecycleScope.launch(Dispatchers.IO) {
             val token = prefs.authToken ?: return@launch
             
-            // 1. Process Subscriber Badges immediately if provided in fullChannel
             if (fullChannel != null) {
                 fullChannel.subscriberBadges?.let { badges ->
                     val badgeMap = badges.associate { (it.months ?: 0) to (it.badgeImage?.src ?: "") }
@@ -1171,7 +1109,7 @@ class VodManager(
                     }
                 }
             } else {
-                // Fetch Chat Info for Subscriber Badges (the actual icons)
+                // Chat info carries the subscriber badge icons.
                 try {
                     repository.getChatInfo(channelSlug, token).onSuccess { chatInfo ->
                         withContext(Dispatchers.Main) {
@@ -1185,7 +1123,7 @@ class VodManager(
                 }
             }
 
-            // 2. Fetch User Me for Moderator/Identity info (This is unique to the user-channel relation)
+            // Moderator/identity info for this user-channel pair.
             try {
                 repository.getChannelUserMe(channelSlug, token).onSuccess { me ->
                     withContext(Dispatchers.Main) {

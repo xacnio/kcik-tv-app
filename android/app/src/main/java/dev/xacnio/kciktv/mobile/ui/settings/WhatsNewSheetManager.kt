@@ -1,11 +1,3 @@
-/**
- * File: WhatsNewSheetManager.kt
- *
- * Description: Manages business logic, state, and UI interactions for Whats New Sheet.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.settings
 
 import android.annotation.SuppressLint
@@ -49,7 +41,6 @@ class WhatsNewSheetManager(
         if (activeDialog?.isShowing == true) return
 
         if (isAutoPopup) {
-            // Check content before showing dialog
             CoroutineScope(Dispatchers.IO).launch {
                 val result = repository.getAllReleases()
                 withContext(Dispatchers.Main) {
@@ -69,7 +60,6 @@ class WhatsNewSheetManager(
                 }
             }
         } else {
-            // Manual open: show immediately and fetch
             createAndShowDialog(null, false)
         }
     }
@@ -84,11 +74,7 @@ class WhatsNewSheetManager(
         return body.isNotEmpty() && !body.startsWith("**Full Changelog**", ignoreCase = true)
     }
 
-    /**
-     * Releases from the current version back to (not including) the last seen one, newest
-     * first, so updates that skip versions show every change. Null if the current build has
-     * no release.
-     */
+    /** Releases from the current version back to (excluding) the last seen one, newest first; null if this build has no release. */
     private fun unseenReleases(releases: List<GithubRelease>, currentVer: String): List<GithubRelease>? {
         val sorted = releases.sortedByDescending { it.publishedAt }
         val currentIdx = sorted.indexOfFirst { matchesVersion(it, currentVer) }
@@ -108,7 +94,6 @@ class WhatsNewSheetManager(
         val view = LayoutInflater.from(activity).inflate(R.layout.bottom_sheet_webview, null)
         
         if (isAutoPopup) {
-            // Center Dialog Mode
             val dialog = Dialog(activity)
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
             dialog.setContentView(view)
@@ -125,8 +110,7 @@ class WhatsNewSheetManager(
             
             activeDialog = dialog
         } else {
-            // Bottom Sheet Mode
-            val bsDialog = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+            val bsDialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
             bsDialog.setContentView(view)
 
             val parentLayout = bsDialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) as? FrameLayout
@@ -154,25 +138,21 @@ class WhatsNewSheetManager(
         setupWebView(webView, isAutoPopup)
 
         if (preloadedReleases != null) {
-            // Data is already ready
             progressBar.visibility = View.GONE
             val html = generateHtml(preloadedReleases)
             webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         } else {
-            // Need to fetch data (Manual mode)
             progressBar.visibility = View.VISIBLE
             CoroutineScope(Dispatchers.IO).launch {
                 val result = repository.getAllReleases()
                 withContext(Dispatchers.Main) {
                     if (result.isSuccess) {
                         var releases = result.getOrNull() ?: emptyList()
-                        // Ensure chronological order for display
                         releases = releases.sortedByDescending { it.publishedAt }
                         
                         val currentVer = dev.xacnio.kciktv.BuildConfig.VERSION_NAME
                         
-                        // User request: Start showing from "My Version" downwards (History)
-                        // This hides newer versions if the user is on an older version
+                        // Start from the installed version, hiding newer releases
                         val startIndex = releases.indexOfFirst { 
                             it.tagName.equals("v$currentVer", ignoreCase = true) || 
                             it.tagName.equals(currentVer, ignoreCase = true) 
@@ -200,7 +180,7 @@ class WhatsNewSheetManager(
     private fun setupWebView(webView: WebView, isAutoPopup: Boolean) {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
-        webView.setBackgroundColor(0) // Transparent
+        webView.setBackgroundColor(0)
         
         if (!isAutoPopup) {
             webView.setOnTouchListener { v, event ->

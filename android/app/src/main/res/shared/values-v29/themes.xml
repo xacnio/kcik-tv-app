@@ -19,5 +19,9 @@
         <item name="android:windowBackground">@color/black</item>
         <item name="android:colorBackground">@color/black</item>
         <item name="postSplashScreenTheme">@style/Theme.KCIKTV.Mobile</item>
+        <!-- Every MaterialButton without a style of its own: a flat pill in sentence case. -->
+        <item name="materialButtonStyle">@style/Widget.KCIKTV.Button.Pill</item>
+        <!-- Bottom sheets: a rounded glass container, no square surface or shadow behind it. -->
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.KCIKTV.BottomSheetDialog</item>
     </style>
 </resources>

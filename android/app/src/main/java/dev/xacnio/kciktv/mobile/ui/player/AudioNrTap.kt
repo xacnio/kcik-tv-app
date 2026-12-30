@@ -1,23 +1,3 @@
-/**
- * File: AudioNrTap.kt
- *
- * Description: Real-time AI noise suppression for IVS Player audio.
- *
- * IVS Player decodes and renders audio entirely in Java:
- *   AudioDecoder -> AudioRendererFilter -> AudioTrackRenderer.render(ByteBuffer,int,long) -> AudioTrack.write()
- *
- * There is no public/reachable seam to splice a filter into that chain (the chain
- * objects are native-owned). So we use in-process ART method hooking (Pine) to
- * intercept AudioTrackRenderer.render(), where the decoded PCM (48 kHz, stereo,
- * 16-bit) is present right before it is written to the AudioTrack. We run RNNoise
- * on it in place (native, per channel). Because this is IVS's own decoded output
- * going to IVS's own AudioTrack, there is ZERO A/V sync cost.
- *
- * NOTE: relies on undocumented IVS internals (class/method names) and ART inline
- * hooking. Both can break on IVS SDK updates or specific Android versions.
- *
- * Author: Xacnio
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.util.Log
@@ -28,14 +8,15 @@ import top.canyie.pine.callback.MethodHook
 import java.lang.reflect.Field
 import java.nio.ByteBuffer
 
+/** Runs RNNoise in place on IVS's decoded PCM by hooking AudioTrackRenderer.render() with Pine.
+ *  Depends on undocumented IVS internals and ART inline hooking; IVS SDK or Android updates can break it. */
 object AudioNrTap {
     private const val TAG = "AudioNrTap"
 
     @Volatile private var installed = false
     @Volatile private var dbgCount = 0L
 
-    /** A selectable noise-reduction preset. [baseWet] is the denoise mix; [vadAdapt]
-     *  reduces it during speech (Voice Focus) using RNNoise's voice-activity output. */
+    /** Noise-reduction preset: [baseWet] is the denoise mix, [vadAdapt] lowers it during speech via RNNoise's VAD. */
     data class NrPreset(val nameRes: Int, val baseWet: Float, val vadAdapt: Float)
 
     /** Index 0 must be "Off". Order defines the dropdown and the stored pref index. */
@@ -52,7 +33,6 @@ object AudioNrTap {
     @Volatile private var baseWet = 0.0f
     @Volatile private var vadAdapt = 0.0f
 
-    /** Applies a preset by index (0 = off). */
     fun setPreset(index: Int) {
         val i = index.coerceIn(0, PRESETS.size - 1)
         level = i
@@ -60,7 +40,6 @@ object AudioNrTap {
         vadAdapt = PRESETS[i].vadAdapt
     }
 
-    // ---- Native RNNoise bridge ----
     private var nativeLoaded = false
     @Volatile private var handle: Long = 0L
     @Volatile private var nonDirectWarned = false
@@ -77,7 +56,6 @@ object AudioNrTap {
         }
     }
 
-    // ---- Reflection helpers ----
     private fun findField(obj: Any, predicate: (Field) -> Boolean): Field? {
         var c: Class<*>? = obj.javaClass
         while (c != null && c != Any::class.java) {
@@ -93,10 +71,7 @@ object AudioNrTap {
     private fun fieldByName(obj: Any, name: String): Any? =
         findField(obj) { it.name == name }?.get(obj)
 
-    /**
-     * Reads the runtime PCM format from the live AudioTrack and creates the native
-     * RNNoise context for that channel count (once).
-     */
+    /** Creates the native RNNoise context for the live AudioTrack's channel count (once). */
     @Volatile private var formatLogged = false
     fun logFormat(player: Any) {
         if (formatLogged || !nativeLoaded) return

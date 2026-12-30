@@ -1,11 +1,3 @@
-/**
- * File: GithubApiService.kt
- *
- * Description: Background service handling Github Api tasks.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.api
 
 import dev.xacnio.kciktv.shared.data.model.GithubRelease

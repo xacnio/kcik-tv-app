@@ -27,7 +27,7 @@ class HeroPreviewPlayer(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     // Always VISIBLE so its hardware layer stays alive (GONE breaks surface creation).
-    // Use alpha to hide/show video content over the thumbnail.
+    // alpha hides the video over the thumbnail instead.
     val textureView: TextureView = TextureView(context).apply {
         layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -45,6 +45,40 @@ class HeroPreviewPlayer(private val context: Context) {
     private var currentContainer: FrameLayout? = null
     private var currentSurface: Surface? = null
 
+    /** Lent to the player transition: its video draws into the drop flying into the player. */
+    private var lent = false
+    /** A pause asked for while lent, done once it comes back. */
+    private var pauseAfterLend = false
+
+    /** It shows a playing video (not the thumbnail under it). */
+    val isShowingVideo: Boolean
+        get() = textureView.parent != null && textureView.isAvailable && textureView.alpha >= 1f &&
+            player1?.state == Player.State.PLAYING
+
+    fun videoSize(): Pair<Int, Int>? = player1?.quality?.let { q -> if (q.width > 0 && q.height > 0) q.width to q.height else null }
+
+    /** About to be lent: a pause from here on waits until it is given back. */
+    fun beginLend() {
+        lent = true
+        pauseAfterLend = false
+    }
+
+    /** Draws into [surface] (the flight); null gives it back to its own view. */
+    fun lend(surface: Surface?) {
+        if (surface != null) {
+            lent = true
+            player1?.setSurface(surface)
+            return
+        }
+        if (!lent) return
+        lent = false
+        player1?.setSurface(currentSurface)
+        if (pauseAfterLend) {
+            pauseAfterLend = false
+            pause()
+        }
+    }
+
     var isMuted: Boolean = true
         set(value) {
             field = value
@@ -59,7 +93,7 @@ class HeroPreviewPlayer(private val context: Context) {
         override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
             currentSurface?.release()
             currentSurface = Surface(st)
-            player1?.setSurface(currentSurface)
+            if (!lent) player1?.setSurface(currentSurface)
             // Player may have reached PLAYING before the surface was ready (e.g. after swap)
             if (player1?.state == Player.State.PLAYING) {
                 textureView.alpha = 1f
@@ -117,7 +151,7 @@ class HeroPreviewPlayer(private val context: Context) {
         if (textureView.parent != null) {
             (textureView.parent as? ViewGroup)?.removeView(textureView)
         }
-        container.visibility = View.VISIBLE  // Container starts GONE in XML; must be visible for surface creation
+        container.visibility = View.VISIBLE  // starts GONE in XML; surface creation needs it visible
         container.addView(textureView)
         currentContainer = container
         if (textureView.isAvailable) {
@@ -211,6 +245,10 @@ class HeroPreviewPlayer(private val context: Context) {
     }
 
     fun pause() {
+        if (lent) {
+            pauseAfterLend = true
+            return
+        }
         try { player1?.pause() } catch (e: Exception) {}
         try { player2?.pause() } catch (e: Exception) {}
     }

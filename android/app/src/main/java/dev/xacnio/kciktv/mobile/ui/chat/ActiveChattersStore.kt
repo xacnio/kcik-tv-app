@@ -1,13 +1,3 @@
-/**
- * File: ActiveChattersStore.kt
- *
- * Description: Tracks everyone who has spoken this session (including the /history batch) and
- * how many messages each sent. Backs the "@" auto-fill and the Active Chatters panel.
- * In-memory only, cleared when the chat resets for a new channel.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import dev.xacnio.kciktv.shared.data.model.ActiveChatter

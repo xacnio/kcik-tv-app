@@ -1,11 +1,3 @@
-/**
- * File: AuthApiService.kt
- *
- * Description: Background service handling Auth Api tasks.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.api
 
 import com.google.gson.annotations.SerializedName
@@ -16,18 +8,12 @@ import retrofit2.http.POST
 import retrofit2.http.Header
 import dev.xacnio.kciktv.shared.data.api.AuthApiService
 
-/**
- * Request body for login
- */
 data class LoginRequest(
     @SerializedName("email") val email: String,
     @SerializedName("password") val password: String,
     @SerializedName("one_time_password") val oneTimePassword: String? = null
 )
 
-/**
- * Request body for mobile login
- */
 data class MobileLoginRequest(
     @SerializedName("email") val email: String,
     @SerializedName("password") val password: String,
@@ -35,9 +21,6 @@ data class MobileLoginRequest(
     @SerializedName("isMobileRequest") val isMobileRequest: Boolean = true
 )
 
-/**
- * Login response
- */
 data class LoginResponse(
     @SerializedName("token") val token: String?,
     @SerializedName("2fa_required") val twoFaRequired: Boolean?,
@@ -45,9 +28,6 @@ data class LoginResponse(
     @SerializedName("errors") val errors: Map<String, List<String>>?
 )
 
-/**
- * Mobile login response
- */
 data class MobileLoginResponse(
     @SerializedName("token") val token: String?,
     @SerializedName("2fa_required") val twoFaRequired: Boolean?,
@@ -59,9 +39,6 @@ data class MobileLoginData(
     @SerializedName("token") val token: String?
 )
 
-/**
- * User info response (Updated to match latest Kick API)
- */
 data class UserResponse(
     @SerializedName("id") val id: Long?,
     @SerializedName("username") val username: String?,
@@ -85,14 +62,9 @@ data class StreamerChannelData(
     @SerializedName("subscription_enabled") val subscriptionEnabled: Boolean? = null
 )
 
-/**
- * Kick Authentication API Service
- */
 interface AuthApiService {
     
-    /**
-     * Mobile login endpoint - mimics mobile app behavior
-     */
+    /** Mimics Kick's mobile app. */
     @retrofit2.http.Headers("Accept: application/json", "X-Requested-With: com.kick.mobile")
     @POST("mobile/token")
     suspend fun mobileLogin(
@@ -101,24 +73,16 @@ interface AuthApiService {
         @Body request: MobileLoginRequest
     ): Response<okhttp3.ResponseBody>
     
-    /**
-     * Fetches user information
-     */
     @retrofit2.http.Headers("Accept: application/json")
     @GET("api/v1/user")
     suspend fun getUser(
         @Header("Authorization") token: String
     ): Response<UserResponse>
 
-    /**
-     * Hits base URL for Cloudflare bypass
-     */
+    /** For the Cloudflare bypass. */
     @GET("/")
     suspend fun getBaseUrl(): Response<okhttp3.ResponseBody>
 
-    /**
-     * Sends a chat message to a chatroom
-     */
     @retrofit2.http.Headers("Accept: application/json", "Content-Type: application/json")
     @POST("api/v2/messages/send/{chatroom_id}")
     suspend fun sendChatMessage(
@@ -127,9 +91,7 @@ interface AuthApiService {
         @Body request: SendMessageRequest
     ): Response<okhttp3.ResponseBody>
 
-    /**
-     * Resolves which realtime server (Centrifugo) the client should connect to
-     */
+    /** Which Centrifugo server to connect to. */
     @retrofit2.http.Headers("Accept: application/json", "Content-Type: application/json")
     @POST("https://web.kick.com/api/v1/realtime/connection")
     suspend fun getRealtimeConnection(
@@ -137,9 +99,7 @@ interface AuthApiService {
         @Body request: RealtimeConnectionRequest
     ): Response<RealtimeConnectionResponse>
 
-    /**
-     * Gets a realtime connection token. Works for guests too (client_id = random UUID).
-     */
+    /** Works for guests too (client_id = random UUID). */
     @retrofit2.http.Headers("Accept: application/json", "Content-Type: application/json")
     @POST("https://web.kick.com/api/v1/realtime/auth/connection")
     suspend fun getRealtimeConnectionToken(
@@ -147,9 +107,7 @@ interface AuthApiService {
         @Body request: RealtimeConnectionAuthRequest
     ): Response<RealtimeTokenResponse>
 
-    /**
-     * Gets a subscription token for a private realtime channel
-     */
+    /** For a private realtime channel. */
     @retrofit2.http.Headers("Accept: application/json", "Content-Type: application/json")
     @POST("https://web.kick.com/api/v1/realtime/auth/channel")
     suspend fun getRealtimeChannelToken(
@@ -157,17 +115,11 @@ interface AuthApiService {
         @Body request: RealtimeChannelAuthRequest
     ): Response<RealtimeTokenResponse>
 
-    /**
-     * Gets user kicks balance
-     */
     @retrofit2.http.Headers("Accept: application/json")
     @GET("https://web.kick.com/api/v1/kicks/balance")
     suspend fun getKicksBalance(
         @retrofit2.http.Header("Authorization") token: String
     ): Response<KicksBalanceResponse>
-    /**
-     * Sends a gift to a channel
-     */
     @retrofit2.http.Headers("Accept: application/json")
     @POST("https://web.kick.com/api/v1/kicks/{channelId}/gift")
     suspend fun sendGift(
@@ -176,9 +128,6 @@ interface AuthApiService {
         @Body request: SendGiftRequest
     ): Response<SendGiftResponse>
 
-    /**
-     * Link TV Device
-     */
     @retrofit2.http.Headers("Accept: application/json", "Content-Type: application/json")
     @POST("api/tv/link/setup")
     suspend fun linkTvDevice(
@@ -187,9 +136,6 @@ interface AuthApiService {
     ): Response<okhttp3.ResponseBody>
 }
 
-/**
- * Realtime (Centrifugo) connection discovery models
- */
 data class RealtimeConnectionRequest(
     @SerializedName("client") val client: RealtimeClient,
     @SerializedName("capabilities") val capabilities: RealtimeCapabilities
@@ -227,9 +173,6 @@ data class RealtimeCredentials(
     @SerializedName("url") val url: String?
 )
 
-/**
- * Realtime (Centrifugo) token models
- */
 data class RealtimeConnectionAuthRequest(
     @SerializedName("client_id") val clientId: String
 )
@@ -247,17 +190,11 @@ data class RealtimeTokenData(
     @SerializedName("token") val token: String?
 )
 
-/**
- * TV Link Setup Request
- */
 data class TvLinkSetupRequest(
     @SerializedName("uuid") val uuid: String,
     @SerializedName("key") val key: String
 )
 
-/**
- * Request body for sending chat message
- */
 data class SendMessageRequest(
     @SerializedName("content") val content: String,
     @SerializedName("type") val type: String = "message",
@@ -280,9 +217,6 @@ data class OriginalSenderData(
     @SerializedName("username") val username: String
 )
 
-/**
- * Response for Kicks Balance
- */
 data class KicksBalanceResponse(
     @SerializedName("data") val data: KicksBalanceData?,
     @SerializedName("message") val message: String?
@@ -298,9 +232,6 @@ data class KicksBalanceDetails(
     @SerializedName("user_id") val userId: Long?
 )
 
-/**
- * Gift Sending models
- */
 data class SendGiftRequest(
     @SerializedName("gift_id") val giftId: String,
     @SerializedName("message") val message: String,

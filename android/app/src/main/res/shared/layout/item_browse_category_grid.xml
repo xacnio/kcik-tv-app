@@ -1,66 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Browse > Categories: a tall cover (3:4, as Kick's category art) with the follow heart and
+     the first tag on it, the name and viewers under it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="6dp"
-    android:background="?attr/selectableItemBackground">
+    android:layout_margin="5dp"
+    android:foreground="@drawable/fg_card_ripple"
+    android:orientation="vertical">
 
-    <!-- Category Image -->
-    <androidx.cardview.widget.CardView
-        android:id="@+id/categoryImageCard"
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
-        android:layout_height="140dp"
-        app:cardCornerRadius="6dp"
-        app:cardElevation="0dp"
-        app:cardBackgroundColor="#2A2A2A">
-        
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent">
-            
+        android:layout_height="wrap_content">
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/categoryCoverCard"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:clickable="false"
+            android:focusable="false"
+            app:cardBackgroundColor="#1C1F24"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="0dp"
+            app:strokeColor="#14FFFFFF"
+            app:strokeWidth="1dp"
+            app:layout_constraintDimensionRatio="H,3:4"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
             <ImageView
                 android:id="@+id/categoryImage"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:scaleType="centerCrop"
-                tools:src="@color/placeholder_grey"/>
-                
-            <!-- Heart icon overlay -->
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="top|end"
-                android:layout_margin="6dp"
-                android:src="@drawable/ic_heart"
-                app:tint="#53FC18"
-                android:alpha="0.9"/>
-        </FrameLayout>
-    </androidx.cardview.widget.CardView>
+                tools:src="@color/placeholder_grey" />
 
-    <!-- Category Name -->
+            <!-- Keeps the tag and the heart readable on any art -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_gravity="bottom"
+                android:background="@drawable/bg_bottom_gradient" />
+
+            <LinearLayout
+                android:id="@+id/tagsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:layout_margin="7dp"
+                android:clipChildren="true"
+                android:orientation="horizontal" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <ImageButton
+            android:id="@+id/btnFollow"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_margin="6dp"
+            android:background="@drawable/bg_feed_glass_circle"
+            android:contentDescription="@string/follow"
+            android:elevation="2dp"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_heart_outline"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="#FFFFFF" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
     <TextView
         android:id="@+id/categoryName"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        tools:text="categoryName"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
         android:textColor="#FFFFFF"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:maxLines="2"
-        android:ellipsize="end"/>
+        android:textSize="13.5sp"
+        tools:text="Just Chatting" />
 
-    <!-- Viewers -->
     <TextView
         android:id="@+id/categoryViewers"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        tools:text="categoryViewers"
-        android:textColor="#AAAAAA"
-        android:textSize="11sp" />
-
+        android:layout_marginTop="1dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="2dp"
+        android:paddingBottom="6dp"
+        android:textColor="#8C9099"
+        android:textSize="12sp"
+        tools:text="52.1K viewers" />
 </LinearLayout>

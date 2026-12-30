@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Under the feed's title and actions: soft, so the video stays visible above the text. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="90"
+        android:startColor="#D90C0D10"
+        android:centerColor="#730C0D10"
+        android:endColor="#000C0D10" />
+</shape>

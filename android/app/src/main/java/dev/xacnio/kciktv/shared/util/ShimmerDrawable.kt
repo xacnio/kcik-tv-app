@@ -1,11 +1,3 @@
-/**
- * File: ShimmerDrawable.kt
- *
- * Description: Implementation of Shimmer Drawable functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.util
 
 import android.animation.ValueAnimator
@@ -58,7 +50,7 @@ class ShimmerDrawable(private val isCircle: Boolean = true) : Drawable() {
             canvas.drawCircle(width / 2f, height / 2f, radius, paint)
         } else {
             rectF.set(0f, 0f, width, height)
-            val cornerRadius = 8f * canvas.density // 8dp rounded corners
+            val cornerRadius = 8f * canvas.density
             canvas.drawRoundRect(rectF, cornerRadius, cornerRadius, paint)
         }
     }

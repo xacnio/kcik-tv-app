@@ -1,14 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- "New messages" over the chat: a raised glass capsule. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#40FFFFFF">
+    android:color="#33FFFFFF">
     <item>
         <shape android:shape="rectangle">
-            <gradient
-                android:startColor="#E61A1A1A"
-                android:endColor="#E6252525"
-                android:angle="90" />
-            <corners android:radius="24dp" />
-            <stroke android:width="1dp" android:color="#4053FC18" />
+            <solid android:color="#F01C1D21" />
+            <corners android:radius="999dp" />
+            <stroke android:width="1dp" android:color="#24FFFFFF" />
         </shape>
     </item>
 </ripple>

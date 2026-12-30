@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Over the hero's preview: only its top darkens, for the LIVE and mute chips; the stream stays clear. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="270"
+        android:startColor="#73000000"
+        android:centerColor="#00000000"
+        android:centerY="0.32"
+        android:endColor="#00000000"
+        android:type="linear" />
+</shape>

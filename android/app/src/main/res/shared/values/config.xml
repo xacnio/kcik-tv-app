@@ -3,4 +3,6 @@
     <bool name="is_tablet">false</bool>
     <integer name="grid_span_count">2</integer>
     <integer name="collectibles_span_count">3</integer>
+    <!-- Browse > Categories: covers per row (layout_browse_shimmer has the same count) -->
+    <integer name="browse_category_columns">3</integer>
 </resources>

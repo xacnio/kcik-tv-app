@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Category page: a blurred cover backdrop that melts into the page, the cover as a poster with
+     the title and glass stat chips beside it, the follow / hide pills, then a glass segmented
+     control (live, clips, drops) over the list. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black"
+    android:background="@color/page_bg"
     android:clickable="true"
     android:focusable="true">
 
@@ -26,87 +29,164 @@
         <!-- Header -->
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="200dp">
+            android:layout_height="wrap_content">
 
+            <!-- Backdrop: the cover, blurred and dimmed (loaded from BrowseManager). -->
             <ImageView
                 android:id="@+id/categoryBanner"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="224dp"
+                android:alpha="0.7"
+                android:importantForAccessibility="no"
                 android:scaleType="centerCrop"
-                android:src="@color/placeholder_grey"/>
+                tools:ignore="ContentDescription" />
 
             <View
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/gradient_bottom_dark"/>
+                android:layout_height="224dp"
+                android:background="@drawable/bg_category_hero_scrim" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="bottom"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:paddingHorizontal="16dp"
+                android:paddingTop="64dp"
+                android:paddingBottom="12dp">
 
-                <TextView
-                    android:id="@+id/categoryTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    tools:text="categoryTitle"
-                    android:textColor="#FFFFFF"
-                    android:textSize="28sp"
-                    android:textStyle="bold"
-                    android:shadowColor="#000000"
-                    android:shadowRadius="4"
-                    android:shadowDx="0"
-                    android:shadowDy="2"/>
-
-                <TextView
-                    android:id="@+id/categoryStats"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    tools:text="categoryStats"
-                    android:textColor="#DDDDDD"
-                    android:textSize="14sp"
-                    android:shadowColor="#000000"
-                    android:shadowRadius="4"
-                    android:shadowDx="0"
-                    android:shadowDy="1"/>
-
-                <LinearLayout
-                    android:id="@+id/categoryTagsContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="8dp"/>
-
+                <!-- Poster + title + stats -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="8dp">
+                    android:baselineAligned="false"
+                    android:gravity="bottom"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="78dp"
+                        android:layout_height="104dp"
+                        app:cardBackgroundColor="#14FFFFFF"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#24FFFFFF"
+                        app:strokeWidth="1dp">
+
+                        <ImageView
+                            android:id="@+id/categoryCover"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:importantForAccessibility="no"
+                            android:scaleType="centerCrop"
+                            tools:ignore="ContentDescription" />
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/categoryTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="2"
+                            android:textColor="#FFFFFF"
+                            android:textSize="22sp"
+                            tools:text="Just Chatting" />
+
+                        <!-- Kept for BrowseManager (it still gets the combined text); the chips show it. -->
+                        <TextView
+                            android:id="@+id/categoryStats"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="#8C9099"
+                            android:textSize="13sp"
+                            android:visibility="gone"
+                            tools:text="12.3K Viewers • 1.2M Followers" />
+
+                        <com.google.android.flexbox.FlexboxLayout
+                            android:id="@+id/categoryStatChips"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            app:flexWrap="wrap">
+
+                            <TextView
+                                android:id="@+id/categoryViewersChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="26dp"
+                                android:layout_marginEnd="6dp"
+                                android:layout_marginBottom="2dp"
+                                android:background="@drawable/bg_category_stat_chip"
+                                android:drawablePadding="6dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:gravity="center_vertical"
+                                android:maxLines="1"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="11dp"
+                                android:textColor="#E6FFFFFF"
+                                android:textSize="12.5sp"
+                                android:drawableStart="@drawable/bg_live_dot"
+                                tools:text="12.3K Viewers" />
+
+                            <TextView
+                                android:id="@+id/categoryFollowersChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="26dp"
+                                android:layout_marginBottom="2dp"
+                                android:background="@drawable/bg_category_stat_chip"
+                                android:drawablePadding="5dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:gravity="center_vertical"
+                                android:maxLines="1"
+                                android:paddingStart="9dp"
+                                android:paddingEnd="11dp"
+                                android:textColor="#E6FFFFFF"
+                                android:textSize="12.5sp"
+                                android:visibility="gone"
+                                android:drawableStart="@drawable/ic_heart_small"
+                                android:drawableTint="#B3FFFFFF"
+                                tools:text="1.2M followers"
+                                tools:visibility="visible" />
+                        </com.google.android.flexbox.FlexboxLayout>
+
+                        <LinearLayout
+                            android:id="@+id/categoryTagsContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Actions: follow (fills the row) and hide -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
                     <FrameLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp">
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1">
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/categoryFollowButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:paddingHorizontal="16dp"
-                            android:text=""
-                            android:textColor="#000000"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
+                            style="@style/Widget.KCIKTV.Button.Pill"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:enabled="false"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            app:cornerRadius="18dp"
-                            app:backgroundTint="#333333"
+                            android:text=""
+                            android:textSize="14sp"
                             android:visibility="visible"
-                            android:enabled="false"
-                            tools:visibility="visible"
-                            tools:text="Follow"/>
+                            tools:text="Follow" />
 
                         <ProgressBar
                             android:id="@+id/categoryFollowLoading"
@@ -114,92 +194,110 @@
                             android:layout_height="20dp"
                             android:layout_gravity="center"
                             android:indeterminateTint="#FFFFFF"
-                            android:visibility="visible"/>
+                            android:visibility="visible" />
                     </FrameLayout>
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/categoryBlockButton"
+                        style="@style/Widget.KCIKTV.Button.Pill"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="12dp"
-                        android:paddingHorizontal="16dp"
-                        android:text="@string/hide_action"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="10dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        app:cornerRadius="18dp"
-                        app:backgroundTint="#333333"
-                        app:strokeColor="#555555"
-                        app:strokeWidth="1dp"
+                        android:paddingHorizontal="16dp"
+                        android:text="@string/hide_action"
+                        android:textSize="14sp"
+                        android:visibility="visible"
                         app:icon="@drawable/ic_block"
-                        app:iconSize="16dp"
                         app:iconGravity="textStart"
-                        app:iconPadding="8dp"
-                        app:iconTint="#FFFFFF"
-                        android:visibility="visible"/>
-
+                        app:iconPadding="7dp"
+                        app:iconSize="16dp" />
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- Back (the filter button is added beside it, top end, from BrowseManager) -->
             <ImageButton
                 android:id="@+id/backButton"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/circle_bg_translucent"
+                android:contentDescription="@string/back"
+                android:padding="10dp"
                 android:src="@drawable/ic_arrow_back"
-                app:tint="#FFFFFF"
-                android:padding="12dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginStart="8dp"/>
+                app:tint="#FFFFFF" />
 
         </FrameLayout>
 
-        <!-- Tabs -->
+        <!-- Tabs: a glass segmented control (the selected tab gets a light capsule from BrowseManager) -->
         <LinearLayout
             android:id="@+id/categoryTabsContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="12dp"
-            android:background="@android:color/black">
+            android:paddingHorizontal="12dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="8dp">
 
-            <TextView
-                android:id="@+id/tabLive"
+            <dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/live_streams_tab"
-                android:textColor="#53FC18"
-                android:textStyle="bold"
-                android:textSize="16sp"
-                android:layout_marginEnd="24dp"/>
+                android:layout_height="44dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="4dp"
+                app:glassCornerRadius="-1dp"
+                app:glassFallbackTint="#14FFFFFF"
+                app:glassRim="true"
+                app:glassSheen="true">
 
-            <TextView
-                android:id="@+id/tabClips"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/tab_clips"
-                android:textColor="#888888"
-                android:textStyle="bold"
-                android:textSize="16sp"/>
+                <TextView
+                    android:id="@+id/tabLive"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_tab_lens"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/live_streams_tab"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14.5sp" />
 
-            <!-- Shown only when the category has an active Drops campaign -->
-            <TextView
-                android:id="@+id/tabDrops"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="24dp"
-                android:text="@string/drops_title"
-                android:textColor="#888888"
-                android:textStyle="bold"
-                android:textSize="16sp"
-                android:visibility="gone"/>
+                <TextView
+                    android:id="@+id/tabClips"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="2dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/tab_clips"
+                    android:textColor="#8C9099"
+                    android:textSize="14.5sp" />
+
+                <!-- Shown only when the category has an active Drops campaign -->
+                <TextView
+                    android:id="@+id/tabDrops"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="2dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/drops_title"
+                    android:textColor="#8C9099"
+                    android:textSize="14.5sp"
+                    android:visibility="gone" />
+            </dev.xacnio.kciktv.mobile.ui.glass.GlassLinearLayout>
         </LinearLayout>
 
         <!-- Content Area -->
-        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        <dev.xacnio.kciktv.mobile.ui.glass.GlassRefreshLayout
             android:id="@+id/categoryDetailsSwipeRefresh"
             android:layout_width="match_parent"
             android:layout_height="match_parent">
@@ -215,9 +313,9 @@
                     android:layout_height="match_parent"
                     android:clipToPadding="false"
                     android:paddingBottom="16dp"
+                    android:visibility="visible"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                    tools:listitem="@layout/item_mobile_channel"
-                    android:visibility="visible"/>
+                    tools:listitem="@layout/item_following_channel_card" />
 
                 <!-- Live Streams Loading More Spinner -->
                 <ProgressBar
@@ -227,8 +325,7 @@
                     android:layout_gravity="bottom|center_horizontal"
                     android:layout_marginBottom="72dp"
                     android:indeterminateTint="#53FC18"
-                    android:visibility="gone"/>
-
+                    android:visibility="gone" />
 
                 <!-- Clips List -->
                 <androidx.recyclerview.widget.RecyclerView
@@ -240,7 +337,7 @@
                     android:visibility="gone"
                     app:layoutManager="androidx.recyclerview.widget.GridLayoutManager"
                     app:spanCount="2"
-                    tools:listitem="@layout/item_clip_card"/>
+                    tools:listitem="@layout/item_clip_card" />
 
                 <!-- Clips Shimmer -->
                 <include
@@ -256,42 +353,44 @@
                     android:layout_gravity="bottom|center_horizontal"
                     android:layout_marginBottom="72dp"
                     android:indeterminateTint="#53FC18"
-                    android:visibility="gone"/>
+                    android:visibility="gone" />
 
-                <!-- Empty State -->
+                <!-- Empty State: a soft glass disc with the icon, then the message -->
                 <LinearLayout
                     android:id="@+id/categoryEmptyState"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:layout_gravity="center"
                     android:gravity="center"
-                    android:paddingBottom="100dp"
                     android:orientation="vertical"
+                    android:paddingBottom="100dp"
                     android:visibility="gone">
 
                     <ImageView
                         android:id="@+id/emptyStateIcon"
-                        android:layout_width="80dp"
-                        android:layout_height="80dp"
-                        android:alpha="0.3"
+                        android:layout_width="72dp"
+                        android:layout_height="72dp"
+                        android:background="@drawable/bg_glass_circle"
+                        android:importantForAccessibility="no"
+                        android:padding="20dp"
                         android:src="@drawable/ic_block"
-                        app:tint="#FFFFFF" />
+                        android:tint="#8C9099"
+                        tools:ignore="ContentDescription" />
 
                     <TextView
                         android:id="@+id/emptyStateText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="20dp"
                         android:layout_marginHorizontal="40dp"
-                        android:alpha="0.6"
+                        android:layout_marginTop="16dp"
                         android:gravity="center"
+                        android:lineSpacingExtra="4dp"
                         android:text="@string/category_hidden_message"
-                        android:textColor="#FFFFFF"
-                        android:textSize="14sp"
-                        android:lineSpacingExtra="4dp" />
+                        android:textColor="#8C9099"
+                        android:textSize="14sp" />
                 </LinearLayout>
             </FrameLayout>
-        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+        </dev.xacnio.kciktv.mobile.ui.glass.GlassRefreshLayout>
     </LinearLayout>
 
 </FrameLayout>

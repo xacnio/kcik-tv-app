@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The chosen emote category in the panel's tab strip: a soft lit tile. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33FFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#1FFFFFFF" />
+            <stroke android:width="1dp" android:color="#14FFFFFF" />
+            <corners android:radius="11dp" />
+        </shape>
+    </item>
+</ripple>

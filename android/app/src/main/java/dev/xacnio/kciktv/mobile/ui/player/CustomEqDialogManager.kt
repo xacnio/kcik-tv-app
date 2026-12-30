@@ -1,13 +1,3 @@
-/**
- * File: CustomEqDialogManager.kt
- *
- * Description: Manages the Custom Equalizer (EQ) dialog interface.
- * It provides a 6-band equalizer with adjustable sliders and various audio presets
- * (e.g., Bass Boost, Vocal, Rock) to customize the audio output of the video player.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.view.View
@@ -16,17 +6,11 @@ import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 import dev.xacnio.kciktv.R
 import dev.xacnio.kciktv.shared.data.prefs.AppPreferences
 
-/**
- * Manages the custom equalizer dialog UI.
- */
 class CustomEqDialogManager(
     private val activity: MobilePlayerActivity,
     private val prefs: AppPreferences
 ) {
 
-    /*
-        Audio EQ Settings is default?
-    */
     fun allEqSettingsFlat(): Boolean {
         return prefs.eqPreAmpGain == 0f &&
                 prefs.eqBassGain == 0f &&
@@ -36,23 +20,19 @@ class CustomEqDialogManager(
                 prefs.eqTrebleGain == 0f
     }
 
-    /**
-     * Shows the custom EQ bottom sheet dialog with 6-band equalizer.
-     */
     fun showCustomEqDialog() {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
             return
         }
-        val dialog = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
         val view = activity.layoutInflater.inflate(R.layout.dialog_custom_eq, null)
         dialog.setContentView(view)
 
-        // Helper to map SeekBar (0-60) to Gain (-30 to 30)
+        // SeekBar 0..60 maps to -30..+30 dB
         fun toGain(progress: Int): Float = (progress - 30).toFloat()
         fun toProgress(gain: Float): Int = (gain + 30).toInt().coerceIn(0, 60)
         fun formatDb(gain: Float): String = activity.getString(R.string.eq_db_format, if(gain > 0) "+" else "", gain.toInt())
 
-        // Initialize SeekBars and Texts
         val seekPreAmp = view.findViewById<android.widget.SeekBar>(R.id.seekPreAmp)
         val valPreAmp = view.findViewById<android.widget.TextView>(R.id.valPreAmp)
         
@@ -71,7 +51,6 @@ class CustomEqDialogManager(
         val seekTreble = view.findViewById<android.widget.SeekBar>(R.id.seekTreble)
         val valTreble = view.findViewById<android.widget.TextView>(R.id.valTreble)
 
-        // Set initial values
         seekPreAmp.progress = toProgress(prefs.eqPreAmpGain)
         valPreAmp.text = formatDb(prefs.eqPreAmpGain)
 
@@ -90,7 +69,6 @@ class CustomEqDialogManager(
         seekTreble.progress = toProgress(prefs.eqTrebleGain)
         valTreble.text = formatDb(prefs.eqTrebleGain)
 
-        // Noise Reduction (RNNoise) preset selector
         val spinnerNr = view.findViewById<android.widget.Spinner>(R.id.spinnerNr)
         val presetNames = AudioNrTap.PRESETS.map { activity.getString(it.nameRes) }
         val nrAdapter = android.widget.ArrayAdapter(activity, R.layout.spinner_nr_item, presetNames)
@@ -106,7 +84,6 @@ class CustomEqDialogManager(
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
         }
 
-        // Listeners
         val listener = object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: android.widget.SeekBar, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
@@ -156,7 +133,6 @@ class CustomEqDialogManager(
         seekHighMid.setOnSeekBarChangeListener(listener)
         seekTreble.setOnSeekBarChangeListener(listener)
 
-        // Presets logic helper
         fun applyPreset(preAmp: Int, bass: Int, lowMid: Int, mid: Int, highMid: Int, treble: Int) {
             seekPreAmp.setProgress(preAmp, true)
             seekBass.setProgress(bass, true)
@@ -173,7 +149,6 @@ class CustomEqDialogManager(
             prefs.eqHighMidGain = toGain(highMid)
             prefs.eqTrebleGain = toGain(treble)
             
-            // Initial update of text values (listener handles animation updates but just in case)
             valPreAmp.text = formatDb(toGain(preAmp))
             valBass.text = formatDb(toGain(bass))
             valLowMid.text = formatDb(toGain(lowMid))
@@ -184,45 +159,42 @@ class CustomEqDialogManager(
             activity.playerManager.updateAudioProcessing()
         }
 
-        // Presets
         view.findViewById<View>(R.id.btnPresetFlat).setOnClickListener {
             view.findViewById<View>(R.id.btnResetEq).performClick()
         }
 
         view.findViewById<View>(R.id.btnPresetBass).setOnClickListener {
-            applyPreset(30, 46, 36, 30, 30, 34)  // Heavy bass boost
+            applyPreset(30, 46, 36, 30, 30, 34)
         }
         
         view.findViewById<View>(R.id.btnPresetVocal).setOnClickListener {
-            applyPreset(30, 24, 32, 40, 44, 36)  // Vocal clarity
+            applyPreset(30, 24, 32, 40, 44, 36)
         }
 
         view.findViewById<View>(R.id.btnPresetPop).setOnClickListener {
-            applyPreset(30, 38, 34, 30, 34, 38)  // Pop music
+            applyPreset(30, 38, 34, 30, 34, 38)
         }
 
         view.findViewById<View>(R.id.btnPresetRock).setOnClickListener {
-            applyPreset(30, 40, 36, 28, 36, 40)  // Rock music
+            applyPreset(30, 40, 36, 28, 36, 40)
         }
 
         view.findViewById<View>(R.id.btnPresetJazz).setOnClickListener {
-            applyPreset(30, 36, 34, 26, 34, 36)  // Jazz music
+            applyPreset(30, 36, 34, 26, 34, 36)
         }
 
         view.findViewById<View>(R.id.btnPresetClassical).setOnClickListener {
-            applyPreset(30, 38, 36, 34, 36, 38)  // Classical music
+            applyPreset(30, 38, 36, 34, 36, 38)
         }
 
         view.findViewById<View>(R.id.btnPresetMetal).setOnClickListener {
-            applyPreset(30, 42, 30, 24, 30, 42)  // Metal music
+            applyPreset(30, 42, 30, 24, 30, 42)
         }
 
-        // NOTE: 8D Surround and Reverb features removed - they don't work with IVS Player
-        // IVS Player doesn't expose audioSessionId, so only EQ (DynamicsProcessing) works
+        // Only the DynamicsProcessing EQ works with IVS Player (no surround/reverb).
 
-        // Buttons
         view.findViewById<View>(R.id.btnResetEq).setOnClickListener {
-            applyPreset(30, 30, 30, 30, 30, 30)  // All bands at 0 dB
+            applyPreset(30, 30, 30, 30, 30, 30)
         }
 
         view.findViewById<View>(R.id.btnBackEq).setOnClickListener {

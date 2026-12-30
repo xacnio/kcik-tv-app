@@ -1,12 +1,3 @@
-/**
- * File: PlayerActivity.kt
- *
- * Description: Main Activity class for the Player screen.
- *
- * Author: Xacnio
- *
- */
-
 package dev.xacnio.kciktv.tv
 
 
@@ -154,7 +145,7 @@ class PlayerActivity : FragmentActivity() {
     private var mediaSession: MediaSessionCompat? = null
     
     private var streamCreatedAtMillis: Long? = null
-    private var serverClockOffset: Long = 0L // Offset to sync local clock with server
+    private var serverClockOffset: Long = 0L
     private val uptimeHandler = Handler(Looper.getMainLooper())
     private val uptimeRunnable = object : Runnable {
         override fun run() {
@@ -183,7 +174,6 @@ class PlayerActivity : FragmentActivity() {
     
     private enum class MenuState { NONE, INFO, QUICK_MENU, SIDEBAR, DRAWER, LOGIN, QUALITY, SEARCH, MATURE_WARNING }
     
-    // Flags
     private var lastIsMobile: Boolean? = null
     private var currentState = MenuState.NONE
     private var isChannelMenu = false
@@ -199,18 +189,15 @@ class PlayerActivity : FragmentActivity() {
 
     private val refreshHandler = Handler(Looper.getMainLooper())
     
-    // Channel number input
     private var channelInputBuffer = StringBuilder()
     private val channelInputHandler = Handler(Looper.getMainLooper())
     private val channelInputRunnable = Runnable { processChannelInput() }
     
-    // Retry mechanism
     private var retryCount = 0
     private val maxRetryCount = 10
     private val retryDelayMs = 3000L
     private val retryHandler = Handler(Looper.getMainLooper())
     
-    // Stability Watchdog
     private val stabilityHandler = Handler(Looper.getMainLooper())
     private var zeroBitrateCount = 0
     private val stabilityRunnable = object : Runnable {
@@ -218,7 +205,6 @@ class PlayerActivity : FragmentActivity() {
             val mode = prefs.catchUpMode
 
             
-            // Check Network Change
             val currentIsMobile = isMobileDataActive()
             if (lastIsMobile != currentIsMobile) {
                 checkAndApplyTrafficLimits(currentIsMobile)
@@ -227,7 +213,6 @@ class PlayerActivity : FragmentActivity() {
             
             val player = ivsPlayer
             if (player != null && player.state == Player.State.PLAYING) {
-                    // IVS Catch-up
                     if (mode != "off") {
                         val latency = player.liveLatency
                         val startThreshold = if (mode == "high") 2500L else 5000L
@@ -268,15 +253,13 @@ class PlayerActivity : FragmentActivity() {
     
     private var backPressedTime = 0L
     
-    // Tier 1: Active Channel Refresh (Every 30 seconds - Hardcoded for "more frequent")
     private val activeChannelRefreshRunnable = object : Runnable {
         override fun run() {
             refreshActiveChannelDetails()
-            refreshHandler.postDelayed(this, 30000L) // 30 seconds
+            refreshHandler.postDelayed(this, 30000L)
         }
     }
     
-    // Tier 2: Global List Refresh (User defined interval)
     private val globalListRefreshRunnable = object : Runnable {
         override fun run() {
             refreshGlobalList()
@@ -287,7 +270,6 @@ class PlayerActivity : FragmentActivity() {
         }
     }
     
-    // Chat
     private var chatAdapter: ChatAdapter? = null
     private var chatWebSocket: KcikChatWebSocket? = null
     private var mockChatSource: dev.xacnio.kciktv.shared.data.mock.MockChatSource? = null
@@ -296,7 +278,7 @@ class PlayerActivity : FragmentActivity() {
     private var chatConnectJob: Job? = null
     private var lastSubscribedSlug: String? = null
     
-    // Quick Recovery Polling (For short disconnects)
+    // Quick polling to recover from short disconnects.
     private val recoveryHandler = Handler(Looper.getMainLooper())
     private var recoveryAttempts = 0
     private val maxRecoveryAttempts = 12 // 12 * 5s = 60s
@@ -318,45 +300,36 @@ class PlayerActivity : FragmentActivity() {
             lifecycleScope.launch {
                 repository.getChannelDetails(channel.slug).onSuccess { details ->
                     if (details.livestream != null) {
-                        // Stream is BACK!
                         Log.d("PlayerActivity", "Recovery successful! Stream is back online.")
                         stopRecoveryPolling()
                         chatHandler.post {
-                            // Update local state and play
                             val updatedChannel = channel.copy(isLive = true)
                             allChannels[currentChannelIndex] = updatedChannel
                             playCurrentChannel(useZapDelay = false, showInfo = true, keepBanner = true)
                         }
                     } else {
-                        // Still offline, check if we should keep polling
-                        // The user said: "If livestream is null, stop immediately"
-                        // But wait, if it's brief disconnect, it might be null for 2 seconds.
-                        // Actually, 'livestream' being null in API usually means it's officially over.
-                        // I'll follow user's strict rule: stop immediately if null.
+                        // A null livestream means the broadcast has ended; stop polling.
                         Log.d("PlayerActivity", "Recovery: Channel is officially offline (livestream null). Stopping polling.")
                         stopRecoveryPolling()
                     }
                 }.onFailure {
-                    // Network error or something, keep trying
                     recoveryHandler.postDelayed(self, 5000L)
                 }
             }
         }
     }
     
-    // Touch Gesture Support
     private lateinit var gestureDetector: GestureDetector
     private lateinit var scaleGestureDetector: ScaleGestureDetector
     private var isFitToScreen = false // false = 16:9 (FIT), true = Fill screen (FILL)
     
-    // Video Pan Support (for FILL mode)
+    // Pan for FILL mode.
     private var videoPanX = 0f
     private var videoPanY = 0f
     private var isPanning = false
     private var lastTouchX = 0f
     private var lastTouchY = 0f
     
-    // PIP & Background Support
     private var isBackgroundAudioEnabled = false
     private val PIP_CONTROL_ACTION = "dev.xacnio.kciktv.PIP_CONTROL"
     private val EXTRA_CONTROL_TYPE = "type"
@@ -392,7 +365,7 @@ class PlayerActivity : FragmentActivity() {
                 CONTROL_TYPE_AUDIO_ONLY -> {
                     isBackgroundAudioEnabled = true
                     setPowerSavingPlayback(true)
-                    // Move to back to exit PIP and hide app
+                    // Leaves PiP and hides the app.
                     moveTaskToBack(true)
                     Toast.makeText(this@PlayerActivity, getString(R.string.background_audio_active), Toast.LENGTH_SHORT).show()
                     updateMediaSessionState()
@@ -412,7 +385,7 @@ class PlayerActivity : FragmentActivity() {
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                // Screen turned off - service is already running, just ensure power saving mode
+                // The service is already running; just make sure power saving is on.
                 if (ivsPlayer?.state == com.amazonaws.ivs.player.Player.State.PLAYING) {
                     Log.d("PlayerActivity", "Screen turned off - ensuring power saving mode")
                     setPowerSavingPlayback(true)
@@ -435,12 +408,9 @@ class PlayerActivity : FragmentActivity() {
     private var powerSavingRunnable: Runnable? = null
 
     private fun setPowerSavingPlayback(enabled: Boolean) {
-        // Cancel any pending power saving change
         powerSavingRunnable?.let { powerSavingHandler.removeCallbacks(it) }
         
-        // Don't change quality - this causes audio interruption
-        // Just log the state change. Audio will continue at current quality.
-        // This uses more data but provides seamless background playback.
+        // Quality is left alone: switching it interrupts the audio.
         if (enabled) {
             Log.d("PlayerActivity", "Background mode: Keeping current quality for seamless audio")
         } else {
@@ -476,7 +446,6 @@ class PlayerActivity : FragmentActivity() {
         val isPlaying = ivsPlayer?.state == com.amazonaws.ivs.player.Player.State.PLAYING
         val state = if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
         
-        // Update Metadata (Channel & Title)
         if (allChannels.isNotEmpty() && currentChannelIndex < allChannels.size) {
             val channel = allChannels[currentChannelIndex]
             val metadataBuilder = MediaMetadataCompat.Builder()
@@ -505,14 +474,11 @@ class PlayerActivity : FragmentActivity() {
         
         mediaSession?.setPlaybackState(stateBuilder.build())
         
-        // Push notification if in Background or PIP
         if (isBackgroundAudioEnabled || isPipMode) {
             showNotification()
         } else {
-            // Dismiss notification when in foreground
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             notificationManager.cancel(NOTIFICATION_ID)
-            // Also stop the service
             stopService(Intent(this, PlaybackService::class.java))
         }
     }
@@ -526,7 +492,6 @@ class PlayerActivity : FragmentActivity() {
         }
         val pendingIntent = PendingIntent.getActivity(this, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE)
 
-        // Previous channel action
         val previousAction = NotificationCompat.Action(android.R.drawable.ic_media_previous, getString(R.string.action_previous),
             PendingIntent.getBroadcast(this, CONTROL_TYPE_PREVIOUS,
             Intent(PIP_CONTROL_ACTION).apply { setPackage(packageName); putExtra(EXTRA_CONTROL_TYPE, CONTROL_TYPE_PREVIOUS) },
@@ -544,13 +509,12 @@ class PlayerActivity : FragmentActivity() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
 
-        // Next channel action
         val nextAction = NotificationCompat.Action(android.R.drawable.ic_media_next, getString(R.string.action_next),
             PendingIntent.getBroadcast(this, CONTROL_TYPE_NEXT,
             Intent(PIP_CONTROL_ACTION).apply { setPackage(packageName); putExtra(EXTRA_CONTROL_TYPE, CONTROL_TYPE_NEXT) },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
 
-        // Delete intent - when notification is dismissed, stop playback
+        // Dismissing the notification stops playback.
         val deleteIntent = Intent(this, PlaybackService::class.java).apply {
             action = "STOP"
         }
@@ -563,7 +527,7 @@ class PlayerActivity : FragmentActivity() {
             .setContentIntent(pendingIntent)
             .setDeleteIntent(deletePendingIntent)
             .setOngoing(isPlaying)
-            .setPriority(NotificationCompat.PRIORITY_LOW) // Required for background media
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setLargeIcon(currentProfileBitmap)
@@ -572,13 +536,12 @@ class PlayerActivity : FragmentActivity() {
             .addAction(nextAction)
             .setStyle(MediaNotificationCompat.MediaStyle()
                 .setMediaSession(mediaSession?.sessionToken)
-                .setShowActionsInCompactView(0, 1, 2)) // Show all 3 buttons in compact view
+                .setShowActionsInCompactView(0, 1, 2))
             .build()
 
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(NOTIFICATION_ID, notification)
         
-        // Start Foreground Service to prevent background kill
         if (isBackgroundAudioEnabled && isPlaying) {
             val serviceIntent = Intent(this, PlaybackService::class.java).apply {
                 putExtra("notification", notification)
@@ -606,11 +569,7 @@ class PlayerActivity : FragmentActivity() {
         }
     }
 
-    /**
-     * Start foreground service immediately when playback begins.
-     * This ensures seamless audio when screen is locked (no interruption).
-     * The notification will show, but this is necessary for uninterrupted background playback.
-     */
+    /** Starts the foreground service with playback so a locked screen doesn't interrupt audio. */
     private fun startBackgroundPlayback() {
         val isPlaying = ivsPlayer?.state == com.amazonaws.ivs.player.Player.State.PLAYING
         if (!isPlaying) return
@@ -622,7 +581,6 @@ class PlayerActivity : FragmentActivity() {
         }
         val pendingIntent = PendingIntent.getActivity(this, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE)
 
-        // Previous channel action
         val previousAction = NotificationCompat.Action(android.R.drawable.ic_media_previous, getString(R.string.action_previous),
             PendingIntent.getBroadcast(this, CONTROL_TYPE_PREVIOUS,
             Intent(PIP_CONTROL_ACTION).apply { setPackage(packageName); putExtra(EXTRA_CONTROL_TYPE, CONTROL_TYPE_PREVIOUS) },
@@ -633,13 +591,12 @@ class PlayerActivity : FragmentActivity() {
             Intent(PIP_CONTROL_ACTION).apply { setPackage(packageName); putExtra(EXTRA_CONTROL_TYPE, CONTROL_TYPE_PLAY_PAUSE) }, 
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
 
-        // Next channel action
         val nextAction = NotificationCompat.Action(android.R.drawable.ic_media_next, getString(R.string.action_next),
             PendingIntent.getBroadcast(this, CONTROL_TYPE_NEXT,
             Intent(PIP_CONTROL_ACTION).apply { setPackage(packageName); putExtra(EXTRA_CONTROL_TYPE, CONTROL_TYPE_NEXT) },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
 
-        // Delete intent - when notification is dismissed, stop playback
+        // Dismissing the notification stops playback.
         val deleteIntent = Intent(this, PlaybackService::class.java).apply {
             action = "STOP"
         }
@@ -664,7 +621,6 @@ class PlayerActivity : FragmentActivity() {
                 .setShowActionsInCompactView(0, 1, 2))
             .build()
 
-        // Start Foreground Service immediately
         val serviceIntent = Intent(this, PlaybackService::class.java).apply {
             putExtra("notification", notification)
             putExtra("notificationId", NOTIFICATION_ID)
@@ -678,7 +634,6 @@ class PlayerActivity : FragmentActivity() {
         Log.d("PlayerActivity", "Background playback service started immediately")
     }
     
-    // JavaScript Interface to receive login body
     inner class LoginJsInterface {
         @JavascriptInterface
         fun onLoginBody(body: String) {
@@ -703,19 +658,14 @@ class PlayerActivity : FragmentActivity() {
         
         setupWebViewLogin()
         
-        // Force LTR layout regardless of language
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         
-        // Enable immersive fullscreen mode
         enableImmersiveMode()
         
-        // Keep screen on while watching video
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         
-        // Restore last list mode
         try {
             currentListMode = ListMode.valueOf(prefs.lastListMode)
-            // If Following but not logged in, fallback to Global
             if (currentListMode == ListMode.FOLLOWING && !prefs.isLoggedIn) {
                 currentListMode = ListMode.GLOBAL
             }
@@ -723,7 +673,6 @@ class PlayerActivity : FragmentActivity() {
             currentListMode = ListMode.GLOBAL
         }
 
-        // Register PIP receiver early
         val filter = IntentFilter(PIP_CONTROL_ACTION)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(pipReceiver, filter, Context.RECEIVER_EXPORTED) // Exported for system broadcast
@@ -731,14 +680,12 @@ class PlayerActivity : FragmentActivity() {
             registerReceiver(pipReceiver, filter)
         }
         
-        // Register Screen State Receiver
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(screenStateReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_EXPORTED)
         } else {
             registerReceiver(screenStateReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
         }
         
-        // Register Stop Playback Receiver (when notification is dismissed)
         val stopFilter = IntentFilter(PlaybackService.ACTION_STOP_PLAYBACK)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(stopPlaybackReceiver, stopFilter, Context.RECEIVER_NOT_EXPORTED)
@@ -753,10 +700,9 @@ class PlayerActivity : FragmentActivity() {
         setupQuickMenu()
         setupRecyclerView()
         setupChat()
-        // Always use IVS Player
         binding.playerView.visibility = View.VISIBLE
         initializeIVSPlayer()
-        applySettings() // Call after setup
+        applySettings()
         setupDrawer()
         setupSearch()
         setupMatureWarning()
@@ -794,19 +740,13 @@ class PlayerActivity : FragmentActivity() {
         }
     }
 
-    /**
-     * Check if running on Android TV
-     */
     private fun isTvDevice(): Boolean {
         val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager
         return uiModeManager.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     }
 
-    // ==================== Picture-in-Picture (PIP) Support ====================
-    
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // On mobile: Enter PIP when user presses home button IF auto-pip is enabled
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && !isTvDevice() && prefs.autoPipEnabled) {
             val isPlaying = ivsPlayer?.state == Player.State.PLAYING
             if (isPlaying) {
@@ -818,7 +758,6 @@ class PlayerActivity : FragmentActivity() {
     private fun enterPipMode() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             try {
-                // Receiver is now registered in onCreate
                 getPipParams()?.let { params ->
                     enterPictureInPictureMode(params)
                 }
@@ -833,7 +772,6 @@ class PlayerActivity : FragmentActivity() {
             val aspectRatio = Rational(16, 9)
             val actions = mutableListOf<RemoteAction>()
             
-            // 1. Live Action (Left)
             val liveIntent = Intent(PIP_CONTROL_ACTION).apply {
                 setPackage(packageName)
                 putExtra(EXTRA_CONTROL_TYPE, CONTROL_TYPE_LIVE)
@@ -847,7 +785,6 @@ class PlayerActivity : FragmentActivity() {
                 livePendingIntent
             ))
 
-            // 2. Play/Pause Action (Center)
             val isPlaying = ivsPlayer?.state == com.amazonaws.ivs.player.Player.State.PLAYING
             val iconRes = if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
             val title = if (isPlaying) "Duraklat" else "Oynat"
@@ -865,7 +802,6 @@ class PlayerActivity : FragmentActivity() {
                 pendingIntent
             ))
             
-            // 3. Audio Only Action (Right)
             val audioIntent = Intent(PIP_CONTROL_ACTION).apply {
                 setPackage(packageName)
                 putExtra(EXTRA_CONTROL_TYPE, CONTROL_TYPE_AUDIO_ONLY)
@@ -904,7 +840,6 @@ class PlayerActivity : FragmentActivity() {
         }
         
         if (isInPictureInPictureMode) {
-            // Hide UI elements in PIP mode without affecting player state
             binding.channelInfoOverlay.visibility = View.GONE
             binding.quickMenuOverlay.visibility = View.GONE
             binding.sidebarMenu.visibility = View.GONE
@@ -923,10 +858,9 @@ class PlayerActivity : FragmentActivity() {
                 ivsPlayer?.play()
             }
         } else {
-            // Restore immersive mode when exiting PIP
             enableImmersiveMode()
             
-            // User requirement: If background audio is OFF, stop playback when PIP ends
+            // Without background audio, playback stops when PiP ends.
             if (!prefs.backgroundAudioEnabled && !isTvDevice()) {
                 ivsPlayer?.pause()
                 isBackgroundAudioEnabled = false
@@ -945,11 +879,10 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun setupGestureDetectors() {
-        // Swipe gesture detector
         gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             private val SWIPE_THRESHOLD = 100
             private val SWIPE_VELOCITY_THRESHOLD = 100
-            private val EDGE_DEADZONE_DP = 24 // Reduced from 48 for better mobile responsiveness
+            private val EDGE_DEADZONE_DP = 24
             private val TOP_DEADZONE_DP = 80 // Top edge deadzone for notification panel
 
 
@@ -974,7 +907,7 @@ class PlayerActivity : FragmentActivity() {
                 if (scaleGestureDetector.isInProgress || isPanning) return false
                 if (e1 == null) return false
                 
-                // If touch starts inside an active menu area, ignore it (let the menu itself handle it)
+                // Let an open menu handle touches inside it.
                 val insideMenu = isInsideMenu(e1.x)
                 val inDeadzone = isInDeadzone(e1.x)
                 val inTopDeadzone = isInTopDeadzone(e1.y)
@@ -986,22 +919,18 @@ class PlayerActivity : FragmentActivity() {
                 val diffX = e2.x - e1.x
                 val diffY = e2.y - e1.y
                 
-                // Determine if it's a horizontal or vertical swipe
                 if (kotlin.math.abs(diffX) > kotlin.math.abs(diffY)) {
-                    // Horizontal swipe
                     if (kotlin.math.abs(diffX) > SWIPE_THRESHOLD && kotlin.math.abs(velocityY) > SWIPE_VELOCITY_THRESHOLD) {
                         if (diffX > 0) {
-                            // Swipe right -> Chat (in NONE) or BACK (if menu open)
+                            // Right: chat when nothing is open, otherwise back.
                             if (currentState == MenuState.NONE) {
                                 onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, null)
                             } else {
                                 onKeyDown(KeyEvent.KEYCODE_BACK, null)
                             }
                         } else {
-                            // Swipe left
-                            if (currentState == MenuState.SEARCH) return true // Disable Swipe Left in Search
+                            if (currentState == MenuState.SEARCH) return true
 
-                            // Swipe left -> Progression logic and not settings
                             if (currentState == MenuState.SIDEBAR && isChannelMenu) {
                                 showDrawer()
                             } else if (currentState == MenuState.NONE || currentState == MenuState.INFO) {
@@ -1013,8 +942,8 @@ class PlayerActivity : FragmentActivity() {
                         return true
                     }
                 } else {
-                    // Vertical swipe (Context-aware: Channel change if NONE, Navigation if Menu open)
-                    if (currentState == MenuState.SEARCH) return true // Disable Vertical Swipe in Search
+                    // Vertical: channel change with no menu open, list navigation with one.
+                    if (currentState == MenuState.SEARCH) return true
 
                     if (kotlin.math.abs(diffY) > SWIPE_THRESHOLD && kotlin.math.abs(velocityY) > SWIPE_VELOCITY_THRESHOLD) {
                         if (diffY > 0) {
@@ -1031,21 +960,20 @@ class PlayerActivity : FragmentActivity() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 if (scaleGestureDetector.isInProgress) return false
                 
-                // Block actions in SEARCH mode (except maybe keyboard clicks handled natively)
                 if (currentState == MenuState.SEARCH) return true
 
                 val insideMenu = isInsideMenu(e.x)
                 
                 if (insideMenu) return false
                 
-                // If a menu is open, a click in empty area acts as "Select/OK" for that menu's focused item
+                // With a menu open, a tap in empty space acts as OK on its focused item.
                 if (currentState == MenuState.SIDEBAR || currentState == MenuState.DRAWER || currentState == MenuState.QUICK_MENU || currentState == MenuState.QUALITY ||
                     currentState == MenuState.LOGIN) {
                     onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, null)
                     return true
                 }
                 
-                // Otherwise (NONE or INFO), handle the Remote OK logic (Info -> Quick Menu)
+                // Otherwise act like the remote's OK (info -> quick menu).
                 if (binding.channelInfoOverlay.visibility == View.VISIBLE) {
                     showQuickMenu()
                 } else {
@@ -1057,13 +985,11 @@ class PlayerActivity : FragmentActivity() {
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 if (scaleGestureDetector.isInProgress) return false
                 if (currentState != MenuState.NONE) return false
-                // Double tap -> Toggle video format
                 toggleVideoFormat()
                 return true
             }
         })
 
-        // Pinch zoom gesture detector for video format toggle
         scaleGestureDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             private var scaleFactor = 1f
 
@@ -1078,7 +1004,6 @@ class PlayerActivity : FragmentActivity() {
             }
 
             override fun onScaleEnd(detector: ScaleGestureDetector) {
-                // If significant scale change occurred, toggle format
                 if (scaleFactor > 1.3f || scaleFactor < 0.7f) {
                     toggleVideoFormat()
                 }
@@ -1088,15 +1013,12 @@ class PlayerActivity : FragmentActivity() {
 
     private fun toggleVideoFormat() {
         isFitToScreen = !isFitToScreen
-        // Reset pan when changing format
         resetVideoPan()
         
         if (isFitToScreen) {
-            // Fit to screen (default) - video fills screen, may crop edges
             binding.playerView.resizeMode = com.amazonaws.ivs.player.ResizeMode.FILL
             Toast.makeText(this, getString(R.string.format_fit), Toast.LENGTH_SHORT).show()
         } else {
-            // 16:9 format (may have black bars, no cropping)
             binding.playerView.resizeMode = com.amazonaws.ivs.player.ResizeMode.FIT
             Toast.makeText(this, "16:9", Toast.LENGTH_SHORT).show()
         }
@@ -1113,12 +1035,10 @@ class PlayerActivity : FragmentActivity() {
         val density = resources.displayMetrics.density
         var maxRight = 0f
         
-        // Check Drawer boundary
         if (binding.drawerPanel.visibility == View.VISIBLE) {
             maxRight = kotlin.math.max(maxRight, binding.drawerPanel.x + 200f * density)
         }
         
-        // Check Sidebar boundary
         if (binding.sidebarMenu.visibility == View.VISIBLE) {
             maxRight = kotlin.math.max(maxRight, binding.sidebarMenu.x + 350f * density)
         }
@@ -1128,14 +1048,12 @@ class PlayerActivity : FragmentActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        // Feed both gesture detectors
         scaleGestureDetector.onTouchEvent(ev)
         val handledByGesture = gestureDetector.onTouchEvent(ev)
         
         val insideMenu = isInsideMenu(ev.x)
         
-        // If it's a gesture in the empty area, consume it here to prevent 
-        // underlying views (like RecyclerView or Player) from reacting.
+        // Consume empty-area gestures so the views underneath don't react.
         if (!insideMenu && handledByGesture && currentState == MenuState.NONE) {
             handlePanning(ev)
             return true 
@@ -1227,7 +1145,6 @@ class PlayerActivity : FragmentActivity() {
                 binding.loginPasswordInput.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                 binding.btnTogglePassword.setImageResource(R.drawable.ic_eye_off)
             }
-            // Move cursor to end
             binding.loginPasswordInput.setSelection(binding.loginPasswordInput.text.length)
         }
         
@@ -1245,15 +1162,12 @@ class PlayerActivity : FragmentActivity() {
         
         binding.drawerUserContainer.setOnClickListener {
             if (prefs.isLoggedIn) {
-                // Show logout confirmation dialog
                 android.app.AlertDialog.Builder(this)
                     .setTitle(getString(R.string.logout_confirm_title))
                     .setMessage(getString(R.string.logout_confirm_message))
                     .setPositiveButton(getString(R.string.yes)) { _, _ ->
-                        // Logout logic
                         prefs.clearAuth()
                         
-                        // Clear Cookies
                         val cookieManager = android.webkit.CookieManager.getInstance()
                         cookieManager.removeAllCookies(null)
                         cookieManager.flush()
@@ -1272,13 +1186,12 @@ class PlayerActivity : FragmentActivity() {
             }
         }
         
-        // Login panel setup
         binding.loginSubmitBtn.setOnClickListener { performLogin() }
         binding.loginCancelBtn.setOnClickListener { hideLoginPanel() }
         
         updateDrawerUserInfo()
 
-        // Mobile Touch Optimization: Panel click acts as OK, Scrim click acts as BACK
+        // Touch: a panel tap acts as OK.
         binding.drawerPanel.setOnClickListener { onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, null) }
         //binding.menuScrim.setOnClickListener { onKeyDown(KeyEvent.KEYCODE_BACK, null) }
     }
@@ -1332,12 +1245,10 @@ class PlayerActivity : FragmentActivity() {
         if (isLoggedIn) {
             binding.drawerUsername.text = prefs.username ?: getString(R.string.guest)
             binding.btnDrawerLogin.text = getString(R.string.logout)
-            binding.btnDrawerLogin.setTextColor(Color.parseColor("#FF4444")) // Soft Red for Logout
+            binding.btnDrawerLogin.setTextColor(Color.parseColor("#FF4444"))
             
             val effectivePic = if (prefs.profilePic.isNullOrEmpty()) {
-                val hash = (prefs.username ?: "Guest").hashCode()
-                val index = (if (hash < 0) -hash else hash) % 6 + 1
-                "https://kick.com/img/default-profile-pictures/default-avatar-$index.webp"
+                uniffi.kciktv_mobile.defaultAvatarUrl(prefs.username ?: "Guest")
             } else {
                 prefs.profilePic
             }
@@ -1351,7 +1262,7 @@ class PlayerActivity : FragmentActivity() {
             
             binding.drawerProfileImage.strokeColor = android.content.res.ColorStateList.valueOf(themeColor)
 
-            // If profile pic is missing, try to fetch it from channel API as fallback
+            // Fall back to the channel API for a missing profile picture.
             if (prefs.profilePic.isNullOrEmpty() && !prefs.username.isNullOrEmpty()) {
                 lifecycleScope.launch {
                     repository.getChannelDetails(prefs.username!!).onSuccess { details ->
@@ -1372,7 +1283,7 @@ class PlayerActivity : FragmentActivity() {
         } else {
             binding.drawerUsername.text = getString(R.string.guest)
             binding.btnDrawerLogin.text = getString(R.string.login)
-            binding.btnDrawerLogin.setTextColor(themeColor) // Theme color for Login
+            binding.btnDrawerLogin.setTextColor(themeColor)
             
             binding.drawerProfileImage.setImageResource(R.drawable.ic_user)
             binding.drawerProfileImage.strokeColor = android.content.res.ColorStateList.valueOf(themeColor)
@@ -1385,7 +1296,6 @@ class PlayerActivity : FragmentActivity() {
             }
         }
 
-        // Apply theme and focus behavior to all buttons
         val sort = prefs.globalSortMode
         applyThemeToDynamicButton(binding.btnSortViewersDesc, themeColor, currentListMode == ListMode.GLOBAL && sort == "viewer_count_desc")
         applyThemeToDynamicButton(binding.btnSortViewersAsc, themeColor, currentListMode == ListMode.GLOBAL && sort == "viewer_count_asc")
@@ -1409,17 +1319,15 @@ class PlayerActivity : FragmentActivity() {
     private fun updateButtonStyle(view: View, color: Int, isActive: Boolean, isFocused: Boolean) {
         val bg = GradientDrawable()
         val density = resources.displayMetrics.density
-        bg.cornerRadius = 14f * density // Consistent with others
+        bg.cornerRadius = 14f * density
         
         if (isFocused) {
-            // Background: 30% alpha of theme color
+            // 30% alpha
             val alphaColor = (color and 0x00FFFFFF) or 0x4D000000 
             bg.setColor(alphaColor)
-            // Border: Solid theme color
             bg.setStroke((2.5f * density).toInt(), color)
             
             view.setAllChildrenColor(Color.WHITE)
-            // Bold text on focus if it's a menu item using children coloring
             (view as? ViewGroup)?.let { group ->
                 for (i in 0 until group.childCount) {
                     val child = group.getChildAt(i)
@@ -1429,16 +1337,15 @@ class PlayerActivity : FragmentActivity() {
         } else {
             bg.setStroke(0, Color.TRANSPARENT)
             if (isActive) {
-                // Subtle indicator for current selection (15% alpha)
+                // 15% alpha marks the current selection.
                 val alphaColor = (color and 0x00FFFFFF) or 0x26000000 
                 bg.setColor(alphaColor)
                 view.setAllChildrenColor(color)
             } else {
                 bg.setColor(Color.TRANSPARENT)
-                view.setAllChildrenColor(Color.parseColor("#BBBBBB")) // greyColor
+                view.setAllChildrenColor(Color.parseColor("#BBBBBB"))
             }
             
-            // Normal weight text
             (view as? ViewGroup)?.let { group ->
                 for (i in 0 until group.childCount) {
                     val child = group.getChildAt(i)
@@ -1454,7 +1361,6 @@ class PlayerActivity : FragmentActivity() {
         val drawerWidth = 200f * resources.displayMetrics.density
         val isSidebarVisible = binding.sidebarMenu.visibility == View.VISIBLE
         
-        // Hide only non-menu overlays
         binding.quickMenuOverlay.visibility = View.GONE
         binding.channelInfoOverlay.visibility = View.GONE
         binding.qualityPopup.visibility = View.GONE
@@ -1497,11 +1403,10 @@ class PlayerActivity : FragmentActivity() {
                 }
             }
             
-            // Force focus on target to enable UP/DOWN navigation within drawer
+            // Focusable in touch mode so UP/DOWN works inside the drawer.
             target.isFocusableInTouchMode = true
             target.requestFocus()
             
-            // Secondary check: if still not focused, try harder
             if (!target.isFocused) {
                  target.requestFocusFromTouch()
             }
@@ -1553,13 +1458,11 @@ class PlayerActivity : FragmentActivity() {
         binding.loginPanel.visibility = View.VISIBLE
         binding.loginEmailInput.requestFocus()
         
-        // Reset form
         binding.loginErrorText.visibility = View.GONE
         binding.loginOtpContainer.visibility = View.GONE
         binding.loginLoadingSpinner.visibility = View.GONE
         binding.loginSubmitText.visibility = View.VISIBLE
         
-        // Setup and start TV Login
         startTvLoginFlow()
         
         if (prefs.animationsEnabled) {
@@ -1646,7 +1549,7 @@ class PlayerActivity : FragmentActivity() {
                         requestBuilder.header("Accept", "application/json, text/plain, */*")
                         if (referer != null) requestBuilder.header("Referer", referer)
                         
-                        // Parse Cookies to extract Manual Valid Tokens
+                        // XSRF and session tokens come from the cookies.
                         val cookieStr = cookieManager.getCookie("https://kick.com")
                         var extractedXsrf: String? = null
                         var extractedSession: String? = null
@@ -1700,7 +1603,6 @@ class PlayerActivity : FragmentActivity() {
                                     var username = "Kick User"
                                     var profilePic: String? = null
                                     
-                                    // Try to get email as well if available, or just username
                                     var userEmail = ""
                                     var userId: Long? = null
                                     var slug: String? = null
@@ -1715,7 +1617,6 @@ class PlayerActivity : FragmentActivity() {
                                         userId = u.optLong("id").takeIf { it > 0 }
                                     }
 
-                                    // --- FETCH FULL USER DETAILS (api/v1/user) ---
                                     try {
                                         Log.d("PlayerActivity", "🔍 Fetching Full User Details...")
                                         val userReq = Request.Builder()
@@ -1829,7 +1730,7 @@ class PlayerActivity : FragmentActivity() {
             val deferred = CompletableDeferred<LoginResult>()
             loginResultDeferred = deferred
             
-            // Launch background task to hit sanctum/csrf FIRST
+            // Hit sanctum/csrf first for its cookies and the KPSDK config.
             lifecycleScope.launch(Dispatchers.IO) {
                 try {
                     Log.d("PlayerActivity", "⚡ Requesting Sanctum CSRF...")
@@ -1866,7 +1767,7 @@ class PlayerActivity : FragmentActivity() {
                     val response = client.newCall(request).execute()
                     val bodyStr = response.peekBody(Long.MAX_VALUE).string()
                     
-                    // Inject Sanctum JS Config if present (Extract from HTML)
+                    // The response may carry the KPSDK config script; run it in the WebView.
                     if (bodyStr.contains("window.KPSDK")) {
                         try {
                             val scriptRegex = Regex("<script[^>]*>(.*?)</script>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
@@ -1880,7 +1781,6 @@ class PlayerActivity : FragmentActivity() {
                         } catch (e: Exception) {}
                     }
                     
-                    // Update cookies if any
                     val newCookies = response.headers("Set-Cookie")
                     if (newCookies.isNotEmpty()) {
                          withContext(Dispatchers.Main) {
@@ -1894,7 +1794,6 @@ class PlayerActivity : FragmentActivity() {
                     Log.e("PlayerActivity", "Sanctum CSRF Check Failed", e)
                 }
 
-                // Proceed to Login Flow (Main Thread)
                 withContext(Dispatchers.Main) {
                     val json = org.json.JSONObject()
                     json.put("email", email)
@@ -1903,10 +1802,9 @@ class PlayerActivity : FragmentActivity() {
                     if (!otp.isNullOrEmpty()) json.put("one_time_password", otp)
                     
                     val payload = json.toString()
-                    capturedLoginBody = payload // Set directly
+                    capturedLoginBody = payload
                     
-                    // Inject a dummy POST request to trigger shouldInterceptRequest
-                    // CRITICAL: Send the REAL body so KPSDK calculates the correct headers/checksums!
+                    // A real fetch with the real body, so KPSDK computes matching headers; shouldInterceptRequest takes it from there.
                     webView.evaluateJavascript("""
                         var loginPayload = $payload;
                         fetch('https://kick.com/mobile/login', {
@@ -1936,7 +1834,6 @@ class PlayerActivity : FragmentActivity() {
     private var currentTvSetupCode: String? = null
 
     private fun startTvLoginFlow() {
-        // Generate UUID and Code
         val uuid = java.util.UUID.randomUUID().toString().uppercase()
         val code = (100000..999999).random().toString()
         
@@ -1948,17 +1845,10 @@ class PlayerActivity : FragmentActivity() {
         
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                // Subscribe to WebSocket channel
-                // We need to ensure we are connected first, but subscribeToTvSetup handles check
-                // However, we might need to wait for connection if not ready? 
-                // The connect() is called in onCreate, so it should be connecting.
-                // We'll trust the retry logic or the fact that user is online.
                 withContext(Dispatchers.Main) {
                     chatWebSocket?.subscribeToTvSetup(uuid)
                 }
                 
-                // Generate QR Code
-                // https://kick.com/tv/login?uuid=7FB35D52-2EC6-441B-80E2-BBD45D79B061&code=123456
                 val loginUrl = "https://kick.com/tv/login?uuid=$uuid&code=$code"
                 val qrBitmap = QRUtils.generateQRCode(loginUrl, 512)
                 
@@ -1966,7 +1856,6 @@ class PlayerActivity : FragmentActivity() {
                     binding.qrLoadingSpinner.visibility = View.GONE
                     binding.loginQrImage.setImageBitmap(qrBitmap)
                     
-                    // Format code with space: 123456 -> 123 456
                     val formattedCode = if (code.length == 6) {
                         "${code.substring(0, 3)} ${code.substring(3)}"
                     } else code
@@ -2009,13 +1898,12 @@ class PlayerActivity : FragmentActivity() {
                 if (response.isSuccessful && responseBody != null) {
                     Log.d(TAG, "TV Token Exchange Success: $responseBody")
                     
-                    // Parse response directly. Code only returns { "token": "..." }
+                    // The response is just {"token": "..."}.
                     val json = org.json.JSONObject(responseBody)
                     
                     if (json.has("token")) {
                         val token = json.getString("token")
                         
-                        // Now fetch user details using this token
                          try {
                             val userResponse = dev.xacnio.kciktv.shared.data.api.RetrofitClient.authService.getUser("Bearer $token")
                             
@@ -2025,7 +1913,6 @@ class PlayerActivity : FragmentActivity() {
                                 val username = user?.username ?: "User"
                                 val profilePic = user?.profilePic
                                 
-                                // Parse streamer channel slug if available
                                 val slug = user?.streamerChannel?.slug ?: username
                                 
                                 withContext(Dispatchers.Main) {
@@ -2034,7 +1921,6 @@ class PlayerActivity : FragmentActivity() {
                                     Toast.makeText(this@PlayerActivity, getString(R.string.login_success, username), Toast.LENGTH_SHORT).show()
                                     hideLoginPanel()
                                     
-                                    // Unsubscribe/Cleanup
                                     chatWebSocket?.unsubscribeFromTvSetup(uuid)
                                 }
                             } else {
@@ -2134,14 +2020,13 @@ class PlayerActivity : FragmentActivity() {
                 stackFromEnd = true
             }
             adapter = chatAdapter
-            itemAnimator = null // Disable animations for performance
+            itemAnimator = null
         }
         
-        // Initialize chat panel as hidden (translated off screen)
         binding.chatPanel.translationX = 280f * resources.displayMetrics.density
         binding.chatPanel.visibility = View.GONE
         
-        // Initialize WebSocket early to listen for channel events (even if chat is closed)
+        // Connected even while the chat is closed, for channel events.
         setupWebSocket()
     }
 
@@ -2162,7 +2047,6 @@ class PlayerActivity : FragmentActivity() {
             onConnectionStateChanged = { isConnected ->
                 chatHandler.post {
                     updateChatConnectionIndicator()
-                    // Re-subscribe to TV Setup if we were in the middle of it and reconnected
                     if (isConnected && currentState == MenuState.LOGIN && currentTvSetupUuid != null) {
                         chatWebSocket?.subscribeToTvSetup(currentTvSetupUuid!!)
                     }
@@ -2181,17 +2065,17 @@ class PlayerActivity : FragmentActivity() {
         
         if (event.contains("StreamerIsLive")) {
             Log.d("PlayerActivity", "Received StreamerIsLive event! Refreshing channel to start playback...")
-            stopRecoveryPolling() // Event is better than polling
-            // Small delay to ensure HLS playlist is fully ready on server after event
+            stopRecoveryPolling()
+            // Give the HLS playlist a moment to be ready after the event.
             hideHandler.postDelayed({
                 if (allChannels.isNotEmpty() && currentChannelIndex in allChannels.indices) {
                     val channel = allChannels[currentChannelIndex]
-                    // Update local state so playCurrentChannel doesn't return early
+                    // isLive = true, or playCurrentChannel returns early.
                     val updatedChannel = channel.copy(isLive = true)
                     allChannels[currentChannelIndex] = updatedChannel
                     
                     playCurrentChannel(useZapDelay = false, showInfo = true)
-                    // Stream just went live — reset uptime to 0; getChatInfo will refine later
+                    // Uptime starts at 0; getChatInfo refines it later.
                     streamCreatedAtMillis = System.currentTimeMillis()
                     updateUptimeDisplay()
                 }
@@ -2203,11 +2087,9 @@ class PlayerActivity : FragmentActivity() {
         val alphaFloat = prefs.infoTransparency / 100f
         val alphaInt = (alphaFloat * 255).toInt()
         
-        // Background alpha (only gradient)
         binding.channelInfoOverlay.background?.mutate()?.alpha = alphaInt
         binding.quickMenuOverlay.background?.mutate()?.alpha = alphaInt
         
-        // Ensure View itself is opaque so text/images are crystal clear
         binding.channelInfoOverlay.alpha = 1.0f
         binding.quickMenuOverlay.alpha = 1.0f
         
@@ -2215,42 +2097,36 @@ class PlayerActivity : FragmentActivity() {
         binding.channelNumber.setTextColor(themeColor)
         binding.sidebarTitle.setTextColor(themeColor)
         
-        // Info Overlay Tints
         binding.qualityBadge.backgroundTintList = ColorStateList.valueOf(themeColor)
         binding.fpsBadge.backgroundTintList = ColorStateList.valueOf(themeColor)
         binding.viewerIcon.setColorFilter(themeColor)
         binding.sidebarLoadingBar.indeterminateTintList = ColorStateList.valueOf(themeColor)
         
-        // Apply to Quick Menu Buttons
         applyThemeToQuickButton(binding.btnProfileQuick, themeColor)
         applyThemeToQuickButton(binding.btnQualityQuick, themeColor)
         applyThemeToQuickButton(binding.btnRewindQuick, themeColor)
         applyThemeToQuickButton(binding.btnRefreshQuick, themeColor)
         applyThemeToQuickButton(binding.btnStatsQuick, themeColor)
-        applyThemeToQuickButton(binding.btnPipQuick, themeColor, Color.parseColor("#1976D2")) // Distinct Blue for PIP
+        applyThemeToQuickButton(binding.btnPipQuick, themeColor, Color.parseColor("#1976D2"))
         
-        // Update Adapter Themes
-        // Update Sidebar themes
         channelSidebarAdapter?.updateThemeColor(themeColor)
         (binding.sidebarRecyclerView.adapter as? GenericSelectionAdapter)?.updateThemeColor(themeColor)
         chatAdapter?.updateThemeColor(themeColor)
         
-        // Update Drawer theme
         updateDrawerUserInfo()
         
-        // Update language adapter if visible
         if (binding.drawerLanguageContent.visibility == View.VISIBLE) {
             (binding.drawerLanguageRecyclerView.adapter as? GenericSelectionAdapter)?.updateThemeColor(themeColor)
         }
     }
 
     private fun applyThemeToQuickButton(view: View, themeColor: Int, focusColor: Int? = null) {
-        view.background = null // Remove any legacy rectangle background
+        view.background = null
         val greyColor = Color.parseColor("#BBBBBB")
         val finalFocusColor = focusColor ?: themeColor
         
         view.setOnFocusChangeListener { v, hasFocus ->
-            // Find the FrameLayout (selection background) which is the first child in our new XML
+            // The first child is the selection background.
             val selectionBg = (v as? ViewGroup)?.getChildAt(0) as? FrameLayout
             if (selectionBg != null) {
                 val bg = GradientDrawable()
@@ -2265,7 +2141,6 @@ class PlayerActivity : FragmentActivity() {
                 selectionBg.background = bg
             }
         }
-        // Initial state
         view.background = null
         view.setAllChildrenColor(greyColor)
     }
@@ -2354,7 +2229,6 @@ class PlayerActivity : FragmentActivity() {
         val dropPercent = if (decoded > 0) String.format("%.2f%%", (dropped.toDouble() / (decoded + dropped).toDouble()) * 100.0) else "0.00%"
         val latency = String.format("%.2fs", player.liveLatency / 1000.0)
         
-        // Calculate buffer health: bufferedPosition - current position
         val bufferMs = player.bufferedPosition - player.position
         val buffer = String.format("%.2fs", (if (bufferMs > 0) bufferMs else 0L) / 1000.0)
         
@@ -2385,21 +2259,18 @@ class PlayerActivity : FragmentActivity() {
     
     private fun initializeIVSPlayer() {
         binding.playerView.setControlsEnabled(false)
-        // Set initial video format to match isFitToScreen variable
         binding.playerView.resizeMode = if (isFitToScreen) {
             com.amazonaws.ivs.player.ResizeMode.FILL
         } else {
             com.amazonaws.ivs.player.ResizeMode.FIT
         }
-        // Disable auto-pause when surface visibility changes (for PIP support)
         ivsPlayer = binding.playerView.player
         ivsPlayer?.setAutoQualityMode(true)
-        ivsPlayer?.setRebufferToLive(true) // Crucial for low-latency stability: jumps to live edge instead of buffering
-        ivsPlayer?.playbackRate = 1.0f    // Ensure normal speed by default (IVS auto-adjusts to catch up)
+        ivsPlayer?.setRebufferToLive(true) // Jump to the live edge instead of rebuffering
+        ivsPlayer?.playbackRate = 1.0f
         
         ivsPlayer?.addListener(object : Player.Listener() {
             override fun onStateChanged(state: Player.State) {
-                // Force hide any sub-views (like IVS's own ProgressBar)
                 if (state == Player.State.BUFFERING) {
                     hideInternalSpinners(binding.playerView)
                     binding.sidebarLoadingBar.visibility = View.VISIBLE
@@ -2408,7 +2279,6 @@ class PlayerActivity : FragmentActivity() {
                     binding.loadingThumbnailView.visibility = View.GONE
                     binding.offlineBannerView.visibility = View.GONE
                     
-                    // Check Mobile Data Limit
                     checkAndApplyTrafficLimits(isMobileDataActive())
                     lastIsMobile = isMobileDataActive()
 
@@ -2416,16 +2286,13 @@ class PlayerActivity : FragmentActivity() {
                     resetRetryCount()
                     startStabilityWatchdog()
                     
-                    // Start background audio service immediately when playback starts (like a music player)
-                    // This prevents audio interruption when screen is locked
-                    // Start background audio service if enabled
+                    // Started with playback so a locked screen doesn't interrupt the audio.
                     if (!isBackgroundAudioEnabled && prefs.backgroundAudioEnabled && !isTvDevice()) {
                         isBackgroundAudioEnabled = true
                         startBackgroundPlayback()
                     }
                     
-                    // Give the player a tiny bit of time (150ms) to swap the first frame into the surface
-                    // This prevents seeing the last frame of the previous channel
+                    // 150 ms for the first frame to reach the surface, so the previous channel's last frame isn't shown.
                     binding.playerView.postDelayed({
                         if (ivsPlayer?.state == Player.State.PLAYING) {
                             binding.playerView.visibility = View.VISIBLE
@@ -2447,7 +2314,6 @@ class PlayerActivity : FragmentActivity() {
                 } else {
                     stopStabilityWatchdog()
                 }
-                // Update PIP and Notification controls when state changes
                 updatePictureInPictureParams()
                 updateMediaSessionState()
             }
@@ -2455,19 +2321,17 @@ class PlayerActivity : FragmentActivity() {
                 scheduleRetry()
             }
             override fun onQualityChanged(quality: Quality) {
-                // Resolution Badge
                 binding.qualityBadge.text = if (quality.height >= 1080) "1080P" 
                                           else if (quality.height >= 720) "720P"
                                           else "${quality.height}P"
                 
-                // FPS Badge
                 binding.fpsBadge.text = String.format("%.0f FPS", quality.framerate)
                 binding.fpsBadge.visibility = if (quality.framerate > 0) View.VISIBLE else View.GONE
             }
             override fun onCue(cue: Cue) {}
             override fun onDurationChanged(duration: Long) {}
             override fun onMetadata(type: String, data: ByteBuffer) {
-                // Optimization: Parse metadata on a background thread to avoid UI jank
+                // Parsed off the main thread.
                 val dataCopy = data.duplicate()
                 lifecycleScope.launch(Dispatchers.Default) {
                     try {
@@ -2475,7 +2339,6 @@ class PlayerActivity : FragmentActivity() {
                         if (metadataString.trim().startsWith("{")) {
                             val json = org.json.JSONObject(metadataString)
                             
-                            // 1. Sync System Clock with Server Time
                             val serverTimeSec = when {
                                 json.has("X-SERVER-TIME") -> json.optDouble("X-SERVER-TIME", 0.0)
                                 json.has("X-TIMESTAMP") -> json.optDouble("X-TIMESTAMP", 0.0)
@@ -2493,7 +2356,6 @@ class PlayerActivity : FragmentActivity() {
                                 serverClockOffset = finalServerTimeMillis - System.currentTimeMillis()
                             }
                             
-                            // 2. Direct Uptime Update
                             val streamTime = when {
                                 json.has("STREAM-TIME") -> json.optDouble("STREAM-TIME", -1.0)
                                 json.has("X-STREAM-TIME") -> json.optDouble("X-STREAM-TIME", -1.0)
@@ -2530,7 +2392,6 @@ class PlayerActivity : FragmentActivity() {
             val result = if (currentListMode == ListMode.FOLLOWING && prefs.authToken != null) {
                 repository.getFollowingLiveStreams(prefs.authToken!!)
             } else {
-            // Resolve language for Featured or standard sorts
             val resolvedLanguages = languages
             repository.getFilteredLiveStreams(resolvedLanguages, nextCursor, prefs.globalSortMode)
             }
@@ -2542,7 +2403,7 @@ class PlayerActivity : FragmentActivity() {
                     allChannels.clear()
                     allChannels.addAll(filtered)
                     
-                    // On initial load, try to find the first non-mature channel if mature warning is not accepted
+                    // Start on the first non-mature channel unless the mature warning was accepted.
                     currentChannelIndex = 0
                     if (!isMatureAcceptedForSession) {
                         val firstNonMature = allChannels.indexOfFirst { !it.isMature }
@@ -2553,7 +2414,7 @@ class PlayerActivity : FragmentActivity() {
                 
                 channelSidebarAdapter?.replaceChannels(allChannels, currentChannelIndex, nextCursor != null)
                 playCurrentChannel(useZapDelay = false)
-                    showInfoOverlay() // Show info for the first channel automatically
+                    showInfoOverlay()
                 } else if (nextCursor != null && currentListMode == ListMode.GLOBAL) {
                     loadInitialChannels()
                 } else if (filtered.isEmpty()) {
@@ -2573,7 +2434,6 @@ class PlayerActivity : FragmentActivity() {
             val result = if (currentListMode == ListMode.FOLLOWING && prefs.authToken != null) {
             repository.getFollowingLiveStreams(prefs.authToken!!, currentCursor)
         } else {
-            // Use same language logic for pagination
             val resolvedLanguages = if (prefs.globalSortMode == "featured" && (languages == null || languages.isEmpty())) {
                 val currentLang = prefs.language
                 val resolved = if (currentLang == "system") java.util.Locale.getDefault().language else currentLang
@@ -2592,7 +2452,6 @@ class PlayerActivity : FragmentActivity() {
                     allChannels.addAll(filtered)
                     channelSidebarAdapter?.addChannels(filtered, nextCursor != null)
                     
-                    // Focus on the first newly loaded item
                         binding.sidebarRecyclerView.post {
                             binding.sidebarRecyclerView.scrollToPosition(firstNewItemIndex)
                             binding.sidebarRecyclerView.postDelayed({
@@ -2615,14 +2474,11 @@ class PlayerActivity : FragmentActivity() {
             resetRetryCount()
         }
         
-        // Reset refresh timer
         refreshHandler.removeCallbacks(activeChannelRefreshRunnable)
         refreshHandler.postDelayed(activeChannelRefreshRunnable, 30000L)
         
-        // Update selection in sidebar
         channelSidebarAdapter?.setCurrentIndex(currentChannelIndex)
         
-        // Safety check for index
         if (currentChannelIndex < 0 || currentChannelIndex >= allChannels.size) {
             currentChannelIndex = 0
         }
@@ -2630,32 +2486,28 @@ class PlayerActivity : FragmentActivity() {
         if (allChannels.isEmpty()) return
         val channel = allChannels[currentChannelIndex]
 
-        // Mature Content Check
         if (channel.isMature && !isMatureAcceptedForSession) {
             showMatureWarning()
             return
         }
         
         ivsPlayer?.pause()
-        // RESET VIDEO VIEW IMMEDIATELY (Prevent frozen frame)
+        // Hide the view at once so the old frame doesn't stay frozen on screen.
         binding.playerView.visibility = View.GONE
         if (!keepBanner) {
             binding.offlineBannerView.visibility = View.GONE
         }
         
-        // Reset uptime
         streamCreatedAtMillis = null
         binding.streamTimeBadge.visibility = View.GONE
         uptimeHandler.removeCallbacks(uptimeRunnable)
         
-        // Ensure thumbnail is visible as placeholder
         binding.loadingThumbnailView.visibility = View.VISIBLE
         
-        // Show Info Overlay so user sees where they are
         updateChannelUI(channel)
-        if (showInfo) showInfoOverlay() // Show info immediately on explicit play/list change
+        if (showInfo) showInfoOverlay()
 
-        // Connect/Subscribe to channel events (StreamerIsLive) and Chat if needed
+        // Also subscribes to channel events (StreamerIsLive).
         connectToChat(channel.slug)
 
         if (!channel.isLive) {
@@ -2664,7 +2516,6 @@ class PlayerActivity : FragmentActivity() {
             return
         }
 
-        // Show thumbnail as placeholder immediately with Blur Effect
         val defaultThumb = Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
         val thumbUrl = channel.thumbnailUrl ?: defaultThumb
         
@@ -2678,7 +2529,7 @@ class PlayerActivity : FragmentActivity() {
 
         val playAction = Runnable {
             loadingJob?.cancel()
-            lastIsMobile = null // Reset network state tracking
+            lastIsMobile = null
             loadingJob = lifecycleScope.launch {
                 repository.getStreamUrl(channel.slug).onSuccess { url ->
                     ivsPlayer?.pause()
@@ -2703,11 +2554,9 @@ class PlayerActivity : FragmentActivity() {
         binding.channelNumber.text = String.format("%02d", currentChannelIndex + 1)
         binding.viewerCount.text = formatViewerCount(channel.viewerCount)
         
-        // Localized Category Name
         val rawCategory = channel.categoryName ?: getString(R.string.live_stream)
         binding.categoryName.text = CategoryUtils.getLocalizedCategoryName(this, rawCategory, channel.categorySlug)
         
-        // Load Profile Image as Bitmap for Notifications & UI
         currentProfileBitmap = null
         Glide.with(this)
             .asBitmap()
@@ -2717,7 +2566,6 @@ class PlayerActivity : FragmentActivity() {
                 override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
                     currentProfileBitmap = resource
                     binding.profileImage.setImageBitmap(resource)
-                    // Refresh notification if needed
                     if (isPipMode || isBackgroundAudioEnabled) {
                         updateMediaSessionState()
                     }
@@ -2728,14 +2576,12 @@ class PlayerActivity : FragmentActivity() {
                 }
             })
         
-        // Restore visibility after offline state
         binding.viewerCount.visibility = View.VISIBLE
         binding.categoryName.visibility = View.VISIBLE
         binding.qualityBadge.visibility = View.VISIBLE
         binding.viewerIcon.visibility = View.VISIBLE
         binding.tagContainer.visibility = View.VISIBLE
         
-        // Initialize Quality/FPS badges from current player state
         ivsPlayer?.quality?.let { quality ->
             binding.qualityBadge.text = if (quality.height >= 1080) "1080P" 
                                       else if (quality.height >= 720) "720P"
@@ -2747,17 +2593,14 @@ class PlayerActivity : FragmentActivity() {
             binding.fpsBadge.visibility = View.GONE
         }
 
-        // Update tags
         binding.tagContainer.removeAllViews()
         val tagsToShow = mutableListOf<String>()
         
-        // Add language as first tag
         channel.language?.let { code ->
             val langName = getStreamLanguages().find { it.first == code }?.second ?: code.uppercase()
             tagsToShow.add(langName)
         }
         
-        // Add other tags
         channel.tags?.let { tagsToShow.addAll(it) }
         
         tagsToShow.forEach { tag ->
@@ -2766,15 +2609,12 @@ class PlayerActivity : FragmentActivity() {
             binding.tagContainer.addView(tagView)
         }
 
-        // Start tag scroll marquee if needed
         startTagMarquee()
         
-        // Enable Marquee
         binding.channelName.isSelected = true
         binding.streamTitle.isSelected = true
         binding.categoryName.isSelected = true
 
-        // Initialize uptime from initial channel data if available
         channel.startTimeMillis?.let {
             streamCreatedAtMillis = it
             updateUptimeDisplay()
@@ -2782,37 +2622,10 @@ class PlayerActivity : FragmentActivity() {
             binding.streamTimeBadge.visibility = View.GONE
         }
         
-        // Ensure MediaSession metadata and state are updated immediately
         updateMediaSessionState()
     }
 
-    // ... formatViewerCount ...
-
-    // ... showInfoOverlay ...
-
-    // ... showQuickMenu ...
-
-    // ... showChannelSidebar ...
-
-    // ... playCurrentChannelInternal ...
-
-    // ... showSidebar ...
-    
-    // ... setupMatureWarning ...
-    
-    // ... showMatureWarning ...
-    
-    // ... hideAllOverlays ...
-    
-    // ... resetHideTimer ...
-
-    // ... toggleQualityMenu ...
-    
-    // ... showSettingsSidebar ... (lines 2342-2490)
-    
-    // Update showFilterSidebar
     private fun showFilterSidebar() {
-        // List of categories (slugs or common names)
         val categories = listOf(
             "Just Chatting", "Knight Online", "Pools, Hot Tubs & Bikinis", "Counter-Strike 2", 
             "League of Legends", "Grand Theft Auto V", "Slots & Casino", 
@@ -2820,17 +2633,16 @@ class PlayerActivity : FragmentActivity() {
         )
         
         val items = categories.map { cat -> 
-            // Display localized name, but save/check using the original English name/Slug
+            // Shown localized; stored under the English name.
             val displayName = CategoryUtils.getLocalizedCategoryName(this, cat, null)
             SelectionItem(cat, displayName, prefs.isCategoryBlocked(cat), cat, showCheckbox = true) 
         }
         
-        // Pass animate = false if already in settings_sub context to prevent flicker
+        // No animation inside settings_sub, to avoid flicker.
         val shouldAnimate = sidebarContext != "settings_sub"
         
         showSidebar(getString(R.string.sidebar_title_filter_hide), items, "settings_sub", shouldAnimate, initialFocusId = lastSubSettingsFocusId ?: items.firstOrNull()?.id) { item ->
             lastSubSettingsFocusId = item.id
-            // Toggle blocking
             val isBlocked = prefs.isCategoryBlocked(item.id)
             if (isBlocked) prefs.removeBlockedCategory(item.id) else prefs.addBlockedCategory(item.id)
             
@@ -2852,17 +2664,16 @@ class PlayerActivity : FragmentActivity() {
         
         val isAlreadyVisible = binding.channelInfoOverlay.visibility == View.VISIBLE && binding.channelInfoOverlay.translationY == 0f
 
-        // Don't close sidebar/drawer for info overlay, they can coexist
+        // The info overlay can coexist with the sidebar and drawer.
         val isMenuOpen = currentState == MenuState.SIDEBAR || currentState == MenuState.DRAWER
         if (!isMenuOpen && currentState != MenuState.INFO) {
             hideAllOverlays()
         }
         
         binding.channelInfoOverlay.visibility = View.VISIBLE
-        binding.channelInfoOverlay.translationX = 0f // Reset horizontal translation
+        binding.channelInfoOverlay.translationX = 0f
         
         if (isAlreadyVisible) {
-            // Clean up any ongoing animations and stay at final position
             binding.channelInfoOverlay.animate().cancel()
             binding.channelInfoOverlay.translationY = 0f
             binding.channelInfoOverlay.alpha = 1f
@@ -2886,7 +2697,7 @@ class PlayerActivity : FragmentActivity() {
             uptimeHandler.post(uptimeRunnable)
         }
         
-        // Only change state if we are not in a menu (Sidebar/Drawer has higher priority for keys)
+        // The sidebar and drawer keep key priority.
         if (!isMenuOpen) {
             currentState = MenuState.INFO
         }
@@ -2897,11 +2708,9 @@ class PlayerActivity : FragmentActivity() {
         hideHandler.removeCallbacks(hideRunnable) 
         hideAllOverlays()
         binding.quickMenuOverlay.visibility = View.VISIBLE
-        // No bringToFront, rely on XML elevation (10dp)
         
         currentState = MenuState.QUICK_MENU
         
-        // Quality available only for live streams
         val currentChannel = allChannels.getOrNull(currentChannelIndex)
         val isLive = currentChannel?.isLive == true
         
@@ -2910,29 +2719,24 @@ class PlayerActivity : FragmentActivity() {
         binding.btnRewindQuick.visibility = if (isLive) View.VISIBLE else View.GONE
         binding.btnRefreshQuick.visibility = View.VISIBLE
         
-        // Show PIP button: Always on TV, only for "Manual" mode on Mobile
+        // PiP button: always on TV, on mobile only in "Manual" mode.
         val showPipButton = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && 
                            (isTvDevice() || !prefs.autoPipEnabled)
         binding.btnPipQuick.visibility = if (showPipButton) View.VISIBLE else View.GONE
         
-        // Set focus navigation for PIP button based on visible buttons
         if (showPipButton) {
             if (isLive) {
-                // Stats visible: Stats -> PIP
                 binding.btnStatsQuick.nextFocusRightId = R.id.btnPipQuick
                 binding.btnPipQuick.nextFocusLeftId = R.id.btnStatsQuick
             } else {
-                // Stats hidden: Refresh -> PIP
                 binding.btnRefreshQuick.nextFocusRightId = R.id.btnPipQuick
                 binding.btnPipQuick.nextFocusLeftId = R.id.btnRefreshQuick
             }
         } else {
-            // Reset focus navigation
             binding.btnStatsQuick.nextFocusRightId = View.NO_ID
             binding.btnRefreshQuick.nextFocusRightId = View.NO_ID
         }
         
-        // PIP button click handler
         binding.btnPipQuick.setOnClickListener {
             hideAllOverlays()
             enterPipMode()
@@ -2957,25 +2761,24 @@ class PlayerActivity : FragmentActivity() {
             targetButton.requestFocus()
         }
 
-        // Mobile Touch Optimization: Overlay click acts as OK
+        // Touch: an overlay tap acts as OK.
         binding.quickMenuOverlay.setOnClickListener { onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, null) }
     }
 
     private fun showChannelSidebar(requestFocus: Boolean = true) {
         hideHandler.removeCallbacks(hideRunnable)
         
-        // Auto-hide chat when sidebar is opened (for mobile usability)
+        // Hide the chat when the sidebar opens (mobile).
         if (isChatVisible) {
             hideChat()
         }
         
-        // Hide only non-menu overlays
         binding.quickMenuOverlay.visibility = View.GONE
         binding.channelInfoOverlay.visibility = View.GONE
         binding.qualityPopup.visibility = View.GONE
         binding.searchPanel.visibility = View.GONE
         
-        // Mobile Touch Optimization: Sidebar click acts as OK
+        // Touch: a sidebar tap acts as OK.
         binding.sidebarMenu.setOnClickListener { onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, null) }
         
         sidebarContext = "channels"
@@ -3029,18 +2832,17 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun playCurrentChannelInternal() {
-        // From sidebar, don't show info as sidebar is already open/closing
+        // The sidebar is open, so no info overlay.
         playCurrentChannel(useZapDelay = false, showInfo = false)
     }
 
     private fun showSidebar(title: String, items: List<SelectionItem>, context: String, animate: Boolean = true, initialFocusId: String? = null, onFocused: ((SelectionItem) -> Unit)? = null, onSelected: (SelectionItem) -> Unit) {
         hideHandler.removeCallbacks(hideRunnable)
-        if (sidebarContext != context) hideAllOverlays() // Only hide if context changed to prevent flicker
+        if (sidebarContext != context) hideAllOverlays()
         
         sidebarContext = context
         binding.sidebarTitle.text = title
         
-        // Preserve scroll position if refreshing same context
         val layoutManager = binding.sidebarRecyclerView.layoutManager as? LinearLayoutManager
         val savedState = if (!animate && currentState == MenuState.SIDEBAR) layoutManager?.onSaveInstanceState() else null
 
@@ -3074,7 +2876,7 @@ class PlayerActivity : FragmentActivity() {
                 this.adapter = GenericSelectionAdapter(items, prefs.themeColor, onFocused) { onSelected(it) }
             } else {
                 currentAdapter?.updateItems(items)
-                // Critical: Update listeners because we might be in a different sub-menu sharing the same context ID
+                // Sub-menus share context ids, so the listener must be replaced too.
                 currentAdapter?.setOnItemSelectListener { onSelected(it) }
                 currentAdapter?.setOnItemFocusListener(onFocused)
             }
@@ -3120,8 +2922,6 @@ class PlayerActivity : FragmentActivity() {
         
         binding.btnMatureExit.setOnClickListener {
             hideAllOverlays()
-            // Optionally: go to previous channel or just stay on black screen
-            // Staying on black screen is safer.
         }
     }
 
@@ -3262,7 +3062,6 @@ class PlayerActivity : FragmentActivity() {
             SelectionItem("cat_general", getString(R.string.settings_category_general)),
             SelectionItem("cat_player", getString(R.string.settings_category_player)),
             SelectionItem("cat_appearance", getString(R.string.settings_category_appearance)),
-            // Direct items for faster access
             SelectionItem("update_channel", getString(R.string.setting_update_channel)),
             SelectionItem("about", getString(R.string.setting_about))
         )
@@ -3354,7 +3153,6 @@ class PlayerActivity : FragmentActivity() {
         
         showSidebar(getString(R.string.sidebar_title_catch_up), items, "settings_sub") { item ->
             prefs.catchUpMode = item.id
-            // Update IVS immediately
             if (item.id == "off") {
                 ivsPlayer?.playbackRate = 1.0f
             }
@@ -3431,7 +3229,6 @@ class PlayerActivity : FragmentActivity() {
             SelectionItem("github", getString(R.string.about_github_label), false),
             SelectionItem("coffee", getString(R.string.about_coffee_label), false)
         )
-        // Pass false to animate to keep same context without flicker
         showSidebar(getString(R.string.setting_about), items, "settings_sub", animate = sidebarContext != "settings_sub", initialFocusId = lastSubSettingsFocusId) { item ->
             lastSubSettingsFocusId = item.id
             if (item.id == "github") {
@@ -3496,7 +3293,7 @@ class PlayerActivity : FragmentActivity() {
             lastSubSettingsFocusId = item.id
             val finalColor = item.payload as Int
             prefs.themeColor = finalColor
-            originalThemeColor = finalColor // Mark as selected
+            originalThemeColor = finalColor
             applySettings()
             (binding.sidebarRecyclerView.adapter as? GenericSelectionAdapter)?.updateSingleSelection(item.id)
         }
@@ -3508,7 +3305,6 @@ class PlayerActivity : FragmentActivity() {
             SelectionItem("system", getString(R.string.system_default), prefs.languageRaw == "system")
         )
         
-        // Dynamically add all supported languages
         SupportedLanguages.getAll().forEach { lang ->
             items.add(SelectionItem(lang.code, lang.nativeName, prefs.languageRaw == lang.code))
         }
@@ -3568,8 +3364,6 @@ class PlayerActivity : FragmentActivity() {
         if (manual) showError(getString(R.string.checking_updates))
         
         lifecycleScope.launch {
-            // Check if update is available via repository
-            // Skip auto-checks in Debug mode
             if ((!prefs.autoUpdateEnabled || BuildConfig.DEBUG) && !manual) return@launch
             
             updateRepository.getLatestRelease(prefs.updateChannel).onSuccess { release ->
@@ -3595,7 +3389,7 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun showUpdateDialog(release: GithubRelease) {
-        // Wrap context with Material Theme to support MaterialButton in shared layout
+        // MaterialButton in the shared layout needs a Material theme.
         val contextWrapper = android.view.ContextThemeWrapper(this, com.google.android.material.R.style.Theme_MaterialComponents_DayNight_NoActionBar)
         val dialogView = LayoutInflater.from(contextWrapper).inflate(R.layout.dialog_update, null)
         val titleText = dialogView.findViewById<TextView>(R.id.updateTitle)
@@ -3613,7 +3407,6 @@ class PlayerActivity : FragmentActivity() {
         titleText.text = getString(R.string.update_available_title)
         versionText.text = getString(R.string.update_version_format, currentVersion, newVersion)
         
-        // Parse changelog
         val changelog = release.body.trim()
         if (changelog.isNotEmpty()) {
             val formattedChangelog = changelog
@@ -3651,7 +3444,6 @@ class PlayerActivity : FragmentActivity() {
             progressBar.progress = 0
             progressPercent.text = "0%"
             
-            // Start download
             val asset = release.assets.firstOrNull { it.name.endsWith(".apk") }
             if (asset != null) {
                 downloadAndInstallApk(asset.downloadUrl) { progress ->
@@ -3674,7 +3466,7 @@ class PlayerActivity : FragmentActivity() {
         
         dialog.show()
         
-        // Limit width on TV screens to avoid stretching
+        // Fixed width so it doesn't stretch on TV screens.
         val widthPx = (600 * resources.displayMetrics.density).toInt()
         dialog.window?.setLayout(widthPx, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         
@@ -3764,7 +3556,6 @@ class PlayerActivity : FragmentActivity() {
         val config = resources.configuration
         config.setLocale(locale)
         
-        // Update both activity and application context resources
         @Suppress("DEPRECATION")
         resources.updateConfiguration(config, resources.displayMetrics)
         @Suppress("DEPRECATION")
@@ -3778,11 +3569,10 @@ class PlayerActivity : FragmentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        // Isolate Drawer, Login, and Quality states from global interactions
         if (currentState == MenuState.DRAWER || currentState == MenuState.LOGIN || currentState == MenuState.QUALITY || currentState == MenuState.SEARCH || currentState == MenuState.MATURE_WARNING) {
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    if (currentState == MenuState.DRAWER || currentState == MenuState.QUALITY) return true // Trap/Ignore
+                    if (currentState == MenuState.DRAWER || currentState == MenuState.QUALITY) return true
                     return super.onKeyDown(keyCode, event)
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -3815,9 +3605,9 @@ class PlayerActivity : FragmentActivity() {
                         )
                         if (nextFocus != null) {
                             nextFocus.requestFocus()
-                            return true // Consume event: successfully moved focus within panel
+                            return true
                         } else {
-                            return true // Consume event: trap focus at boundaries
+                            return true
                         }
                     }
                     return super.onKeyDown(keyCode, event)
@@ -3834,7 +3624,6 @@ class PlayerActivity : FragmentActivity() {
                     else if (currentState == MenuState.SEARCH) hideSearchPanel()
                     else if (currentState == MenuState.MATURE_WARNING) hideAllOverlays()
                     else if (currentState == MenuState.QUALITY) {
-                        // Close quality popup and return to quick menu state
                         if (prefs.animationsEnabled) {
                             binding.qualityPopup.animate().alpha(0f).translationY(20f).setDuration(200).withEndAction { 
                                 binding.qualityPopup.visibility = View.GONE 
@@ -3847,7 +3636,6 @@ class PlayerActivity : FragmentActivity() {
                     }
                     return true
                 }
-                // Block all other keys (Channel switch, numbers, volume etc)
                 KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN,
                 KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> return true
             }
@@ -3868,7 +3656,7 @@ class PlayerActivity : FragmentActivity() {
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
                         if (position == 0) {
-                            // At the beginning: only wrap-around on first press
+                            // Wrap around only on the first press, not while held.
                             if (repeatCount == 0) {
                                 binding.sidebarRecyclerView.scrollToPosition(totalCount - 1)
                                 binding.sidebarRecyclerView.post { 
@@ -3882,10 +3670,8 @@ class PlayerActivity : FragmentActivity() {
                                     }
                                 }
                             }
-                            // Even if held down, consume event (prevent sticking)
                             return true
                         } else {
-                            // Normal up movement
                             val newPos = position - 1
                             binding.sidebarRecyclerView.scrollToPosition(newPos)
                             binding.sidebarRecyclerView.post { 
@@ -3903,7 +3689,7 @@ class PlayerActivity : FragmentActivity() {
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
                         if (position == totalCount - 1) {
-                            // At the end: only wrap-around on first press
+                            // Wrap around only on the first press, not while held.
                             if (repeatCount == 0) {
                                 binding.sidebarRecyclerView.scrollToPosition(0)
                                 binding.sidebarRecyclerView.post { 
@@ -3917,10 +3703,8 @@ class PlayerActivity : FragmentActivity() {
                                     }
                                 }
                             }
-                            // Even if held down, consume event (prevent sticking)
                             return true
                         } else {
-                            // Normal down movement
                             val newPos = position + 1
                             binding.sidebarRecyclerView.scrollToPosition(newPos)
                             binding.sidebarRecyclerView.post { 
@@ -3955,7 +3739,6 @@ class PlayerActivity : FragmentActivity() {
                     nextChannel()
                     return true
                 }
-                // Trap up in Quick Menu to prevent focus escaping
                 if (currentState == MenuState.QUICK_MENU) {
                     return true
                 }
@@ -3969,7 +3752,6 @@ class PlayerActivity : FragmentActivity() {
                     previousChannel()
                     return true
                 }
-                // Trap down in Quick Menu to prevent focus escaping
                 if (currentState == MenuState.QUICK_MENU) {
                     return true
                 }
@@ -3979,16 +3761,13 @@ class PlayerActivity : FragmentActivity() {
                     if (!isChatVisible) showChat() else hideChat()
                     return true
                 }
-                // In Quick Menu: allow right navigation between buttons, trap only at last visible button
                 if (currentState == MenuState.QUICK_MENU) {
                     val focused = currentFocus
                     val isPipVisible = binding.btnPipQuick.visibility == View.VISIBLE
-                    // Trap at PIP if visible, otherwise trap at Stats
                     val lastButton = if (isPipVisible) binding.btnPipQuick else binding.btnStatsQuick
                     if (focused == lastButton) {
-                        return true // At last button, trap
+                        return true
                     }
-                    // Otherwise let default focus handling move to next button
                 }
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -3996,14 +3775,12 @@ class PlayerActivity : FragmentActivity() {
                     showChannelSidebar()
                     return true
                 }
-                // In Quick Menu: allow left navigation between buttons, trap only at first visible button
                 if (currentState == MenuState.QUICK_MENU) {
                     val focused = currentFocus
                     // Profile is always the first button
                     if (focused == binding.btnProfileQuick) {
-                        return true // At first button, trap
+                        return true
                     }
-                    // Otherwise let default focus handling move to previous button
                 }
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
@@ -4013,10 +3790,10 @@ class PlayerActivity : FragmentActivity() {
                     if (channel != null && !channel.isLive) openChannelProfile(channel) else showInfoOverlay()
                     return true
                 } else if (currentState == MenuState.INFO) {
-                    showQuickMenu() // OK while info is visible opens Quick Menu
+                    showQuickMenu()
                     return true
                 } else {
-                    // In menus, simulate click on focused item (useful for mobile touch)
+                    // Click the focused item (for touch).
                     val focused = currentFocus
                     if (focused != null && focused.isFocusable) {
                         focused.performClick()
@@ -4024,7 +3801,6 @@ class PlayerActivity : FragmentActivity() {
                     }
                 }
             }
-            // CH+ / CH- and Media Next/Previous buttons
             KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> {
                 nextChannel()
                 return true
@@ -4033,7 +3809,6 @@ class PlayerActivity : FragmentActivity() {
                 previousChannel()
                 return true
             }
-            // Numeric keys (0-9)
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
                 val digit = keyCode - KeyEvent.KEYCODE_0
                 handleChannelNumberInput(digit)
@@ -4048,7 +3823,6 @@ class PlayerActivity : FragmentActivity() {
                 return true
             }
 
-            // Info / Guide / Menu buttons (toggle)
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_PROG_RED -> {
                 if (currentState == MenuState.INFO) hideAllOverlays() else showInfoOverlay()
                 return true
@@ -4113,10 +3887,9 @@ class PlayerActivity : FragmentActivity() {
     }
 
     override fun onGenericMotionEvent(event: android.view.MotionEvent): Boolean {
-        // Handle right click as BACK (ESC)
+        // Mouse right click acts as BACK.
         if (event.action == android.view.MotionEvent.ACTION_BUTTON_PRESS &&
             event.buttonState == android.view.MotionEvent.BUTTON_SECONDARY) {
-            // Manually trigger onKeyDown for BACK state
             return onKeyDown(KeyEvent.KEYCODE_BACK, null)
         }
         return super.onGenericMotionEvent(event)
@@ -4137,15 +3910,13 @@ class PlayerActivity : FragmentActivity() {
         val activeChannel = allChannels[currentChannelIndex]
         lifecycleScope.launch {
             repository.getLiveStreamDetails(activeChannel.slug).onSuccess { details: LivestreamResponse ->
-                // Check safety again inside coroutine as list might have cleared during API call
+                // The list may have been cleared during the request.
                 if (allChannels.isEmpty() || currentChannelIndex >= allChannels.size) return@onSuccess
                 
-                // Use details.viewers if available, otherwise keep current count
                 val viewers = details.viewers ?: activeChannel.viewerCount
                 binding.viewerCount.text = formatViewerCount(viewers)
                 binding.streamTitle.text = details.sessionTitle ?: activeChannel.title
                 
-                // Update underlying data list
                 val newStartTime = details.createdAt?.let { parseIsoDate(it) } ?: activeChannel.startTimeMillis
                 val updatedChannel = activeChannel.copy(
                     viewerCount = viewers,
@@ -4154,16 +3925,13 @@ class PlayerActivity : FragmentActivity() {
                 )
                 allChannels[currentChannelIndex] = updatedChannel
                 
-                // Update UI elements directly for current channel
                 binding.viewerCount.text = formatViewerCount(viewers)
                 binding.streamTitle.text = updatedChannel.title
                 
-                // Parse created_at for uptime
                 details.createdAt?.let { dateStr ->
                     streamCreatedAtMillis = parseIsoDate(dateStr)
                 }
 
-                // Re-enable Marquee
                 binding.streamTitle.isSelected = true
             }
         }
@@ -4172,7 +3940,6 @@ class PlayerActivity : FragmentActivity() {
     private fun refreshGlobalList() {
         if (allChannels.isEmpty()) return
         
-        // Save the slug of the currently watched channel
         val currentSlug = allChannels.getOrNull(currentChannelIndex)?.slug
         
         val languages = prefs.streamLanguages.toList().takeIf { it.isNotEmpty() }
@@ -4186,20 +3953,16 @@ class PlayerActivity : FragmentActivity() {
             result.onSuccess { data: dev.xacnio.kciktv.shared.data.repository.ChannelListData ->
                 val filtered = data.channels.filter { !prefs.isCategoryBlocked(it.categoryName) }
                 if (filtered.isNotEmpty()) {
-                    // Check if the watched channel is in the new data
                     val newIndex = if (currentSlug != null) {
                         filtered.indexOfFirst { it.slug == currentSlug }
                     } else -1
                     
-                    // CRITICAL FIX: 
-                    // If the watched channel is NOT on the first page and we have already loaded more (paginated)
-                    // channels, we don't reset the list completely and throw the user to the beginning.
+                    // Watched channel isn't on the first page but more pages are loaded: keep the list.
                     if (newIndex == -1 && allChannels.size > filtered.size) {
                         Log.d("PlayerActivity", "Active channel not in first page, skipping global list reset to preserve position.")
                         return@onSuccess
                     }
 
-                    // Update the list completely
                     allChannels.clear()
                     allChannels.addAll(filtered)
                     
@@ -4207,13 +3970,11 @@ class PlayerActivity : FragmentActivity() {
                         currentChannelIndex = newIndex
                         val currentChannel = allChannels[currentChannelIndex]
                         
-                        // Update UI
                         binding.viewerCount.text = formatViewerCount(currentChannel.viewerCount)
                         binding.streamTitle.text = currentChannel.title
                         binding.categoryName.text = currentChannel.categoryName ?: getString(R.string.live_stream)
                         binding.channelNumber.text = String.format("%02d", currentChannelIndex + 1)
                     } else {
-                        // Find first safe channel (non-mature)
                         val safeIndex = allChannels.indexOfFirst { !it.isMature }
                         currentChannelIndex = if (safeIndex != -1) safeIndex else 0
                         
@@ -4222,10 +3983,9 @@ class PlayerActivity : FragmentActivity() {
                         }
                     }
                     
-                    // Update adapter
                     channelSidebarAdapter?.replaceChannels(allChannels, currentChannelIndex, nextCursor != null)
 
-                    // If sidebar is visible (e.g. user just switched list mode), shift focus to the new channel
+                    // Sidebar open (e.g. list mode just switched): focus the current channel.
                     if (binding.sidebarMenu.visibility == View.VISIBLE && allChannels.isNotEmpty()) {
                         binding.sidebarRecyclerView.post {
                             val lm = binding.sidebarRecyclerView.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
@@ -4253,10 +4013,8 @@ class PlayerActivity : FragmentActivity() {
         refreshHandler.removeCallbacks(activeChannelRefreshRunnable)
         refreshHandler.removeCallbacks(globalListRefreshRunnable)
         
-        // Always refresh active channel every 30s while player is active
         refreshHandler.postDelayed(activeChannelRefreshRunnable, 30000L)
         
-        // Refresh list based on settings
         if (prefs.autoRefreshInterval != -1) {
             val interval = prefs.autoRefreshInterval * 60000L
             refreshHandler.postDelayed(globalListRefreshRunnable, interval)
@@ -4315,10 +4073,8 @@ class PlayerActivity : FragmentActivity() {
     }
     
     private fun scheduleRetry() {
-        // Cancel previous retry
         retryHandler.removeCallbacksAndMessages(null)
         
-        // Check maximum retry count
         if (retryCount >= maxRetryCount) {
             showError(getString(R.string.connection_failed))
             markCurrentChannelOffline()
@@ -4328,7 +4084,6 @@ class PlayerActivity : FragmentActivity() {
         retryCount++
         showError(getString(R.string.stream_error_retrying, retryCount, maxRetryCount))
         
-        // Retry after 3 seconds
         retryHandler.postDelayed({
             retryCurrentChannel()
         }, retryDelayMs)
@@ -4344,20 +4099,17 @@ class PlayerActivity : FragmentActivity() {
         val channel = allChannels[currentChannelIndex]
         
         lifecycleScope.launch {
-            // First get the current details of the channel (for Offline banner etc.)
+            // Full channel details, also needed for the offline banner.
             repository.getChannelDetails(channel.slug).onSuccess { fullDetails ->
                 val isLive = fullDetails.livestream != null
                 
                 if (isLive) {
-                    // standardize retry to use playCurrentChannel
                     playCurrentChannel(useZapDelay = false, showInfo = false, keepBanner = true, isRetry = true)
                 } else {
-                    // Channel is truly offline
                     resetRetryCount()
                     markCurrentChannelWithOfflineBanner(fullDetails)
                 }
             }.onFailure {
-                // If we get an API error, fall back to default offline state
                 resetRetryCount()
                 markCurrentChannelOffline()
             }
@@ -4369,7 +4121,7 @@ class PlayerActivity : FragmentActivity() {
         val currentIndex = currentChannelIndex
         val channel = allChannels[currentIndex]
         
-        // Preserve current banner if API returns null
+        // Keep the current banner when the API has none.
         val offlineBanner = details.offlineBannerImage?.src ?: details.offlineBannerImage?.url ?: channel.offlineBannerUrl
         
         val offlineChannel = channel.copy(
@@ -4393,7 +4145,6 @@ class PlayerActivity : FragmentActivity() {
         
         val channel = allChannels[currentChannelIndex]
         
-        // Update channel as offline
         val offlineChannel = channel.copy(
             isLive = false,
             viewerCount = 0,
@@ -4402,14 +4153,11 @@ class PlayerActivity : FragmentActivity() {
         )
         allChannels[currentChannelIndex] = offlineChannel
         
-        // Update UI - Show offline state
         updateChannelUIForOffline(offlineChannel)
         
-        // Stop player
         ivsPlayer?.pause()
         binding.playerView.visibility = View.GONE
         
-        // Update adapter if sidebar is open
         channelSidebarAdapter?.notifyItemChanged(currentChannelIndex)
         
         showError(offlineMessage())
@@ -4420,7 +4168,6 @@ class PlayerActivity : FragmentActivity() {
         binding.streamTitle.isSelected = false
         binding.channelNumber.text = String.format("%02d", currentChannelIndex + 1)
         
-        // Hide ALL live-only components explicitly
         binding.viewerCount.visibility = View.GONE
         binding.viewerIcon.visibility = View.GONE
         binding.categoryName.visibility = View.GONE
@@ -4433,7 +4180,6 @@ class PlayerActivity : FragmentActivity() {
         
         Glide.with(this).load(channel.getEffectiveProfilePicUrl()).circleCrop().into(binding.profileImage)
         
-        // Ensure banner is behind menus (Menus are 10dp, Banner 1dp is fine)
         binding.playerView.visibility = View.GONE
         binding.offlineBannerView.visibility = View.VISIBLE
         
@@ -4441,7 +4187,6 @@ class PlayerActivity : FragmentActivity() {
         val defaultThumb = Constants.Urls.DEFAULT_LIVESTREAM_THUMBNAIL
         val currentBannerUrl = binding.offlineBannerView.tag as? String
         
-        // Only reload if the URL has actually changed
         if (currentBannerUrl != bannerUrl) {
             binding.offlineBannerView.tag = bannerUrl
             Glide.with(this)
@@ -4454,16 +4199,13 @@ class PlayerActivity : FragmentActivity() {
     }
     private fun Int.toPx(): Float = this * resources.displayMetrics.density
     
-    // ==================== Channel Number Input ====================
-    
     private fun handleChannelNumberInput(digit: Int) {
         channelInputBuffer.append(digit)
         updateChannelInputOverlay()
         
-        // Cancel previous timer
         channelInputHandler.removeCallbacks(channelInputRunnable)
         
-        // Process after 1.5 seconds (no digit limit)
+        // 1.5 s after the last digit; no digit limit.
         channelInputHandler.postDelayed(channelInputRunnable, 1500)
     }
     
@@ -4471,7 +4213,6 @@ class PlayerActivity : FragmentActivity() {
         binding.channelInputOverlay.visibility = View.VISIBLE
         binding.channelInputText.text = channelInputBuffer.toString()
         
-        // Animation
         if (prefs.animationsEnabled) {
             binding.channelInputOverlay.alpha = 0f
             binding.channelInputOverlay.scaleX = 1.2f
@@ -4516,8 +4257,6 @@ class PlayerActivity : FragmentActivity() {
         }
     }
     
-    // ==================== Chat ====================
-    
     private fun toggleChat() {
         hideAllOverlays()
         if (isChatVisible) {
@@ -4533,14 +4272,11 @@ class PlayerActivity : FragmentActivity() {
         isChatVisible = true
         val channel = allChannels[currentChannelIndex]
         
-        // Make panel visible
         binding.chatPanel.visibility = View.VISIBLE
         
-        // Animation values
         val chatWidthPx = (300f * resources.displayMetrics.density).toInt()
         
         if (prefs.animationsEnabled) {
-            // Chat slide in from right
             binding.chatPanel.translationX = chatWidthPx.toFloat()
             binding.chatPanel.animate()
                 .translationX(0f)
@@ -4548,7 +4284,6 @@ class PlayerActivity : FragmentActivity() {
                 .setInterpolator(AccelerateDecelerateInterpolator())
                 .start()
             
-            // Player container smooth shrink with margin animation
             val marginAnimator = ValueAnimator.ofInt(0, chatWidthPx)
             marginAnimator.duration = 300
             marginAnimator.interpolator = AccelerateDecelerateInterpolator()
@@ -4566,14 +4301,14 @@ class PlayerActivity : FragmentActivity() {
             binding.playerContainer.layoutParams = lp
         }
         
-        // Start/Update chat session (will subscribe to chat since isChatVisible is now true)
+        // Subscribes to chat now that isChatVisible is true.
         connectToChat(channel.slug)
     }
     
     private fun hideChat() {
         isChatVisible = false
         
-        // Unsubscribe from chat to save data, but keep connection for channel events
+        // Unsubscribe from chat to save data; the connection stays for channel events.
         chatWebSocket?.unsubscribeFromChat()
         chatAdapter?.clearMessages()
         
@@ -4581,7 +4316,6 @@ class PlayerActivity : FragmentActivity() {
         val currentMargin = (binding.playerContainer.layoutParams as FrameLayout.LayoutParams).marginEnd
         
         if (prefs.animationsEnabled) {
-            // Chat slide out to right
             binding.chatPanel.animate()
                 .translationX(chatWidthPx.toFloat())
                 .setDuration(250)
@@ -4592,7 +4326,6 @@ class PlayerActivity : FragmentActivity() {
                 }
                 .start()
             
-            // Player container smooth grow with margin animation
             val marginAnimator = ValueAnimator.ofInt(currentMargin, 0)
             marginAnimator.duration = 250
             marginAnimator.interpolator = AccelerateDecelerateInterpolator()
@@ -4618,10 +4351,8 @@ class PlayerActivity : FragmentActivity() {
         val chatMessagesEmpty = chatAdapter?.currentList?.isEmpty() != false
         Log.d("PlayerActivity", "connectToChat - slug: $slug, changed: $slugChanged, chatVisible: $isChatVisible, messagesEmpty: $chatMessagesEmpty, lastSlug: $lastSubscribedSlug")
         
-        // Cancel any previous connection attempt for other slugs
         chatConnectJob?.cancel()
         
-        // If slug changed, disconnect WebSocket completely and clear messages
         if (slugChanged) {
             Log.d("PlayerActivity", "Slug changed - disconnecting WebSocket and clearing messages")
             mockChatSource?.stop()
@@ -4634,17 +4365,15 @@ class PlayerActivity : FragmentActivity() {
             }
         }
 
-        // Update lastSubscribedSlug BEFORE API call to prevent race conditions
+        // Set before the API call to avoid races.
         lastSubscribedSlug = slug
 
-        // Connect WebSocket (will be a fresh connection if we just disconnected)
         chatWebSocket?.connect()
         
         chatConnectJob = lifecycleScope.launch {
             repository.getChatInfo(slug).onSuccess { chatInfo ->
                 Log.d("PlayerActivity", "getChatInfo success - chatroomId: ${chatInfo.chatroomId}, channelId: ${chatInfo.channelId}")
                 
-                // Update uptime from chatInfo if available
                 chatInfo.startTimeMillis?.let {
                     streamCreatedAtMillis = it
                     chatHandler.post {
@@ -4652,10 +4381,8 @@ class PlayerActivity : FragmentActivity() {
                     }
                 }
 
-                // 1. Subscribe to channel events (e.g., StreamerIsLive)
                 chatWebSocket?.subscribeToChannelEvents(chatInfo.channelId)
 
-                // Mock live chat
                 if (dev.xacnio.kciktv.shared.data.mock.MockConfig.enabled && isChatVisible && mockChatSource == null) {
                     mockChatSource = dev.xacnio.kciktv.shared.data.mock.MockChatSource(chatInfo.chatroomId) { message ->
                         chatHandler.post { addChatMessage(message) }
@@ -4663,31 +4390,26 @@ class PlayerActivity : FragmentActivity() {
                     mockChatSource?.start(lifecycleScope)
                 }
 
-                // 2. Manage Chat Subscription
                 if (isChatVisible) {
                     chatHandler.post {
                         chatAdapter?.setSubscriberBadges(chatInfo.subscriberBadges)
                     }
 
-                    // Subscribe to chat
                     chatWebSocket?.subscribeToChat(chatInfo.chatroomId)
                     
-                    // Fetch history if:
-                    // 1. Slug changed (new channel), OR
-                    // 2. Chat was empty (chat just opened)
+                    // History only for a new channel or a chat that was just opened.
                     val shouldFetchHistory = slugChanged || chatMessagesEmpty
                     Log.d("PlayerActivity", "shouldFetchHistory: $shouldFetchHistory (slugChanged: $slugChanged, messagesEmpty: $chatMessagesEmpty)")
                     
                     if (shouldFetchHistory) {
                         repository.getChatHistory(chatInfo.channelId).onSuccess { historyResult ->
-                            // Double-check we're still on the same slug (user might have switched again)
+                            // The user may have switched channels meanwhile.
                             if (lastSubscribedSlug == slug) {
                                 val historyMessages = historyResult.messages
                                 chatHandler.post {
                                     if (historyMessages.isNotEmpty()) {
                                         Log.d("PlayerActivity", "Merging ${historyMessages.size} history messages for $slug")
                                         chatAdapter?.addMessages(historyMessages)
-                                        // Scroll to bottom after adding history
                                         binding.chatRecyclerView.postDelayed({
                                             binding.chatRecyclerView.scrollToPosition(chatAdapter?.itemCount?.minus(1) ?: 0)
                                         }, 100)
@@ -4701,7 +4423,6 @@ class PlayerActivity : FragmentActivity() {
                         }
                     }
                 } else {
-                    // Chat hidden: Don't subscribe to chat, but keep connection for channel events
                     Log.d("PlayerActivity", "Chat not visible - not subscribing to chat")
                 }
                 
@@ -4719,14 +4440,12 @@ class PlayerActivity : FragmentActivity() {
     
     private fun addChatMessage(message: ChatMessage) {
         chatAdapter?.addMessages(listOf(message))
-        // Scroll to bottom
         chatHandler.postDelayed({
             binding.chatRecyclerView.scrollToPosition(chatAdapter?.itemCount?.minus(1) ?: 0)
         }, 50)
     }
     
     private fun updateChatConnectionIndicator() {
-        // UI element removed
     }
     
     private fun reconnectChatIfNeeded() {
@@ -4738,15 +4457,13 @@ class PlayerActivity : FragmentActivity() {
     
     override fun onResume() { 
         super.onResume()
-        // Restore high quality when returning to foreground (service keeps running)
         setPowerSavingPlayback(false)
-        // Don't handle resume if in PIP mode (handled in onPictureInPictureModeChanged)
+        // PiP resume is handled in onPictureInPictureModeChanged.
         if (isPipMode) {
             return
         }
         ivsPlayer?.play()
         startRefreshTimer()
-        // Reconnect chat if it was visible
         if (isChatVisible && allChannels.isNotEmpty()) {
             val channel = allChannels[currentChannelIndex]
             connectToChat(channel.slug)
@@ -4784,7 +4501,7 @@ class PlayerActivity : FragmentActivity() {
 
     private fun parseIsoDate(dateStr: String): Long? {
         return try {
-            // Kick uses ISO-8601 (e.g., 2026-01-08T20:06:13.629Z)
+            // e.g. 2026-01-08T20:06:13.629Z
             val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
             sdf.timeZone = TimeZone.getTimeZone("UTC")
             sdf.parse(dateStr)?.time
@@ -4808,7 +4525,7 @@ class PlayerActivity : FragmentActivity() {
     private fun startStabilityWatchdog() {
         stabilityHandler.removeCallbacks(stabilityRunnable)
         zeroBitrateCount = 0
-        stabilityHandler.postDelayed(stabilityRunnable, 5000L) // Wait 5s before first check
+        stabilityHandler.postDelayed(stabilityRunnable, 5000L)
     }
 
     private fun stopStabilityWatchdog() {
@@ -4830,7 +4547,7 @@ class PlayerActivity : FragmentActivity() {
             current.add(code)
         }
         prefs.streamLanguages = current
-        showLanguageFilterSidebar() // Re-populate with updated selections
+        showLanguageFilterSidebar()
         updateLanguageFilterButtonText()
         if (currentListMode == ListMode.GLOBAL || prefs.globalSortMode == "featured") {
             loadInitialChannels()
@@ -4838,7 +4555,7 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun showLanguageFilterSidebar() {
-        // We stay in MenuState.DRAWER but switch sub-views
+        // Stays in MenuState.DRAWER; only the sub-view changes.
         sidebarContext = "LANGUAGE_FILTER"
         
         val selectedCodes = prefs.streamLanguages
@@ -4897,7 +4614,6 @@ class PlayerActivity : FragmentActivity() {
             binding.searchPanel.visibility = View.GONE 
         }.start()
         currentState = MenuState.NONE
-        // Hide keyboard
         val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
         imm.hideSoftInputFromWindow(binding.searchEditText.windowToken, 0)
     }
@@ -4930,7 +4646,7 @@ class PlayerActivity : FragmentActivity() {
                 allChannels.clear()
                 allChannels.add(channelItem)
                 currentChannelIndex = 0
-                channelSidebarAdapter?.replaceChannels(allChannels, 0, false) // Search usually has no 'more' button here
+                channelSidebarAdapter?.replaceChannels(allChannels, 0, false)
                 
                 binding.searchLoading.visibility = View.GONE
                 hideSearchPanel()
@@ -5001,13 +4717,12 @@ class PlayerActivity : FragmentActivity() {
     override fun onPause() {
         super.onPause()
         
-        // Don't do anything if entering PIP mode - player continues seamlessly
+        // Entering PiP: the player keeps going.
         if (isPipMode) {
             Log.d("PlayerActivity", "onPause: In PIP mode, doing nothing")
             return
         }
         
-        // If activity is finishing, clean up
         if (isFinishing) {
             ivsPlayer?.pause()
 
@@ -5022,27 +4737,24 @@ class PlayerActivity : FragmentActivity() {
             return
         }
 
-        // Background audio - nothing to do, service is already running
         Log.d("PlayerActivity", "onPause: Background mode active, audio continues")
     }
 
     override fun onStop() {
         super.onStop()
         
-        // On TV: Always stop playback when going to background (no background audio on TV)
+        // TV has no background audio; always stop.
         if (isTvDevice()) {
             Log.d("PlayerActivity", "onStop: TV device - stopping playback")
             ivsPlayer?.pause()
 
             isBackgroundAudioEnabled = false
-            // Stop the service
             stopService(Intent(this, PlaybackService::class.java))
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             notificationManager.cancel(NOTIFICATION_ID)
             return
         }
         
-        // On mobile: Pause ONLY if not in background mode AND not in PIP
         if (!isBackgroundAudioEnabled && !isPipMode) {
              ivsPlayer?.pause()
 
@@ -5073,9 +4785,7 @@ class PlayerActivity : FragmentActivity() {
     private fun checkAndApplyTrafficLimits(isMobile: Boolean) {
         val limitStr = prefs.mobileQualityLimit
         
-        // If not mobile OR limit is "none", we treat as Unlimited/Auto
         if (!isMobile || limitStr == "none") {
-            // Restore IVS to Auto if it was limited or manual
             if (ivsPlayer?.isAutoQualityMode == false) {
                  Log.d("PlayerActivity", "Network Changed to WiFi/Unlimited: Enabling Auto Quality")
                  ivsPlayer?.setAutoQualityMode(true)
@@ -5083,16 +4793,14 @@ class PlayerActivity : FragmentActivity() {
             return
         }
 
-        // We are Mobile AND have a limit
         val limit = limitStr.toIntOrNull() ?: 1080
         
-        // Apply IVS
         ivsPlayer?.let { player ->
              val qualities = player.qualities
              if (!qualities.isNullOrEmpty()) {
                  val best = qualities.filter { it.height <= limit }.maxByOrNull { it.height }
                  if (best != null) {
-                            // Only apply if different to prevent loops/re-buffering
+                            // Only when different, to avoid rebuffering loops.
                        if (player.isAutoQualityMode || player.quality.name != best.name) {
                           Log.d("PlayerActivity", "Network Mobile: Limiting to ${best.name} (Limit: $limit)")
                           player.setAutoQualityMode(false)

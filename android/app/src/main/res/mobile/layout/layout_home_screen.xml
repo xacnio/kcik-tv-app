@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black">
+    android:background="@color/page_bg">
 
     <!-- Shimmer Skeleton -->
     <include
@@ -12,7 +12,7 @@
         android:visibility="visible" />
 
     <!-- Pull to Refresh -->
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    <dev.xacnio.kciktv.mobile.ui.glass.GlassRefreshLayout
         android:id="@+id/homeSwipeRefresh"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -69,7 +69,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="28dp"
                 android:visibility="gone"
                 tools:visibility="visible">
 
@@ -92,14 +92,14 @@
                         android:layout_weight="1"
                         android:text="@string/home_following_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
+                        android:textSize="20sp"
+                        android:fontFamily="sans-serif-medium" />
 
                     <ImageView
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:src="@drawable/ic_chevron_right"
-                        app:tint="#808080" />
+                        app:tint="#8C9099" />
                 </LinearLayout>
 
                 <!-- Horizontal Scroll Following Channels -->
@@ -119,7 +119,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="28dp"
                 android:visibility="gone"
                 tools:visibility="visible">
 
@@ -142,14 +142,14 @@
                         android:layout_weight="1"
                         android:text="@string/home_top_categories_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
+                        android:textSize="20sp"
+                        android:fontFamily="sans-serif-medium" />
 
                     <ImageView
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:src="@drawable/ic_chevron_right"
-                        app:tint="#808080" />
+                        app:tint="#8C9099" />
                 </LinearLayout>
 
                 <!-- Horizontal Scroll Categories -->
@@ -170,7 +170,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="28dp"
                 android:visibility="gone"
                 tools:visibility="visible">
 
@@ -193,14 +193,14 @@
                         android:layout_weight="1"
                         android:text="@string/home_popular_clips_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
+                        android:textSize="20sp"
+                        android:fontFamily="sans-serif-medium" />
 
                     <ImageView
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:src="@drawable/ic_chevron_right"
-                        app:tint="#808080" />
+                        app:tint="#8C9099" />
                 </LinearLayout>
 
                 <!-- Horizontal Scroll Popular Clips -->
@@ -220,13 +220,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:layout_marginTop="24dp" />
+                android:layout_marginTop="28dp" />
 
 
 
         </LinearLayout>
         </androidx.core.widget.NestedScrollView>
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+    </dev.xacnio.kciktv.mobile.ui.glass.GlassRefreshLayout>
 
 
 

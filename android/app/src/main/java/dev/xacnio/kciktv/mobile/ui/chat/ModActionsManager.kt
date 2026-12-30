@@ -1,13 +1,3 @@
-/**
- * File: ModActionsManager.kt
- *
- * Description: Provides the interface for Moderator Actions.
- * It allows authorized users to toggle chat modes (Slow, Followers-only, Sub-only, etc.)
- * and update stream metadata such as title, category, and content rating.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.chat
 
 import android.content.Context
@@ -51,22 +41,19 @@ class ModActionsManager(
     private val TAG = "ModActionsManager"
 
     fun showModActionsSheet() {
-        val dialog = BottomSheetDialog(activity)
+        val dialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity)
         modActionsDialog = dialog
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_mod_actions, null)
         var isUpdating = false
         
-        // Get current channel slug
         val channelSlug = activity.currentChannel?.slug ?: return
         
-        // Views
         val switchSlowMode = view.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switchSlowMode)
         val switchFollowersMode = view.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switchFollowersMode)
         val switchSubscribersMode = view.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switchSubscribersMode)
         val switchEmotesMode = view.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switchEmotesMode)
         val switchMatureContent = view.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.switchMatureContent)
         
-        // Apply theme color to switches
         val themeColor = prefs.themeColor
         val themeColorStateList = android.content.res.ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
@@ -81,7 +68,6 @@ class ModActionsManager(
             switch.thumbTintList = thumbColorStateList
         }
         
-        // Apply theme color to loading indicator and icon
         val colorStateList = android.content.res.ColorStateList.valueOf(themeColor)
         view.findViewById<android.widget.ProgressBar>(R.id.modActionsLoading)?.indeterminateTintList = colorStateList
         view.findViewById<android.widget.ImageView>(R.id.modActionsHeaderIcon)?.imageTintList = colorStateList
@@ -96,7 +82,6 @@ class ModActionsManager(
         val rowStreamTitle = view.findViewById<LinearLayout>(R.id.rowStreamTitle)
         val rowCategory = view.findViewById<LinearLayout>(R.id.rowCategory)
         
-        // Helper to format duration
         fun formatSlowModeDuration(seconds: Int): String {
             return if (seconds >= 60) {
                 activity.getString(R.string.mod_duration_format_minutes, seconds / 60)
@@ -114,7 +99,6 @@ class ModActionsManager(
             }
         }
         
-        // Update UI from current state
         fun updateUI() {
             val wasUpdating = isUpdating
             isUpdating = true
@@ -133,7 +117,6 @@ class ModActionsManager(
             slowModeValueText.text = if (isSlowModeOn) formatSlowModeDuration(slowModeInterval) else activity.getString(R.string.off)
             followersModeValueText.text = if (isFollowersOn) formatFollowersDuration(followersMinDuration) else activity.getString(R.string.off)
             
-            // Channel Info (Title & Category)
             val channel = activity.currentChannel
             
             channel?.let {
@@ -145,14 +128,12 @@ class ModActionsManager(
             isUpdating = wasUpdating
         }
         
-        // Initial UI update
         updateUI()
 
-        // Fetch current stream info (title, category) to ensure metadata is fresh
+        // Refresh title/category; the cached channel may be stale.
         activity.lifecycleScope.launch {
             repository.getStreamInfo(channelSlug, prefs.authToken).onSuccess { info: dev.xacnio.kciktv.shared.data.model.StreamInfoResponse ->
                 activity.runOnUiThread {
-                    // Update currentChannel object and optionally in allChannels list
                     val index = activity.currentChannelIndex
                     if (index >= 0 && index < activity.allChannels.size && activity.allChannels[index].slug == channelSlug) {
                         val old = activity.allChannels[index]
@@ -182,12 +163,11 @@ class ModActionsManager(
             }
         }
         
-        // Store callback for external updates
         modActionsUpdateCallback = { 
             activity.runOnUiThread { updateUI() }
         }
         
-        // API helper - sends only the changed field
+        // Sends only the changed field.
         fun updateSetting(field: String, value: Any) {
             val token = prefs.authToken ?: return
             
@@ -212,7 +192,6 @@ class ModActionsManager(
                     activity.runOnUiThread {
                         if (response.isSuccessful) {
                             Toast.makeText(activity, R.string.mod_settings_updated, Toast.LENGTH_SHORT).show()
-                            // Update local state
                             activity.currentChatroom = when (field) {
                                 "slow_mode" -> activity.currentChatroom?.copy(slowMode = value as Boolean)
                                 "message_interval" -> activity.currentChatroom?.copy(slowModeInterval = value as Int)
@@ -247,7 +226,6 @@ class ModActionsManager(
             }
         }
         
-        // Stream Title Click
         rowStreamTitle.setOnClickListener {
             val isLive = activity.currentChannel?.isLive == true
             if (!activity.isChannelOwner && !isLive) {
@@ -256,7 +234,7 @@ class ModActionsManager(
             }
             
             val currentTitle = activity.currentChannel?.title ?: ""
-            val sheetDialog = BottomSheetDialog(activity, R.style.BottomSheetDialogTheme)
+            val sheetDialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(activity, R.style.BottomSheetDialogTheme)
             val sheetView = activity.layoutInflater.inflate(R.layout.dialog_edit_title_sheet, null)
             sheetDialog.setContentView(sheetView)
             
@@ -279,16 +257,13 @@ class ModActionsManager(
                 sheetDialog.dismiss()
             }
             
-            // trackBottomSheet(sheetDialog) // Assuming not critical or handled by internal logic of activity if needed, but here it's manager class
             sheetDialog.show()
             
-            // Auto open keyboard
             editTitle.requestFocus()
             val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             imm.showSoftInput(editTitle, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
         }
         
-        // Category Click
         rowCategory.setOnClickListener {
             val isLive = activity.currentChannel?.isLive == true
             if (!activity.isChannelOwner && !isLive) {
@@ -298,7 +273,7 @@ class ModActionsManager(
 
             showCategorySearchDialog { category ->
                 updateChannelMetadata(newCategoryId = category.id)
-                // Temporarily update UI name if possible
+                // Optimistic update for immediate feedback.
                 val old = activity.currentChannel
                 if (old != null) activity.currentChannel = old.copy(
                     categoryName = category.name, 
@@ -320,7 +295,6 @@ class ModActionsManager(
             updateChannelMetadata(isMature = isChecked)
         }
 
-        // Slow mode row click - open duration picker
         slowModeRow.setOnClickListener {
             if (switchSlowMode.isChecked) {
                 showDurationPickerDialog(
@@ -334,7 +308,6 @@ class ModActionsManager(
             }
         }
         
-        // Followers mode row click - open duration picker
         followersModeRow.setOnClickListener {
             if (switchFollowersMode.isChecked) {
                 showDurationPickerDialog(
@@ -352,13 +325,11 @@ class ModActionsManager(
             if (isUpdating) return@setOnCheckedChangeListener
             
             if (isChecked) {
-                // Show duration picker when enabling
                 showDurationPickerDialog(
                     title = activity.getString(R.string.mod_slow_mode_title),
                     currentValue = activity.currentChatroom?.slowModeInterval ?: 5,
                     isSlowMode = true,
                     onConfirm = { seconds ->
-                        // Enable with selected duration
                         val token = prefs.authToken ?: return@showDurationPickerDialog
                         isUpdating = true
                         activity.lifecycleScope.launch {
@@ -456,7 +427,6 @@ class ModActionsManager(
             updateSetting("emotes_mode", isChecked)
         }
         
-        // Create Poll Button
         view.findViewById<View>(R.id.rowCreatePoll)?.setOnClickListener {
             dialog.dismiss()
             overlayManager.openCreatePollSheet()
@@ -479,7 +449,7 @@ class ModActionsManager(
         }
 
         showCategorySearchDialog { category ->
-            // Temporarily update UI name if possible to show immediate feedback
+            // Optimistic update for immediate feedback.
             val old = activity.currentChannel
             if (old != null) activity.currentChannel = old.copy(
                 categoryName = category.name, 
@@ -507,7 +477,6 @@ class ModActionsManager(
                 activity.runOnUiThread {
                     if (result.isSuccess) {
                         Toast.makeText(activity, R.string.mod_settings_updated, Toast.LENGTH_SHORT).show()
-                        // Update local currentChannel
                         val old = activity.currentChannel
                         if (old != null) activity.currentChannel = old.copy(
                             title = newTitle ?: old.title,
@@ -542,7 +511,6 @@ class ModActionsManager(
         
         dialog.show()
         
-        // Expand dialog width
         dialog.window?.let { window ->
             val displayMetrics = activity.resources.displayMetrics
             val width = (displayMetrics.widthPixels * 0.9).toInt()
@@ -560,7 +528,6 @@ class ModActionsManager(
         
         titleView.text = title
         
-        // Unit options
         val units = if (isSlowMode) {
             arrayOf(activity.getString(R.string.mod_unit_seconds), activity.getString(R.string.mod_unit_minutes))
         } else {
@@ -575,7 +542,6 @@ class ModActionsManager(
         var selectedUnit: Int
         var selectedPresetValue: Int? = null
         
-        // Set initial value - determine unit and value
         val (initialDisplayValue, initialUnitIndex) = if (isSlowMode) {
             // Slow mode: currentValue is in seconds
             if (currentValue >= 60 && currentValue % 60 == 0) {
@@ -595,7 +561,6 @@ class ModActionsManager(
         customInput.setText(initialDisplayValue.toString())
         selectedUnit = initialUnitIndex
         
-        // Set spinner selection after adapter is set and add listener after initial selection
         unitSpinner.post {
             unitSpinner.setSelection(initialUnitIndex, false)  // false = don't animate
             
@@ -604,7 +569,6 @@ class ModActionsManager(
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                     selectedUnit = position
                     selectedPresetValue = null
-                    // Clear preset selection
                     for (i in 0 until presetContainer.childCount) {
                         val c = presetContainer.getChildAt(i) as TextView
                         c.setBackgroundResource(R.drawable.bg_chip)
@@ -615,7 +579,6 @@ class ModActionsManager(
             }
         }
         
-        // Presets
         val presets = if (isSlowMode) {
             listOf(1 to "1s", 5 to "5s", 10 to "10s", 15 to "15s", 30 to "30s", 60 to "1m", 120 to "2m", 300 to "5m")
         } else {
@@ -638,7 +601,6 @@ class ModActionsManager(
                 layoutParams = params
                 
                 setOnClickListener {
-                    // Update all chips
                     for (i in 0 until presetContainer.childCount) {
                         val c = presetContainer.getChildAt(i) as TextView
                         c.setBackgroundResource(R.drawable.bg_chip)
@@ -648,7 +610,6 @@ class ModActionsManager(
                     setTextColor(0xFF000000.toInt())
                     selectedPresetValue = value
                     
-                    // Update input field
                     if (isSlowMode) {
                         if (value >= 60) {
                             customInput.setText((value / 60).toString())
@@ -697,7 +658,6 @@ class ModActionsManager(
                 inputValue * multiplier
             }
             
-            // Validation
             if (isSlowMode) {
                 if (finalValue !in 1..300) {
                     Toast.makeText(activity, R.string.mod_error_slow_mode_limit, Toast.LENGTH_SHORT).show()
@@ -720,10 +680,6 @@ class ModActionsManager(
         }
     }
 
-    /*
-     * Category Search Dialog Helper
-     * Reuses CategoryPickerSheetHelper logic for consistent category selection UI
-     */
     private fun showCategorySearchDialog(onCategorySelected: (CategoryInfo) -> Unit) {
         val helper = CategoryPickerSheetHelper(
             activity, activity.layoutInflater, activity.lifecycleScope, prefs, repository

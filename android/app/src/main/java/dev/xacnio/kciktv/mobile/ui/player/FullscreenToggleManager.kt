@@ -1,13 +1,3 @@
-/**
- * File: FullscreenToggleManager.kt
- *
- * Description: Orchestrates toggling between Standard and Theatre fullscreen modes.
- * It manages the complex UI reparenting, layout constraints, and visibility states required to
- * switch between the default view and the immersive "Theatre Mode" with transparent chat overlay.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.content.pm.ActivityInfo
@@ -37,7 +27,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
     private val prefs get() = activity.prefs
     private val chatUiManager get() = activity.chatUiManager
 
-    // Track if we're in theatre mode (portrait fullscreen with transparent chat)
+    // Theatre mode: portrait fullscreen with a transparent chat overlay.
     var isTheatreMode = false
         private set
 
@@ -47,7 +37,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
     private var savedVideoParams: ConstraintLayout.LayoutParams? = null
     private var savedResizeMode: com.amazonaws.ivs.player.ResizeMode? = null
 
-    // Saved state for overlay reparenting
     private var originalOverlayParent: android.view.ViewGroup? = null
     private var originalOverlayIndex: Int = -1
     private var originalOverlayParams: android.view.ViewGroup.LayoutParams? = null
@@ -98,7 +87,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
     private var originalFullscreenIndex: Int = -1
     private var originalFullscreenParams: android.view.ViewGroup.LayoutParams? = null
 
-    // Theatre Mode Top Bar Reparenting
     private var originalQualityParent: android.view.ViewGroup? = null
     private var originalQualityIndex: Int = -1
     private var originalQualityParams: android.view.ViewGroup.LayoutParams? = null
@@ -111,12 +99,10 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
     private var originalReturnLiveIndex: Int = -1
     private var originalReturnLiveParams: android.view.ViewGroup.LayoutParams? = null
 
-    // Emote Combo Reparenting
     private var originalEmoteComboParent: android.view.ViewGroup? = null
     private var originalEmoteComboIndex: Int = -1
     private var originalEmoteComboParams: android.view.ViewGroup.LayoutParams? = null
 
-    // Floating Emote Reparenting
     private var originalFloatingEmoteParent: android.view.ViewGroup? = null
     private var originalFloatingEmoteIndex: Int = -1
     private var originalFloatingEmoteParams: android.view.ViewGroup.LayoutParams? = null
@@ -125,17 +111,15 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
     private var originalPinnedGiftsIndex: Int = -1
     private var originalPinnedGiftsParams: android.view.ViewGroup.LayoutParams? = null
 
-    // Side Chat State
     var isSideChatVisible = false
         private set
     private var originalChatParent: android.view.ViewGroup? = null
     private var originalChatIndex: Int = -1
     private var originalChatParams: android.view.ViewGroup.LayoutParams? = null
 
-    // For Tablet Split View - tracking if ActionBar was moved to side
+    // Tablet split view: ActionBar moved to the side panel.
     private var isActionBarReparentedToSide = false
 
-    // Theatre Mode Video Logic
     private var originalVideoDimensionRatio: String? = null
     private var isTheatreFitMode = false
     private var originalResizeMode: com.amazonaws.ivs.player.ResizeMode? = null
@@ -163,9 +147,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    /**
-     * Toggles between Theatre Fit modes (Fit vs Zoom)
-     */
     fun toggleTheatreFitMode() {
         if (!isTheatreMode) return
 
@@ -176,8 +157,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         
         val params = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
         if (isTheatreFitMode) {
-            // FIT: Constrain strictly within the "stage" area (Top 15% to Bottom ~35%)
-            // This ensures ANY aspect ratio fits without overflowing or covering chat
+            // FIT: keep the video inside the stage (top 15% to ~35% above the bottom) so any aspect ratio clears the chat.
             params.width = ConstraintLayout.LayoutParams.MATCH_CONSTRAINT
             params.height = ConstraintLayout.LayoutParams.MATCH_CONSTRAINT
             
@@ -188,13 +168,9 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             }
             params.dimensionRatio = targetRatio
             
-            // Remove previous constraints
             params.matchConstraintPercentHeight = 1.0f 
             params.matchConstraintPercentWidth = 1.0f
             
-            // Define the "Box"
-            // Top: 15% down
-            // Bottom: Leave 35% space for Chat (approx)
             params.topMargin = (sHeight * 0.15f).toInt()
             params.bottomMargin = (sHeight * 0.35f).toInt()
             
@@ -203,13 +179,11 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             params.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             params.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             
-            params.verticalBias = 0.5f // Center vertically within the defined top/bottom margins
+            params.verticalBias = 0.5f
             
-            // Increase Chat Height in Fit Mode
             theatreModeChatCollapsedHeight = (sHeight * 0.45f).toInt()
             theatreModeChatExpandedHeight = (sHeight * 0.70f).toInt()
             
-            // Reset scaleX/Y just in case
             binding.videoContainer.scaleX = 1f
             binding.videoContainer.scaleY = 1f
         } else {
@@ -219,14 +193,13 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             } else {
                  16f / 9f
             }
-            // Logic for "Fill Screen" / Zoom
             val zWidth = (sHeight * ratioVal).toInt()
             
             params.dimensionRatio = null
             params.width = zWidth
             params.height = sHeight
-            params.matchConstraintPercentHeight = 1.0f // Reset
-            params.matchConstraintPercentWidth = 1.0f // Reset
+            params.matchConstraintPercentHeight = 1.0f
+            params.matchConstraintPercentWidth = 1.0f
             
             params.topMargin = 0
             params.bottomMargin = 0
@@ -235,34 +208,25 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             params.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             params.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             
-            // Center and remove margin
             params.verticalBias = 0.5f 
             
-            // Restore Standard Chat Height
             theatreModeChatCollapsedHeight = (sHeight * 0.30f).toInt()
             theatreModeChatExpandedHeight = (sHeight * 0.55f).toInt()
         }
         binding.videoContainer.layoutParams = params
         
-        // Apply updated height immediately
         val chatParams = binding.chatContainer.layoutParams as ConstraintLayout.LayoutParams
         chatParams.height = theatreModeChatCollapsedHeight
         binding.chatContainer.layoutParams = chatParams
     }
 
-    /**
-     * Cleans up side chat state and resets video container constraints.
-     * @param forceReset If true, always perform full cleanup even if state appears clean.
-     *                    Used during playChannel to ensure absolutely clean state.
-     */
+    /** [forceReset] skips the already-clean check (used by playChannel). */
     internal fun cleanupSideChat(forceReset: Boolean = false) {
-        // Use early return guard for normal calls, but skip it if forcing reset
         if (!forceReset && !isSideChatVisible && binding.sideChatContainer.visibility != View.VISIBLE) return
         
         val chat = binding.chatContainer
         binding.sideChatContainer.visibility = View.GONE
         
-        // Remove chat from side container if it's there
         if (chat.parent == binding.sideChatContainer) {
             binding.sideChatContainer.removeView(chat)
             chat.setOnTouchListener(null)
@@ -273,7 +237,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             }
         }
         
-        // --- Restore ActionBar (Tablets) ---
         if (isActionBarReparentedToSide) {
             val actionBar = binding.actionBar
             if (actionBar.parent == binding.sideChatContainer) {
@@ -288,24 +251,19 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             }
         }
 
-        // Restore default background
         chat.setBackgroundColor(android.graphics.Color.parseColor("#0f0f0f"))
         isSideChatVisible = false
         originalChatParent = null 
         
-        // CRITICAL: Reset video layout params to prevent "Stuck Split Screen"
+        // Always reset the video params, or the split-screen layout can stick.
         val params = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
         params.endToStart = ConstraintLayout.LayoutParams.UNSET
         params.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
         binding.videoContainer.layoutParams = params
 
-        // Restore Chat Rules Container to default
         activity.chatRulesManager.updateContainer(activity.binding.bottomSheetCoordinator)
     }
 
-    /**
-     * Toggles between fullscreen and portrait mode.
-     */
     fun toggleFullscreen() {
         if (activity.isFullscreen) {
             exitFullscreen()
@@ -320,22 +278,18 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    /**
-     * Enters Theatre Mode - Portrait fullscreen with transparent chat overlay.
-     * Video covers entire screen, chat covers bottom half with gradient fade.
-     */
+    /** Portrait fullscreen: video covers the screen, chat overlays the bottom with a gradient fade. */
     fun enterTheatreMode() {
         if (isTheatreMode) {
             exitTheatreMode()
             return
         }
 
-        // Clean up tablet side chat if active to avoid ClassCastException
+        // Clean up tablet side chat first, or reparenting throws ClassCastException.
         if (isSideChatVisible) {
             cleanupSideChat()
         }
 
-        // Enable theatre mode preference
         isTheatreMode = true
 
         // Update PiP state immediately to disable auto-PiP
@@ -343,8 +297,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
 
         // Keep portrait for theatre mode (it's a portrait-specific feature)
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        // FULLSCREEN is handled by WindowInsetsControllerCompat below
-        // activity.window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
 
         // Hide status bar but keep navigation bar visible
         val windowInsetsController = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
@@ -354,14 +306,12 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         // Update nav bar color (handled by Activity logic: Theatre -> Transparent, Standard -> #0f0f0f)
         activity.updateNavigationBarColor(true)
 
-        // Calculate fullscreen dimensions (same approach as StreamFeedAdapter.setScaleMode)
+        // Same approach as StreamFeedAdapter.setScaleMode.
         val displayMetrics = activity.resources.displayMetrics
         val screenHeight = displayMetrics.heightPixels
         (screenHeight * (16f / 9f)).toInt()
 
-        // Position chat container at bottom 30% of screen (smaller, will expand on scroll)
-        // Position chat container at bottom 30% of screen (smaller, will expand on scroll)
-        // Default to Fit Mode heights (larger chat area)
+        // Fit mode default: chat takes the bottom 45% (expands on scroll).
         theatreModeChatCollapsedHeight = (screenHeight * 0.45f).toInt()
         theatreModeChatExpandedHeight = (screenHeight * 0.70f).toInt()
         
@@ -378,12 +328,9 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         chatParams.bottomMargin = 0
         binding.chatContainer.layoutParams = chatParams
         
-        // Hide seekbar in theatre mode
         binding.playerSeekBar.visibility = View.GONE
         
-        // Override chat container insets listener for theatre mode
-        // In theatre mode, the chat container has a fixed height. Using padding shrinks the content area.
-        // Instead, we use bottomMargin to push the entire container up above the keyboard.
+        // Chat has a fixed height here: lift it above the keyboard with bottomMargin (padding would shrink it).
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.chatContainer) { view, insets ->
             val imeInsets = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
             val systemBars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
@@ -392,8 +339,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             val keyboardHeight = imeInsets.bottom
             
             val params = view.layoutParams as ConstraintLayout.LayoutParams
-            // Push up by keyboard height MINUS nav height to remove gap
-            // The container might already have nav bar padding from parent or insets logic
+            // Keyboard height minus nav bar height, so there's no gap.
             params.bottomMargin = if (keyboardHeight > 0) {
                  kotlin.math.max(0, keyboardHeight - navHeight)
             } else {
@@ -402,11 +348,11 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             
             view.layoutParams = params
             
-            // Ensure padding is reset to 0 (bottom) so we don't double-dip if some other logic added padding
-            // Also force top padding to 0 for Theatre Mode
+            // Zero vertical padding so it doesn't double up with the margin.
             view.setPadding(view.paddingLeft, 0, view.paddingRight, 0)
+            view.post { activity.chatUiManager.updateComposeMode() }
             
-            // Adjust background opacity when keyboard is open (60% Black) to improve readability
+            // 60% black behind chat while the keyboard is open, for readability.
             if (keyboardHeight > 0) {
                 binding.chatListContainer.setBackgroundColor(android.graphics.Color.parseColor("#99000000"))
                 binding.quickEmoteRecyclerView.setBackgroundColor(android.graphics.Color.parseColor("#99000000"))
@@ -418,12 +364,10 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             insets
         }
 
-        // Style chat container for overlay
         binding.chatContainer.visibility = View.VISIBLE
         binding.chatContainer.setBackgroundColor(Color.TRANSPARENT)
         ViewCompat.setElevation(binding.chatContainer, 1000f)
         ViewCompat.setTranslationZ(binding.chatContainer, 1000f)
-        // Ensure no shadow clipping/issues
         binding.chatContainer.outlineProvider = null
         
         // Disable clipping so translated views are visible above keyboard
@@ -432,25 +376,21 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         binding.root.clipChildren = false
         binding.playerScreenContainer.clipChildren = false
 
-        // Remove gradient from chat list container
         binding.chatListContainer.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         binding.chatInputRoot.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        activity.chatDock.setOverlayMode(true)
         binding.chatInput.setBackgroundResource(dev.xacnio.kciktv.R.drawable.bg_chat_input_border)
         
-        // Elevate chat input to ensure it's always on top
         ViewCompat.setElevation(binding.chatInputRoot, 2000f)
         ViewCompat.setTranslationZ(binding.chatInputRoot, 2000f)
         
-        // Make quick emote bar fully transparent and elevate
         binding.quickEmoteRecyclerView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         ViewCompat.setElevation(binding.quickEmoteRecyclerView, 2000f)
         ViewCompat.setTranslationZ(binding.quickEmoteRecyclerView, 2000f)
         
-        // Force bring to front
         binding.chatContainer.bringToFront()
         binding.playerScreenContainer.invalidate()
 
-        // Add bottom gradient to screen (30% from bottom up)
         binding.theatreBottomGradient.let { gradient ->
             gradient.visibility = View.VISIBLE
             val gradientParams = gradient.layoutParams as? ConstraintLayout.LayoutParams
@@ -462,55 +402,19 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             ViewCompat.setZ(gradient, 1f)
         }
 
-        // Do NOT reparent video overlay to root, so chat remains on top
-        // We keep it in its original hierarchy but lower elevation than chat
-        
-        /*
-        // Code removed to prevent overlay from covering chat
-        val overlay = binding.videoOverlay
-        val navBarHeight = getNavigationBarHeight()
-        val overlayBottomMargin = navBarHeight + (5 * activity.resources.displayMetrics.density).toInt()
-        if (overlay.parent != binding.root) {
-            originalOverlayParent = overlay.parent as android.view.ViewGroup
-            originalOverlayIndex = originalOverlayParent?.indexOfChild(overlay) ?: -1
-            originalOverlayParams = overlay.layoutParams
-            
-            originalOverlayParent?.removeView(overlay)
-            
-            // Add to root (ConstraintLayout)
-            val root = binding.root as android.view.ViewGroup
-            val newParams = ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.MATCH_PARENT, ConstraintLayout.LayoutParams.WRAP_CONTENT)
-            newParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-            newParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            newParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            newParams.width = screenWidth
-            newParams.bottomMargin = overlayBottomMargin
-            
-            root.addView(overlay, newParams)
-        } else {
-             // Just update params if already root
-             val overlayParams = overlay.layoutParams as ConstraintLayout.LayoutParams
-             overlayParams.width = screenWidth
-             overlayParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-             overlayParams.bottomMargin = overlayBottomMargin
-             overlay.layoutParams = overlayParams
-        }
-        */
-        
-        // Add background to video overlay for better visibility
+        // The video overlay stays in its own hierarchy, below the chat's elevation, so chat remains on top.
         binding.videoOverlay.setBackgroundResource(R.drawable.gradient_bottom_dark)
         
-        // Ensure elevation is lower than chat (which is set to 1000f/2000f above)
+        // Below the chat's 1000f/2000f elevation.
         ViewCompat.setElevation(binding.videoOverlay, 100f)
         ViewCompat.setZ(binding.videoOverlay, 100f)
         binding.videoOverlay.isClickable = true
 
-        // Hide global header and other UI panels
         binding.mobileHeader.visibility = View.GONE
         binding.infoPanel.visibility = View.GONE
         binding.actionBar.visibility = View.GONE
 
-        // --- Create Theatre Top Bar (Always Visible) ---
+        // Theatre top bar (always visible).
         if (theatreTopBar == null) {
             theatreTopBar = android.widget.LinearLayout(activity).apply {
                 id = View.generateViewId()
@@ -537,9 +441,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             ViewCompat.setElevation(theatreTopBar!!, 160f)
             ViewCompat.setZ(theatreTopBar!!, 160f)
 
-            // --- Reparent Buttons to Top Bar ---
-            
-            // Return to Live Button (Top Left)
             val returnLiveBtn = binding.returnToLiveButton
             originalReturnLiveParent = returnLiveBtn.parent as android.view.ViewGroup
             originalReturnLiveIndex = originalReturnLiveParent?.indexOfChild(returnLiveBtn) ?: -1
@@ -547,7 +448,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             
             originalReturnLiveParent?.removeView(returnLiveBtn)
             
-            // Style for top bar
              val returnLiveParams = android.widget.LinearLayout.LayoutParams(
                  android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 
                  (28 * activity.resources.displayMetrics.density).toInt()
@@ -558,7 +458,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
              returnLiveBtn.layoutParams = returnLiveParams
              theatreTopBar?.addView(returnLiveBtn)
             
-            // Viewer
             val viewerLayout = binding.viewerLayout
             originalViewerParent = viewerLayout.parent as android.view.ViewGroup
             originalViewerIndex = originalViewerParent?.indexOfChild(viewerLayout) ?: -1
@@ -566,7 +465,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             originalViewerParent?.removeView(viewerLayout)
             theatreTopBar?.addView(viewerLayout)
 
-            // Uptime Divider
             val uptimeDivider = binding.uptimeDivider
             if (uptimeDivider.visibility == View.VISIBLE || activity.prefs.isLoggedIn) {
                  originalDividerParent = uptimeDivider.parent as android.view.ViewGroup
@@ -579,7 +477,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                  theatreTopBar?.addView(uptimeDivider)
             }
 
-            // Stream Time
             val timeBadge = binding.streamTimeBadge
             if (timeBadge.visibility == View.VISIBLE || activity.prefs.isLoggedIn) {
                  // Only move if it's potentially visible or enabled
@@ -589,29 +486,25 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                  
                  originalTimeParent?.removeView(timeBadge)
                  
-                 // Style for top bar
                  val timeParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                      marginStart = (8 * activity.resources.displayMetrics.density).toInt()
                      gravity = android.view.Gravity.CENTER_VERTICAL
                  }
                  timeBadge.layoutParams = timeParams
-                 timeBadge.visibility = View.VISIBLE // Ensure it's visible in top bar
+                 timeBadge.visibility = View.VISIBLE
                  theatreTopBar?.addView(timeBadge)
             }
 
-            // Spacer
             theatreTopBar?.addView(android.view.View(activity).apply {
                  layoutParams = android.widget.LinearLayout.LayoutParams(0, 1, 1f)
             })
 
-            // Video Quality Badge
             val qualityBadge = binding.videoQualityBadge
             originalQualityParent = qualityBadge.parent as android.view.ViewGroup
             originalQualityIndex = originalQualityParent?.indexOfChild(qualityBadge) ?: -1
             originalQualityParams = qualityBadge.layoutParams
             originalQualityParent?.removeView(qualityBadge)
             
-            // Adjust params for LinearLayout
             val qualityParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                  marginStart = (12 * activity.resources.displayMetrics.density).toInt()
                  gravity = android.view.Gravity.CENTER_VERTICAL
@@ -619,7 +512,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             qualityBadge.layoutParams = qualityParams
             theatreTopBar?.addView(qualityBadge)
 
-            // Video Settings Button
             val settingsBtn = binding.videoSettingsButton
             originalSettingsParent = settingsBtn.parent as android.view.ViewGroup
             originalSettingsIndex = originalSettingsParent?.indexOfChild(settingsBtn) ?: -1
@@ -631,11 +523,9 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                  gravity = android.view.Gravity.CENTER_VERTICAL
             }
             settingsBtn.layoutParams = settingsParams
-            // Update padding for smaller touch target in top bar
             settingsBtn.setPadding((6 * activity.resources.displayMetrics.density).toInt(), (6 * activity.resources.displayMetrics.density).toInt(), (6 * activity.resources.displayMetrics.density).toInt(), (6 * activity.resources.displayMetrics.density).toInt())
             theatreTopBar?.addView(settingsBtn)
 
-            // Clip
             val clipContainer = binding.clipButtonContainer 
             originalClipParent = clipContainer.parent as android.view.ViewGroup
             originalClipIndex = originalClipParent?.indexOfChild(clipContainer) ?: -1
@@ -643,7 +533,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             originalClipParent?.removeView(clipContainer)
             theatreTopBar?.addView(clipContainer)
 
-            // Mute
             val muteButton = binding.muteButton
             originalMuteParent = muteButton.parent as android.view.ViewGroup
             originalMuteIndex = originalMuteParent?.indexOfChild(muteButton) ?: -1
@@ -651,12 +540,9 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             originalMuteParent?.removeView(muteButton)
             theatreTopBar?.addView(muteButton)
             
-            // Hide original fullscreen button and theatre mode button
             binding.fullscreenButton.visibility = android.view.View.GONE
             binding.theatreModeButton.visibility = android.view.View.GONE
-            // binding.uptimeDivider.visibility = android.view.View.GONE // Now managed by reparenting
             
-            // Adjust margins
             val displayDensity = activity.resources.displayMetrics.density
             val marginParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 marginStart = (12 * displayDensity).toInt()
@@ -665,7 +551,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             muteButton.layoutParams = marginParams
         }
 
-        // --- Reparent Emote Combo (Top Right) ---
         val emoteCombo = binding.emoteComboContainer
         if (emoteCombo.parent != binding.root) {
              originalEmoteComboParent = emoteCombo.parent as android.view.ViewGroup
@@ -676,7 +561,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
              
              val root = binding.root as android.view.ViewGroup
              val newParams = ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.WRAP_CONTENT, ConstraintLayout.LayoutParams.WRAP_CONTENT)
-             newParams.topToBottom = theatreTopBar!!.id // Below Top Bar
+             newParams.topToBottom = theatreTopBar!!.id
              newParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
              newParams.topMargin = (16 * activity.resources.displayMetrics.density).toInt()
              newParams.marginEnd = (16 * activity.resources.displayMetrics.density).toInt()
@@ -686,7 +571,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
              ViewCompat.setZ(emoteCombo, 155f)
         }
 
-        // --- Reparent Floating Emote (Full Screen Height) ---
         val floatingEmote = binding.floatingEmoteContainer
         if (floatingEmote.parent != binding.root) {
              originalFloatingEmoteParent = floatingEmote.parent as android.view.ViewGroup
@@ -706,7 +590,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
              ViewCompat.setZ(floatingEmote, 140f)
         }
 
-        // --- Reparent InfoPanel to Root (Below TopBar) ---
         val infoPanel = binding.infoPanel
         if (infoPanel.parent != binding.root) {
             originalInfoPanelParent = infoPanel.parent as android.view.ViewGroup
@@ -717,7 +600,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             
             val root = binding.root as android.view.ViewGroup
             val newParams = ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.MATCH_PARENT, ConstraintLayout.LayoutParams.WRAP_CONTENT)
-            newParams.topToBottom = theatreTopBar!!.id // Below Top Bar
+            newParams.topToBottom = theatreTopBar!!.id
             newParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             newParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             
@@ -729,14 +612,12 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
              infoPanel.layoutParams = params
         }
         
-        // Ensure visibility and styling
         binding.infoPanel.visibility = View.GONE
         binding.infoPanel.bringToFront()
-        binding.infoPanel.setBackgroundColor(android.graphics.Color.parseColor("#CC0f0f0f")) // Semi-transparent black
+        binding.infoPanel.setBackgroundColor(android.graphics.Color.parseColor("#CC0f0f0f"))
         ViewCompat.setElevation(binding.infoPanel, 150f)
         ViewCompat.setZ(binding.infoPanel, 150f)
 
-        // --- Reparent ActionBar to Root ---
         val actionBar = binding.actionBar
         if (actionBar.parent != binding.root) {
             originalActionBarParent = actionBar.parent as android.view.ViewGroup
@@ -747,7 +628,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             
             val root = binding.root as android.view.ViewGroup
             val newParams = ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.MATCH_PARENT, ConstraintLayout.LayoutParams.WRAP_CONTENT)
-            newParams.topToBottom = binding.infoPanel.id // Below InfoPanel
+            newParams.topToBottom = binding.infoPanel.id
             newParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             newParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             
@@ -758,13 +639,11 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
              actionBar.layoutParams = params
         }
 
-        // Ensure visibility and styling
         binding.actionBar.visibility = View.GONE
         binding.actionBar.bringToFront()
         ViewCompat.setElevation(binding.actionBar, 150f)
         ViewCompat.setZ(binding.actionBar, 150f)
 
-        // --- Reparent Pinned Gifts ---
         val pinnedGifts = binding.pinnedGiftsBlur 
         if (pinnedGifts.parent != binding.root) {
             originalPinnedGiftsParent = pinnedGifts.parent as android.view.ViewGroup
@@ -775,18 +654,16 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             
             val root = binding.root as android.view.ViewGroup
             val newParams = ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.MATCH_PARENT, ConstraintLayout.LayoutParams.WRAP_CONTENT)
-            newParams.topToBottom = theatreTopBar!!.id // Anchor to visible Top Bar
+            newParams.topToBottom = theatreTopBar!!.id
             newParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             newParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             
             root.addView(pinnedGifts, newParams)
             ViewCompat.setElevation(pinnedGifts, 150f)
             ViewCompat.setZ(pinnedGifts, 150f)
-            // pinnedGifts.background = null // Preserving background as it affects layout/visuals
             pinnedGifts.requestLayout()
         }
 
-        // --- Reparent Pinned Message ---
         val pinnedContainer = binding.pinnedMessageContainer
         if (pinnedContainer.parent != binding.root) {
             originalPinnedParent = pinnedContainer.parent as android.view.ViewGroup
@@ -797,7 +674,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             
             val root = binding.root as android.view.ViewGroup
             val newParams = ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.MATCH_PARENT, ConstraintLayout.LayoutParams.WRAP_CONTENT)
-            newParams.topToBottom = binding.pinnedGiftsBlur.id // Below Pinned Gifts
+            newParams.topToBottom = binding.pinnedGiftsBlur.id
             newParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             newParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             newParams.marginStart = (12 * activity.resources.displayMetrics.density).toInt()
@@ -806,7 +683,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             root.addView(pinnedContainer, newParams)
         }
         
-        // --- Reparent Poll ---
         val pollContainer = binding.pollContainer
         if (pollContainer.parent != binding.root) {
             originalPollParent = pollContainer.parent as android.view.ViewGroup
@@ -826,7 +702,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             root.addView(pollContainer, newParams)
         }
 
-        // --- Reparent Prediction ---
         val predictionContainer = binding.predictionContainer
         if (predictionContainer.parent != binding.root) {
             originalPredictionParent = predictionContainer.parent as android.view.ViewGroup
@@ -855,16 +730,12 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         ViewCompat.setElevation(binding.predictionContainer, 150f)
         ViewCompat.setZ(binding.predictionContainer, 150f)
 
-        // Setup chat scroll listener for expand/collapse behavior
         setupTheatreModeChatScrollListener()
 
-        // Update fullscreen state
         fullscreenManager.isFullscreen = true
         updateFullscreenButtonState()
 
-        // --- Setup Video for Theatre Mode ---
         16f / 9f
-        // val targetZoomWidth = (screenHeight * videoAspectRatio).toInt() // Initial calculation only needed for Zoom toggle
 
         val videoParams = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
         originalVideoDimensionRatio = videoParams.dimensionRatio
@@ -880,16 +751,12 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         videoParams.width = ConstraintLayout.LayoutParams.MATCH_CONSTRAINT
         videoParams.height = ConstraintLayout.LayoutParams.MATCH_CONSTRAINT
         
-        // Remove percentage constraints
         videoParams.matchConstraintPercentHeight = 1.0f
         videoParams.matchConstraintPercentWidth = 1.0f
         
-        // Manual positioning with margin to define the "Box"
-        // Top: 15%, Bottom: 35% (Space for chat)
         videoParams.topMargin = (screenHeight * 0.15f).toInt()
         videoParams.bottomMargin = (screenHeight * 0.35f).toInt()
         
-        // Ensure constraints are set
         videoParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
         videoParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
         videoParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
@@ -915,7 +782,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         binding.theatreBackground.setOnLongClickListener(longClickListener)
         binding.playPauseOverlay.setOnLongClickListener(longClickListener)
         
-        // --- Setup Theatre Background ---
         binding.theatreBackground.visibility = View.VISIBLE
         binding.theatreBackground.setImageDrawable(null)
         binding.theatreBackground.setBackgroundColor(android.graphics.Color.BLACK)
@@ -926,34 +792,27 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             }
         }
 
-        // Show toast
         Toast.makeText(activity, R.string.theatre_mode_enabled, Toast.LENGTH_SHORT).show()
     }
     
-    // Theatre mode chat heights
     private var theatreModeChatCollapsedHeight = 0
     private var theatreModeChatExpandedHeight = 0
     private var chatCollapseHandler: android.os.Handler? = null
     private var chatCollapseRunnable: Runnable? = null
     
-    /**
-     * Sets up scroll listener for chat to expand/collapse in Theatre Mode
-     */
     private fun setupTheatreModeChatScrollListener() {
         binding.chatRecyclerView.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: androidx.recyclerview.widget.RecyclerView, newState: Int) {
                 super.onScrollStateChanged(recyclerView, newState)
                 if (!isTheatreMode) return
-                if (isTheatreFitMode) return // Don't expand/collapse in Fit mode
+                if (isTheatreFitMode) return
                 
                 when (newState) {
                     androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING -> {
-                        // User started scrolling - expand chat
                         cancelChatCollapse()
                         expandTheatreModeChat()
                     }
                     androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE -> {
-                        // User stopped scrolling - schedule collapse if auto-scroll is enabled
                         if (chatUiManager.isChatAutoScrollEnabled) {
                             scheduleChatCollapse()
                         }
@@ -967,7 +826,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         val chatParams = binding.chatContainer.layoutParams as ConstraintLayout.LayoutParams
         if (chatParams.height == theatreModeChatExpandedHeight) return
         
-        // Animate expansion
         val animator = android.animation.ValueAnimator.ofInt(chatParams.height, theatreModeChatExpandedHeight)
         animator.duration = 200
         animator.addUpdateListener { animation ->
@@ -982,7 +840,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         val chatParams = binding.chatContainer.layoutParams as ConstraintLayout.LayoutParams
         if (chatParams.height == theatreModeChatCollapsedHeight) return
         
-        // Animate collapse
         val animator = android.animation.ValueAnimator.ofInt(chatParams.height, theatreModeChatCollapsedHeight)
         animator.duration = 200
         animator.addUpdateListener { animation ->
@@ -1001,9 +858,9 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                 collapseTheatreModeChat()
             }
         }
-        chatCollapseHandler?.postDelayed(chatCollapseRunnable!!, 3000) // 3 seconds
+        chatCollapseHandler?.postDelayed(chatCollapseRunnable!!, 3000)
         
-        // Ensure chat padding is reset for Theatre Mode (should be 0)
+        // Chat panel padding stays 0 in theatre mode.
         activity.channelUiManager.updateChatPaddingForPanels(false)
     }
     
@@ -1013,38 +870,27 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         chatCollapseHandler = null
     }
 
-    /**
-     * Exits Theatre Mode back to normal portrait view.
-     */
     fun exitTheatreMode() {
         if (!isTheatreMode) return
 
-        // Cancel any pending chat collapse
         cancelChatCollapse()
         
-        // Restore original insets listener for chat container
-        // This ensures normal behavior when exiting theatre mode
         activity.setupChatContainerInsetsListener()
         
-        // Remove old keyboard listener if any
         removeTheatreModeKeyboardListener()
         binding.chatInputRoot.translationY = 0f
         binding.quickEmoteRecyclerView.translationY = 0f
         
-        // Reset clipping
         binding.chatContainer.clipChildren = true
         binding.chatContainer.clipToPadding = true
         binding.root.clipChildren = true
         binding.playerScreenContainer.clipChildren = true
         
-        // Show seekbar again
         binding.playerSeekBar.visibility = View.VISIBLE
 
         isTheatreMode = false
 
-        // Respect system rotation setting when exiting theatre mode
-        // Always force portrait to guarantee the rotation fires even if the device is held
-        // in landscape (SENSOR would leave the window in landscape, breaking the layout).
+        // Force portrait so the rotation fires even when held in landscape (SENSOR would keep the window landscape).
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 
         // After layout settles, restore USER so the user can freely rotate again.
@@ -1055,9 +901,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
         }, 1000)
-        // activity.window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
 
-        // --- Restore Video ---
         if (originalVideoDimensionRatio != null) {
             val videoParams = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
             videoParams.dimensionRatio = originalVideoDimensionRatio
@@ -1073,19 +917,13 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         binding.theatreBackground.setOnClickListener(null)
         binding.theatreBackground.visibility = View.GONE
 
-        // Show system bars
         WindowInsetsControllerCompat(activity.window, activity.window.decorView).show(WindowInsetsCompat.Type.systemBars())
         
-        // Restore standard player nav bar color (#0f0f0f)
         activity.updateNavigationBarColor(true)
 
-        // Show global header (Disabled by user request)
-        // binding.mobileHeader.visibility = View.VISIBLE
         binding.fullscreenButton.visibility = View.VISIBLE
         binding.theatreModeButton.visibility = View.VISIBLE
-        // binding.uptimeDivider.visibility = View.VISIBLE // Restored via reparenting
 
-        // --- Restore InfoPanel ---
         val infoPanel = binding.infoPanel
         val rootGroup = binding.root as android.view.ViewGroup
         
@@ -1101,9 +939,8 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             }
         }
         originalInfoPanelParent = null
-        binding.infoPanel.setBackgroundColor(android.graphics.Color.parseColor("#CC0f0f0f")) 
+        binding.infoPanel.background = null // glass again (ChatDock.setOverlayMode)
 
-        // --- Restore ActionBar ---
         val actionBar = binding.actionBar
         if (originalActionBarParent != null && actionBar.parent == rootGroup) {
             rootGroup.removeView(actionBar)
@@ -1117,9 +954,8 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             }
         }
         originalActionBarParent = null
-        binding.actionBar.setBackgroundColor(android.graphics.Color.parseColor("#CC121212"))
+        binding.actionBar.background = null
 
-        // --- Restore Pinned Gifts ---
         val pinnedGifts = binding.pinnedGiftsBlur
         if (originalPinnedGiftsParent != null && pinnedGifts.parent == rootGroup) {
             rootGroup.removeView(pinnedGifts)
@@ -1131,9 +967,8 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         val displayDensity = activity.resources.displayMetrics.density
         ViewCompat.setElevation(pinnedGifts, 10f * displayDensity) 
         ViewCompat.setZ(pinnedGifts, 0f)
-        pinnedGifts.setBackgroundColor(android.graphics.Color.parseColor("#CC0f0f0f"))
+        pinnedGifts.background = null
 
-        // --- Restore Pinned Message ---
         val pinnedContainer = binding.pinnedMessageContainer
         if (originalPinnedParent != null && pinnedContainer.parent == rootGroup) {
             rootGroup.removeView(pinnedContainer)
@@ -1148,7 +983,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalPinnedParent = null
 
-        // --- Restore Poll ---
         val pollContainer = binding.pollContainer
         if (originalPollParent != null && pollContainer.parent == rootGroup) {
             rootGroup.removeView(pollContainer)
@@ -1163,7 +997,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalPollParent = null
 
-        // --- Restore Prediction ---
         val predictionContainer = binding.predictionContainer
         if (originalPredictionParent != null && predictionContainer.parent == rootGroup) {
             rootGroup.removeView(predictionContainer)
@@ -1178,9 +1011,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalPredictionParent = null
 
-        // --- Restore Buttons from Top Bar (In Reverse Order of Removal) ---
-        
-        // 1. Mute Button
+        // Restore top bar buttons in reverse order of removal, so child indices stay valid.
         val muteButton = binding.muteButton
         if (originalMuteParent != null && muteButton.parent == theatreTopBar) {
             theatreTopBar?.removeView(muteButton)
@@ -1195,7 +1026,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalMuteParent = null
 
-        // 2. Clip Button
         val clipContainer = binding.clipButtonContainer 
         if (originalClipParent != null && clipContainer.parent == theatreTopBar) {
             theatreTopBar?.removeView(clipContainer)
@@ -1210,7 +1040,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalClipParent = null
 
-        // 3. Settings Button
         val settingsBtn = binding.videoSettingsButton
         if (originalSettingsParent != null && settingsBtn.parent == theatreTopBar) {
             theatreTopBar?.removeView(settingsBtn)
@@ -1227,7 +1056,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalSettingsParent = null
         
-        // 4. Quality Badge
         val qualityBadge = binding.videoQualityBadge
         if (originalQualityParent != null && qualityBadge.parent == theatreTopBar) {
             theatreTopBar?.removeView(qualityBadge)
@@ -1242,7 +1070,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalQualityParent = null
 
-        // 5. Stream Time
         val timeBadge = binding.streamTimeBadge
         if (originalTimeParent != null && timeBadge.parent == theatreTopBar) {
             theatreTopBar?.removeView(timeBadge)
@@ -1257,7 +1084,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalTimeParent = null
         
-        // 6. Uptime Divider
         val uptimeDivider = binding.uptimeDivider
         if (originalDividerParent != null && uptimeDivider.parent == theatreTopBar) {
             theatreTopBar?.removeView(uptimeDivider)
@@ -1273,7 +1099,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalDividerParent = null
         
-        // 7. Viewer Layout
         val viewerLayout = binding.viewerLayout
         if (originalViewerParent != null && viewerLayout.parent == theatreTopBar) {
             theatreTopBar?.removeView(viewerLayout)
@@ -1288,9 +1113,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalViewerParent = null
 
-        // NOTE: Settings Button restoration moved above Clip restoration to maintain correct index order
-
-        // Emote Combo
         val emoteCombo = binding.emoteComboContainer
         if (originalEmoteComboParent != null && emoteCombo.parent == rootGroup) {
             rootGroup.removeView(emoteCombo)
@@ -1305,7 +1127,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalEmoteComboParent = null
 
-        // Floating Emote
         val floatingEmote = binding.floatingEmoteContainer
         if (originalFloatingEmoteParent != null && floatingEmote.parent == rootGroup) {
             rootGroup.removeView(floatingEmote)
@@ -1320,13 +1141,11 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalFloatingEmoteParent = null
 
-        // Remove Theatre Top Bar
         if (theatreTopBar != null) {
             rootGroup.removeView(theatreTopBar)
             theatreTopBar = null
         }
 
-        // Reset elevations for Pinned/Poll/Prediction
         ViewCompat.setElevation(binding.pinnedMessageContainer, 0f)
         ViewCompat.setZ(binding.pinnedMessageContainer, 0f)
         
@@ -1336,18 +1155,15 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         ViewCompat.setElevation(binding.predictionContainer, 0f)
         ViewCompat.setZ(binding.predictionContainer, 0f)
 
-        // Reset info panel and action bar settings
         ViewCompat.setElevation(binding.infoPanel, 0f)
         ViewCompat.setZ(binding.infoPanel, 0f)
         
         ViewCompat.setElevation(binding.actionBar, 10f * displayDensity)
         ViewCompat.setZ(binding.actionBar, 10f * displayDensity)
 
-        // Show action bar and info panel based on state
         binding.actionBar.visibility = if (vodManager.currentPlaybackMode != dev.xacnio.kciktv.mobile.ui.player.VodManager.PlaybackMode.LIVE) View.GONE else View.VISIBLE
         binding.infoPanel.visibility = View.VISIBLE
 
-        // Reset video container to 16:9 at top
         val videoParams = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
         videoParams.width = 0
         videoParams.height = 0
@@ -1360,7 +1176,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         videoParams.topMargin = 0
         binding.videoContainer.layoutParams = videoParams
 
-        // Reset chat container to normal position below video
         val chatParams = binding.chatContainer.layoutParams as ConstraintLayout.LayoutParams
         chatParams.topToTop = ConstraintLayout.LayoutParams.UNSET
         chatParams.topToBottom = R.id.videoContainer
@@ -1370,28 +1185,25 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         chatParams.width = 0
         chatParams.height = 0
         chatParams.matchConstraintPercentHeight = 1f
-        chatParams.bottomMargin = 0 // Reset theatre mode margin
+        chatParams.bottomMargin = 0
         binding.chatContainer.layoutParams = chatParams
 
-        // Reset chat container styling
         binding.chatContainer.setBackgroundColor(Color.parseColor("#0f0f0f"))
         ViewCompat.setElevation(binding.chatContainer, 0f)
         ViewCompat.setZ(binding.chatContainer, 0f)
         
-        // Reset chat container padding
         binding.chatContainer.setPadding(
             binding.chatContainer.paddingLeft,
             binding.chatContainer.paddingTop,
             binding.chatContainer.paddingRight,
-            0 // Reset bottom padding
+            0
         )
 
-        // Reset chat list container background
         binding.chatListContainer.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        binding.chatInputRoot.setBackgroundColor(android.graphics.Color.parseColor("#1a1a1a"))
-        binding.chatInput.setBackgroundResource(dev.xacnio.kciktv.R.drawable.bg_chat_input)
+        binding.chatInputRoot.background = null
+        activity.chatDock.setOverlayMode(false)
+        binding.chatInput.setBackgroundResource(dev.xacnio.kciktv.R.drawable.bg_chat_field)
         
-        // Reset chatInputRoot bottom margin and elevation
         val chatInputParams = binding.chatInputRoot.layoutParams as ConstraintLayout.LayoutParams
         chatInputParams.bottomMargin = 0
         binding.chatInputRoot.layoutParams = chatInputParams
@@ -1400,7 +1212,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         ViewCompat.setElevation(binding.quickEmoteRecyclerView, 0f)
         ViewCompat.setZ(binding.quickEmoteRecyclerView, 0f)
         
-        // Restore Return to Live Button
         val returnLiveBtn = binding.returnToLiveButton
         if (originalReturnLiveParent != null) {
             (returnLiveBtn.parent as? android.view.ViewGroup)?.removeView(returnLiveBtn)
@@ -1414,15 +1225,10 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalReturnLiveParent = null
         
-        // Reset quick emote bar background
+        binding.quickEmoteRecyclerView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         
-        // Reset quick emote bar background
-        binding.quickEmoteRecyclerView.setBackgroundColor(android.graphics.Color.parseColor("#151515"))
-        
-        // Hide bottom gradient
         binding.theatreBottomGradient.visibility = View.GONE
 
-        // Restore video overlay to original parent
         val overlay = binding.videoOverlay
         val root = binding.root as android.view.ViewGroup
         
@@ -1447,7 +1253,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
         originalOverlayParent = null
         
-        // Reset video overlay to normal (if restored to FrameLayout)
         if (binding.videoOverlay.layoutParams is android.widget.FrameLayout.LayoutParams) {
             val overlayParams = binding.videoOverlay.layoutParams as android.widget.FrameLayout.LayoutParams
             overlayParams.width = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
@@ -1455,38 +1260,33 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             binding.videoOverlay.layoutParams = overlayParams
         }
         
-        // Clear overlay background and reset properties
         binding.videoOverlay.background = null
         ViewCompat.setElevation(binding.videoOverlay, 0f)
         ViewCompat.setZ(binding.videoOverlay, 0f)
         binding.videoOverlay.isClickable = false
         
-        // Restore Standard UI - info panel visible, header stays hidden while player is active
-        // mobileHeader should remain GONE during player - it gets restored when navigating away from player
+        // mobileHeader stays GONE while the player is active; it's restored when navigating away.
         binding.infoPanel.visibility = View.VISIBLE
         
-        // Action Bar logic depends on VOD/Live status
         binding.actionBar.visibility = if (vodManager.currentPlaybackMode != dev.xacnio.kciktv.mobile.ui.player.VodManager.PlaybackMode.LIVE) View.GONE else View.VISIBLE
         
-        // Ensure InfoPanel is above chat container (which is 0f)
+        // Above the chat container (elevation 0).
         ViewCompat.setElevation(binding.infoPanel, 100f)
         ViewCompat.setZ(binding.infoPanel, 100f)
         binding.infoPanel.translationY = 0f
 
-        // Force layout update to fix positioning issues using post to run after current frame
+        // Post so the layout update runs after the current frame.
         binding.root.post {
              binding.playerScreenContainer.requestLayout()
              binding.root.requestLayout()
              binding.infoPanel.requestLayout()
              
-             // Force show controls and UI to ensure consistent state when exiting theatre mode
-             // This solves the issue where UI elements might remain hidden if controls were hidden in theatre mode
+             // Force controls visible, or UI hidden in theatre mode can stay hidden.
              binding.videoOverlay.visibility = android.view.View.VISIBLE
              binding.videoOverlay.alpha = 1f
              
              binding.infoPanel.visibility = android.view.View.VISIBLE
              
-             // Update chat padding to account for restored panels
              activity.channelUiManager.updateChatPaddingForPanels(false)
         }
         
@@ -1494,7 +1294,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         fullscreenManager.isFullscreen = false
         updateFullscreenButtonState()
         
-        // Update PiP state to re-enable auto-PiP
         Log.d("FullscreenToggleManager", "exitTheatreMode: Updating PiP UI to re-enable auto-PiP")
         activity.updatePiPUi()
 
@@ -1502,12 +1301,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         activity.playerManager.updateAudioOnlyVisual(activity.playerManager.isAudioOnlyActive)
     }
 
-    /**
-     * Schedule a TransitionManager pass on the root layout so that the next layout-affecting
-     * changes (visibility toggles, ConstraintLayout bounds) animate smoothly instead of
-     * snapping. Skips while the activity is mid-rotation — Android already runs the window
-     * rotation animation then and stacking another auto-transition causes jitter.
-     */
+    /** Animates the next layout changes; skipped mid-rotation, where it would jitter against the window rotation animation. */
     private fun runFullscreenLayoutTransition(entering: Boolean) {
         try {
             val root = binding.root as? ViewGroup ?: return
@@ -1525,19 +1319,12 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-
-    /**
-     * Enters fullscreen (landscape) mode.
-     */
     fun enterFullscreen() {
-        // Exit theatre mode first if active
         if (isTheatreMode) {
             exitTheatreMode()
         }
 
-
         val isTablet = activity.isTabletOrLargeWindow()
-
 
         val isCurrentlyLandscape = activity.resources.configuration.orientation ==
                 android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -1545,12 +1332,10 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             runFullscreenLayoutTransition(entering = true)
         }
 
-        // For phones: allow 180° landscape flip if system auto-rotate is ON
-        // For tablets: allow full sensor rotation
+        // Phones: 180-degree landscape flip only with system auto-rotate on; tablets: full sensor.
         if (isTablet) {
-            activity.setAllowedOrientation() // Tablets use full sensor
+            activity.setAllowedOrientation()
         } else {
-            // Check if system auto-rotate is enabled
             val autoRotateEnabled = android.provider.Settings.System.getInt(
                 activity.contentResolver,
                 android.provider.Settings.System.ACCELEROMETER_ROTATION,
@@ -1558,16 +1343,12 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             ) == 1
             
             if (autoRotateEnabled) {
-                // Allow flipping between landscape left and landscape right
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             } else {
-                // Lock to current landscape
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             }
         }
-        // FULLSCREEN is handled by WindowInsetsControllerCompat below
 
-        // Hide system bars
         val windowInsetsController = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
         windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
         windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -1575,13 +1356,11 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         // Reset playerScreenContainer padding (system bars are hidden in fullscreen)
         binding.playerScreenContainer.setPadding(0, 0, 0, 0)
 
-        // Hide chat and other UI
         binding.chatContainer.visibility = View.GONE
         binding.actionBar.visibility = View.GONE
         binding.infoPanel.visibility = View.GONE
         binding.theatreModeButton.visibility = View.GONE
 
-        // Expand player to match parent
         val params = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
         params.dimensionRatio = null
         params.width = ConstraintLayout.LayoutParams.MATCH_PARENT
@@ -1597,17 +1376,12 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         fullscreenManager.isFullscreen = true
         updateFullscreenButtonState()
 
-        // In fullscreen mode, hide side chat if visible (tablet landscape)
         if (isSideChatVisible) {
             cleanupSideChat()
         }
     }
 
-    /**
-     * Exits fullscreen mode back to portrait.
-     * @param forceCleanReset If true, always reset to portrait mode without auto-applying split screen.
-     *                         Used during playChannel to ensure clean state before re-applying layout.
-     */
+    /** [forceCleanReset] always resets to portrait without re-applying split screen (used by playChannel). */
     fun exitFullscreen(forceCleanReset: Boolean = false) {
         if (isTheatreMode) {
             exitTheatreMode()
@@ -1629,7 +1403,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                     activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
                 }, 2000)
             }
-            return // EARLY RETURN: Let onConfigurationChanged trigger the second pass for layout!
+            return // onConfigurationChanged runs the second layout pass
         } else if (isTablet) {
             activity.setAllowedOrientation()
             if (isVisuallyLandscape && !isSideChatVisible && !isTheatreMode) {
@@ -1638,7 +1412,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             fullscreenManager.isFullscreen = false
             updateFullscreenButtonState()
             activity.playerManager.updateAudioOnlyVisual(activity.playerManager.isAudioOnlyActive)
-            return // EARLY RETURN FOR TABLETS!
+            return
         }
 
         val transitionTargets = listOf(
@@ -1693,17 +1467,11 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    /**
-     * Updates the fullscreen button icon based on current state.
-     */
     fun updateFullscreenButtonState() {
         val iconRes = if (activity.isFullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen
         binding.fullscreenButton.setImageResource(iconRes)
     }
 
-    /**
-     * Toggles side chat in landscape mode.
-     */
     fun toggleSideChat() {
         if (isSideChatVisible) {
             hideSideChat()
@@ -1712,10 +1480,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    /**
-     * Shows the chat as a side overlay in landscape mode.
-     * Resizes the video to fit in the remaining space on the left.
-     */
     fun showSideChat(skipAnimation: Boolean = false) {
         // Use actual root dimensions for landscape detection (more reliable than configuration)
         val checkWidth = binding.root.width
@@ -1728,7 +1492,7 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         
         android.util.Log.d("FullscreenToggle", "showSideChat: isLandscape=$isLandscape, isSideChatVisible=$isSideChatVisible, isTheatreMode=$isTheatreMode, root=${checkWidth}x${checkHeight}")
         
-        // Side-by-side split screen is EXCLUSIVELY for landscape tablet mode
+        // Side-by-side split is only for landscape tablet mode.
         if (isSideChatVisible || !isLandscape || isTheatreMode) return
         
         val displayMetrics = activity.resources.displayMetrics
@@ -1740,19 +1504,15 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         val chat = binding.chatContainer
         val isTablet = activity.isTabletOrLargeWindow()
         
-        // Save original parent and params
         originalChatParent = chat.parent as? android.view.ViewGroup
         originalChatIndex = originalChatParent?.indexOfChild(chat) ?: -1
         originalChatParams = chat.layoutParams
         
-        // Remove from current parent
         originalChatParent?.removeView(chat)
         
-        // Add to side container
         binding.sideChatContainer.visibility = View.VISIBLE
         binding.sideChatContainer.addView(chat)
         
-        // Update params for the new LinearLayout container
         val chatParams = if (isTablet) {
             android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1768,7 +1528,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         chat.layoutParams = chatParams
         chat.visibility = View.VISIBLE
 
-        // --- Reparent ActionBar (Tablets) ---
         if (isTablet) {
             val actionBar = binding.actionBar
             if (actionBar.parent != binding.sideChatContainer) {
@@ -1777,9 +1536,8 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                 originalActionBarParams = actionBar.layoutParams
                 
                 originalActionBarParent?.removeView(actionBar)
-                binding.sideChatContainer.addView(actionBar, 0) // Add to top of right side
+                binding.sideChatContainer.addView(actionBar, 0)
                 
-                // Adjust actionBar params for the new LinearLayout parent
                 val aParams = android.widget.LinearLayout.LayoutParams(
                     android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                     (44 * activity.resources.displayMetrics.density).toInt()
@@ -1797,7 +1555,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             binding.sideChatContainer.elevation = 0f
             binding.infoPanel.visibility = View.VISIBLE
             
-            // Update Chat Rules Container to Side Chat
             activity.chatRulesManager.updateContainer(binding.sideChatContainer)
         } else {
             chat.setBackgroundColor(android.graphics.Color.parseColor("#FF0F0F0F"))
@@ -1809,22 +1566,19 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         // Attach touch listener to chat so we can swipe it away too
         chat.setOnTouchListener { _, event ->
              activity.playerGestureManager.playerGestureDetector.onTouchEvent(event)
-             false // Return false to allow clicks/scrolls to pass through
+             false
         }
         
         isSideChatVisible = true
         
-        // Use wider chat for tablets
         val chatWidth = if (isTablet) {
             (400 * displayMetrics.density).toInt()
         } else {
             (350 * displayMetrics.density).toInt()
         }
         
-        // Initial setup for chat
         binding.sideChatContainer.layoutParams.width = chatWidth
         
-        // Setup video container for manual sizing
         val videoParams = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
         
         if (isTablet) {
@@ -1850,7 +1604,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
 
         if (skipAnimation) {
             binding.sideChatContainer.translationX = 0f
-            // Use constraints for skipped animation
             if (isTablet) {
                 videoParams.width = rootWidth - chatWidth
             } else {
@@ -1864,7 +1617,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
 
         binding.sideChatContainer.translationX = chatWidth.toFloat()
         
-        // Create synchronized animator
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f)
         animator.duration = 300
         animator.interpolator = android.view.animation.DecelerateInterpolator()
@@ -1872,7 +1624,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         animator.addUpdateListener { animation ->
             val fraction = animation.animatedFraction
             
-            // 1. Update Video Width
             val newWidth = (rootWidth - (chatWidth * fraction)).toInt()
             val vParams = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
             if (vParams.width != newWidth) {
@@ -1888,7 +1639,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                 binding.videoContainer.layoutParams = vParams
             }
             
-            // 2. Update Chat Translation
             val translation = chatWidth * (1 - fraction)
             binding.sideChatContainer.translationX = translation
         }
@@ -1918,21 +1668,16 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         
         // Force chat padding to 0 for phones to avoid gaps from overlay
         if (!isTablet) {
-            binding.chatContainer.setPadding(binding.chatContainer.paddingLeft, 0, binding.chatContainer.paddingRight, binding.chatContainer.paddingBottom)
+            activity.chatDock.setTopInset(0)
         }
     }
 
-    /**
-     * Hides the side overlay chat.
-     * Restores the video to full screen size.
-     */
     fun hideSideChat() {
         if (!isSideChatVisible) return
         
         val chat = binding.chatContainer
         val isTablet = activity.resources.getBoolean(R.bool.is_tablet)
         
-        // Calculate dimensions
         val displayMetrics = activity.resources.displayMetrics
         var rootWidth = binding.root.width
         if (rootWidth == 0) rootWidth = displayMetrics.widthPixels
@@ -1942,7 +1687,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             
         val currentVideoWidth = binding.videoContainer.width
         
-        // Create synchronized animator
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f)
         animator.duration = 250
         animator.interpolator = android.view.animation.AccelerateInterpolator()
@@ -1950,7 +1694,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         animator.addUpdateListener { animation ->
             val fraction = animation.animatedFraction
             
-            // 1. Update Video Width (Grow back to rootWidth)
             val newWidth = (currentVideoWidth + ((rootWidth - currentVideoWidth) * fraction)).toInt()
             val params = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
             if (params.width != newWidth) {
@@ -1966,7 +1709,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                 binding.videoContainer.layoutParams = params
             }
             
-            // 2. Update Chat Translation (Slide out)
             val translation = chatWidth * fraction
             binding.sideChatContainer.translationX = translation
         }
@@ -1977,17 +1719,14 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                 binding.sideChatContainer.removeView(chat)
                 chat.setOnTouchListener(null)
                 
-                // Restore video container to standard full screen constraints
                 val isLandscapeNow = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                 val params = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
                 params.width = ConstraintLayout.LayoutParams.MATCH_PARENT
                 
                 if (isLandscapeNow || activity.isFullscreen) {
-                    // Landscape or Fullscreen -> Full screen video
                     params.height = ConstraintLayout.LayoutParams.MATCH_PARENT
                     params.dimensionRatio = null
                 } else {
-                    // Portrait -> 16:9 Video at top
                     params.height = 0
                     params.dimensionRatio = "H,16:9"
                     params.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
@@ -1998,7 +1737,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                 params.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
                 binding.videoContainer.layoutParams = params
                 
-                 // Restore to original parent
                 if (originalChatParent != null) {
                     val safeIndex = if (originalChatIndex in 0..originalChatParent!!.childCount) originalChatIndex else -1
                     originalChatParent?.addView(chat, safeIndex, originalChatParams)
@@ -2008,12 +1746,10 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
                 if (activity.isFullscreen && !isTheatreMode) {
                     chat.visibility = View.GONE
                 } else {
-                    // Portrait - restore background
                     chat.setBackgroundColor(android.graphics.Color.parseColor("#0f0f0f"))
                     chat.visibility = View.VISIBLE
                 }
                 
-                // Restore ActionBar if reparented
                 if (isActionBarReparentedToSide) {
                     val actionBar = binding.actionBar
                     binding.sideChatContainer.removeView(actionBar)
@@ -2038,18 +1774,15 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         animator.start()
     }
     fun onEnterPipMode() {
-        // 1. Save Current Component State
         val currentParams = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
         savedVideoParams = ConstraintLayout.LayoutParams(currentParams)
         savedResizeMode = binding.playerView.resizeMode
 
-        // 2. Hide Common Overlays
         binding.videoOverlay.visibility = View.GONE
         binding.playPauseOverlay.visibility = View.GONE
         binding.actionBar.visibility = View.GONE
         binding.infoPanel.visibility = View.GONE
 
-        // 3. Hide Theatre Specifics
         if (isTheatreMode) {
              theatreTopBar?.visibility = View.GONE
              binding.theatreBackground.visibility = View.GONE
@@ -2064,14 +1797,13 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
              binding.predictionContainer.visibility = View.GONE
         }
 
-        // 4. Force FIT Mode and FILL PARENT for PiP Window
+        // PiP window: FIT and fill parent.
         binding.playerView.resizeMode = com.amazonaws.ivs.player.ResizeMode.FIT
         
         val params = binding.videoContainer.layoutParams as ConstraintLayout.LayoutParams
         params.width = ConstraintLayout.LayoutParams.MATCH_PARENT
         params.height = ConstraintLayout.LayoutParams.MATCH_PARENT
         
-        // Clear all constraints that might limit size or aspect ratio
         params.dimensionRatio = null 
         params.matchConstraintPercentWidth = 1f
         params.matchConstraintPercentHeight = 1f
@@ -2085,7 +1817,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         params.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
         params.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
         
-        // Center it
         params.verticalBias = 0.5f 
         params.horizontalBias = 0.5f
         
@@ -2102,7 +1833,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             binding.infoPanel.visibility = View.VISIBLE
         }
         
-        // 1. Restore Theatre Specifics
         if (isTheatreMode) {
              theatreTopBar?.visibility = View.VISIBLE
              binding.theatreBackground.visibility = View.VISIBLE
@@ -2125,7 +1855,6 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
              }
         }
         
-        // 2. Restore Video Layout & ResizeMode
         savedResizeMode?.let {
             binding.playerView.resizeMode = it
         }
@@ -2133,14 +1862,10 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
             binding.videoContainer.layoutParams = it
         }
         
-        // Clear saved state
         savedVideoParams = null
         savedResizeMode = null
     }
     
-    /**
-     * Gets the navigation bar height in pixels
-     */
     private fun getNavigationBarHeight(): Int {
         return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             val windowMetrics = activity.windowManager.currentWindowMetrics
@@ -2158,22 +1883,13 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         }
     }
     
-    // Theatre mode keyboard listener
     private var theatreKeyboardListener: android.view.ViewTreeObserver.OnGlobalLayoutListener? = null
     
-    /**
-     * Setup keyboard listener for theatre mode.
-     * Currently disabled - relying on Activity's WindowInsetsListener for keyboard handling.
-     * Chat input uses high elevation (2000f) to stay above video content.
-     */
+    /** Disabled: the Activity's WindowInsetsListener handles the keyboard; chat input stays above video via elevation 2000f. */
     private fun setupTheatreModeKeyboardListener() {
-        // Disabled - relying on WindowInsetsListener in Activity
         theatreKeyboardListener = null
     }
     
-    /**
-     * Remove keyboard listener when exiting theatre mode
-     */
     private fun removeTheatreModeKeyboardListener() {
         theatreKeyboardListener?.let {
             binding.root.viewTreeObserver.removeOnGlobalLayoutListener(it)
@@ -2181,23 +1897,17 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         theatreKeyboardListener = null
     }
 
-    /**
-     * Updates the side chat layout based on overlay visibility.
-     * When video overlay is visible on phones (fullscreen landscape),
-     * shrink chat height and show action bar above it.
-     */
+    /** Phones in landscape: with the video overlay visible, the side chat shrinks and the action bar shows above it. */
     fun updateSideChatOverlayState(isOverlayVisible: Boolean) {
         if (!isSideChatVisible) return
         val isTablet = activity.resources.getBoolean(R.bool.is_tablet)
         if (isTablet) return 
         
-        // Only apply this logic in Landscape mode (Fullscreen on phone)
-        // In Portrait, ActionBar is in normal position, not side container
+        // Landscape only; in portrait the ActionBar isn't in the side container.
         val isPortrait = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         if (isPortrait) return
         
         val chat = binding.chatContainer
-        // If chat isn't attached to side container, nothing to do
         if (chat.parent != binding.sideChatContainer) return
         
         // Force reset padding to avoid gaps from other animations
@@ -2206,46 +1916,37 @@ class FullscreenToggleManager(private val activity: MobilePlayerActivity) {
         val actionBar = binding.actionBar
         
         if (isOverlayVisible) {
-            // Reparent ActionBar to side container if needed
             if (actionBar.parent != binding.sideChatContainer) {
                 (actionBar.parent as? android.view.ViewGroup)?.removeView(actionBar)
-                // Add at top (index 0)
                 binding.sideChatContainer.addView(actionBar, 0)
                 isActionBarReparentedToSide = true
             }
             
-            // Show ActionBar
             actionBar.visibility = View.VISIBLE
             
-            // Set params for ActionBar (wrap content, no weight)
             val actionParams = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             )
             actionParams.weight = 0f
-            actionParams.setMargins(0, 0, 0, 0) // Reset margins
+            actionParams.setMargins(0, 0, 0, 0)
             actionBar.layoutParams = actionParams
             
-            // Remove any excessive padding that might cause gaps
             actionBar.setPadding(0, 0, 0, 0)
             
-            // Shrink chat (weight 1, match parent width)
             val chatParams = chat.layoutParams as android.widget.LinearLayout.LayoutParams
             chatParams.width = android.widget.LinearLayout.LayoutParams.MATCH_PARENT
             chatParams.height = 0
             chatParams.weight = 1f
             chatParams.setMargins(0, 0, 0, 0)
             
-            // Force padding 0 here too just in case
             chat.setPadding(chat.paddingLeft, 0, chat.paddingRight, chat.paddingBottom)
             
             chat.layoutParams = chatParams
             
         } else {
-            // Hide ActionBar
             actionBar.visibility = View.GONE
             
-            // Restore chat to full height
             val chatParams = chat.layoutParams as android.widget.LinearLayout.LayoutParams
             chatParams.width = android.widget.LinearLayout.LayoutParams.MATCH_PARENT
             chatParams.height = android.widget.LinearLayout.LayoutParams.MATCH_PARENT

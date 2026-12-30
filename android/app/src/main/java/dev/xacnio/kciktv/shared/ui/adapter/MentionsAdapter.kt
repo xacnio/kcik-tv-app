@@ -1,11 +1,3 @@
-/**
- * File: MentionsAdapter.kt
- *
- * Description: RecyclerView Adapter for displaying Mentions lists.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.ui.adapter
 
 import android.view.LayoutInflater
@@ -56,7 +48,6 @@ class MentionsAdapter(
 
             messageTime.text = formatTimeAgo(message.createdAt)
 
-            // Handle Reply Header
             message.metadata?.originalSender?.let { sender ->
                 val replyText = "↪ @${sender.username}: ${message.metadata.originalMessageContent ?: ""}"
                 replyContent.visibility = View.VISIBLE
@@ -66,7 +57,6 @@ class MentionsAdapter(
                 replyContent.visibility = View.GONE
             }
 
-            // Handle Main Message Content with Emotes
             val emoteSize = (messageContent.textSize * 1.5f).toInt()
             EmoteManager.renderEmoteText(messageContent, message.content, emoteSize)
 

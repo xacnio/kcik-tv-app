@@ -1,57 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Loading: the list's large cards, one under another. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical">
-    
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
-        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
-            <include layout="@layout/item_shimmer_clip_grid" />
-        </FrameLayout>
-        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
-            <include layout="@layout/item_shimmer_clip_grid" />
-        </FrameLayout>
-    </LinearLayout>
+    android:orientation="vertical"
+    android:paddingHorizontal="4dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="4dp">
-        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
-            <include layout="@layout/item_shimmer_clip_grid" />
-        </FrameLayout>
-        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
-            <include layout="@layout/item_shimmer_clip_grid" />
-        </FrameLayout>
-    </LinearLayout>
-    
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="4dp">
-        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
-            <include layout="@layout/item_shimmer_clip_grid" />
-        </FrameLayout>
-        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
-            <include layout="@layout/item_shimmer_clip_grid" />
-        </FrameLayout>
-    </LinearLayout>
+    <include layout="@layout/item_shimmer_media_card" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="4dp">
-        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
-            <include layout="@layout/item_shimmer_clip_grid" />
-        </FrameLayout>
-        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
-            <include layout="@layout/item_shimmer_clip_grid" />
-        </FrameLayout>
-    </LinearLayout>
+    <include layout="@layout/item_shimmer_media_card" />
+
+    <include layout="@layout/item_shimmer_media_card" />
 </LinearLayout>

@@ -1,438 +1,313 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout 
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
+<!-- Send KICKs, as in the desktop app: the balance, the gift on a stage, Kick's stepped slider over
+     every gift (smallest first), the message and Send. Built by GiftShopBottomSheet. -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="#191B1F">
+    android:layout_height="wrap_content"
+    android:overScrollMode="never"
+    android:scrollbars="none">
 
-    <ViewFlipper
-        android:id="@+id/giftShopFlipper"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="16dp">
 
-        <!-- Page 0: Gift List -->
-        <LinearLayout
+        <View
+            android:layout_width="36dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_sheet_handle" />
+
+        <!-- Header -->
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical">
+            android:layout_height="52dp">
 
-            <!-- Header -->
-            <RelativeLayout
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="16dp">
+                android:layout_gravity="center"
+                android:layout_marginHorizontal="48dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="@string/kicks_send_title"
+                android:textColor="#FFFFFF"
+                android:textSize="17sp" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/gift_shop_title"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:layout_centerVertical="true"/>
+            <ImageButton
+                android:id="@+id/btnClose"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="end|center_vertical"
+                android:background="@drawable/bg_glass_circle"
+                android:contentDescription="@string/notification_action_close"
+                android:padding="9dp"
+                android:src="@drawable/ic_close"
+                app:tint="#CCFFFFFF" />
+        </FrameLayout>
 
-                 <ImageButton
-                    android:id="@+id/btnClose"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_alignParentEnd="true"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_close"
-                    app:tint="#FFFFFF"
-                    android:padding="12dp"
-                    android:scaleType="fitCenter"/>
-            </RelativeLayout>
+        <!-- Balance -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_settings_group"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="14dp">
 
-            <androidx.core.widget.NestedScrollView
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingBottom="80dp">
-
-                    <LinearLayout
-                         android:layout_width="match_parent"
-                         android:layout_height="wrap_content"
-                         android:orientation="vertical"
-                         android:paddingHorizontal="16dp">
-
-                        <!-- Basic Gifts -->
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/gift_shop_basic_gifts"
-                            android:textColor="#FFFFFF"
-                            android:textStyle="bold"
-                            android:textSize="16sp"/>
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/gift_shop_basic_desc"
-                            android:textColor="#A8ADB3"
-                            android:textSize="14sp"
-                            android:layout_marginBottom="16dp"/>
-
-                        <androidx.recyclerview.widget.RecyclerView
-                            android:id="@+id/rvBasicGifts"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="24dp"
-                            android:nestedScrollingEnabled="false"/>
-
-                        <!-- Level Up Gifts -->
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/gift_shop_level_up_gifts"
-                            android:textColor="#FFFFFF"
-                            android:textStyle="bold"
-                            android:textSize="16sp"/>
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/gift_shop_level_up_desc"
-                            android:textColor="#A8ADB3"
-                            android:textSize="14sp"
-                            android:layout_marginBottom="16dp"/>
-
-                        <androidx.recyclerview.widget.RecyclerView
-                            android:id="@+id/rvLevelUpGifts"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:nestedScrollingEnabled="false"/>
-                    </LinearLayout>
-
-                </LinearLayout>
-            </androidx.core.widget.NestedScrollView>
-
-            <!-- Footer -->
             <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="#191B1F"
-                android:padding="16dp"
-                android:elevation="20dp">
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/bg_settings_icon_tile"
+                android:backgroundTint="#2600E5FF">
 
-                 <LinearLayout
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_kicks" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/txtBalance"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_balance_pill"
-                    android:paddingHorizontal="12dp"
-                    android:paddingVertical="6dp"
-                    android:gravity="center"
-                    android:orientation="horizontal">
-
-                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:src="@drawable/ic_app_logo"
-                        android:layout_marginEnd="6dp"/>
-
-                     <TextView
-                        android:id="@+id/txtBalance"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        tools:text="0"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:textSize="18sp"/>
-                 </LinearLayout>
-            </FrameLayout>
-        </LinearLayout>
-
-        <!-- Page 1: Gift Preview -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical">
-
-            <!-- Header -->
-            <RelativeLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:padding="16dp">
-
-                <ImageButton
-                    android:id="@+id/btnBackToShop"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_alignParentStart="true"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_back_arrow"
-                    app:tint="#FFFFFF"
-                    android:padding="12dp"
-                    android:scaleType="fitCenter"/>
+                    android:fontFeatureSettings="tnum"
+                    android:text="—"
+                    android:textColor="#FFFFFF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/preview_label"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:layout_centerInParent="true"/>
-
-                 <ImageButton
-                    android:id="@+id/btnClosePreview"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_alignParentEnd="true"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_close"
-                    app:tint="#FFFFFF"
-                    android:padding="12dp"
-                    android:scaleType="fitCenter"/>
-            </RelativeLayout>
-
-            <androidx.core.widget.NestedScrollView
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <!-- Preview Card -->
-                    <androidx.cardview.widget.CardView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:cardCornerRadius="8dp"
-                        app:cardElevation="0dp"
-                        app:cardBackgroundColor="#00000000"
-                        android:layout_marginBottom="24dp">
-                        
-                        <LinearLayout
-                            android:id="@+id/previewCardBackground"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:background="@drawable/bg_pinned_gift_gradient"
-                            android:padding="16dp"
-                            android:gravity="center_vertical">
-                            
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
-                                
-                                <TextView
-                                    android:id="@+id/previewSenderText"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    tools:text="previewSenderText"
-                                    android:textColor="#FFFFFF"
-                                    android:textStyle="bold"
-                                    android:textSize="16sp"/>                         
-                                
-                                <LinearLayout
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:orientation="horizontal"
-                                    android:layout_marginTop="12dp"
-                                    android:gravity="center_vertical">
-                                    
-                                    <ImageView
-                                        android:layout_width="16dp"
-                                        android:layout_height="16dp"
-                                        android:src="@drawable/ic_app_logo"/>
-                                    
-                                    <TextView
-                                        android:id="@+id/previewCostSmall"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        tools:text="500"
-                                        android:textColor="#FFFFFF"
-                                        android:textStyle="bold"
-                                        android:layout_marginStart="4dp"/>
-                                        
-                                    <ImageView
-                                        android:id="@+id/previewTimerIcon"
-                                        android:layout_width="16dp"
-                                        android:layout_height="16dp"
-                                        android:src="@drawable/ic_timer"
-                                        android:layout_marginStart="12dp"
-                                        app:tint="#FFFFFF"/>
-                                        
-                                    <TextView
-                                        android:id="@+id/previewDuration"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        tools:text="10:00"
-                                        android:textColor="#FFFFFF"
-                                        android:textStyle="bold"
-                                        android:layout_marginStart="4dp"/>
-                                </LinearLayout>
-                            </LinearLayout>
-                            
-                            <ImageView
-                                android:id="@+id/previewGiftImage"
-                                android:layout_width="72dp"
-                                android:layout_height="72dp"
-                                android:scaleType="fitCenter"/>
-                        </LinearLayout>
-                    </androidx.cardview.widget.CardView>
-
-                    <!-- Message Input -->
-                    <EditText
-                        android:id="@+id/edtGiftMessage"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="56dp"
-                        android:background="@drawable/bg_gift_input"
-                        android:hint="@string/gift_message_hint"
-                        android:textColorHint="#666666"
-                        android:textColor="#FFFFFF"
-                        android:padding="12dp"
-                        android:textSize="15sp"
-                        android:gravity="top"/>
-
-                </LinearLayout>
-            </androidx.core.widget.NestedScrollView>
-
-            <!-- Footer -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:background="#191B1F"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="12dp"
-                android:paddingBottom="16dp">
-
-                <!-- Quantity Selector Row -->
-                <LinearLayout
-                    android:id="@+id/quantitySelectorRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center"
-                    android:layout_marginBottom="12dp">
-
-                    <TextView
-                        android:id="@+id/btnQty1"
-                        android:layout_width="0dp"
-                        android:layout_height="36dp"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="6dp"
-                        android:text="x1"
-                        android:textColor="#000000"
-                        android:textStyle="bold"
-                        android:textSize="14sp"
-                        android:gravity="center"
-                        android:background="@drawable/bg_quantity_chip_selected"/>
-
-                    <TextView
-                        android:id="@+id/btnQty2"
-                        android:layout_width="0dp"
-                        android:layout_height="36dp"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="6dp"
-                        android:text="x2"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:textSize="14sp"
-                        android:gravity="center"
-                        android:background="@drawable/bg_quantity_chip"/>
-
-                    <TextView
-                        android:id="@+id/btnQty3"
-                        android:layout_width="0dp"
-                        android:layout_height="36dp"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="6dp"
-                        android:text="x3"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:textSize="14sp"
-                        android:gravity="center"
-                        android:background="@drawable/bg_quantity_chip"/>
-
-                    <TextView
-                        android:id="@+id/btnQty4"
-                        android:layout_width="0dp"
-                        android:layout_height="36dp"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="6dp"
-                        android:text="x4"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:textSize="14sp"
-                        android:gravity="center"
-                        android:background="@drawable/bg_quantity_chip"/>
-
-                    <TextView
-                        android:id="@+id/btnQty5"
-                        android:layout_width="0dp"
-                        android:layout_height="36dp"
-                        android:layout_weight="1"
-                        android:text="x5"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:textSize="14sp"
-                        android:gravity="center"
-                        android:background="@drawable/bg_quantity_chip"/>
-                </LinearLayout>
-
-                <!-- Balance + Send Button Row -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_balance_pill"
-                        android:paddingHorizontal="16dp"
-                        android:paddingVertical="10dp"
-                        android:gravity="center"
-                        android:orientation="horizontal">
-
-                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:src="@drawable/ic_app_logo"
-                            android:layout_marginEnd="6dp"/>
-
-                         <TextView
-                            android:id="@+id/previewFooterCost"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            tools:text="500"
-                            android:textColor="#FFFFFF"
-                            android:textStyle="bold"
-                            android:textSize="18sp"/>
-                     </LinearLayout>
-
-                    <View
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:layout_weight="1"/>
-
-                     <Button
-                        android:id="@+id/btnSendGift"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/send_action"
-                        android:textAllCaps="false"
-                        android:backgroundTint="#53FC18"
-                        android:textColor="#000000"
-                        android:textStyle="bold"
-                        android:minWidth="120dp"
-                        android:textSize="16sp"/>
-                </LinearLayout>
+                    android:text="@string/kicks_your_balance"
+                    android:textColor="#8C9099"
+                    android:textSize="12.5sp" />
             </LinearLayout>
         </LinearLayout>
-    </ViewFlipper>
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+        <!-- Loading / failed -->
+        <LinearLayout
+            android:id="@+id/giftShopState"
+            android:layout_width="match_parent"
+            android:layout_height="260dp"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ProgressBar
+                android:id="@+id/giftShopProgress"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:indeterminateTint="#53FC18" />
+
+            <TextView
+                android:id="@+id/giftShopStateText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:textColor="#8C9099"
+                android:textSize="13.5sp"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/giftShopRetry"
+                style="@style/Widget.KCIKTV.Button.Pill"
+                android:textColor="#FFFFFF"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginTop="12dp"
+                android:text="@string/retry"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Picker -->
+        <LinearLayout
+            android:id="@+id/giftPicker"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:paddingStart="4dp"
+                android:text="@string/kicks_slide_hint"
+                android:textColor="#8C9099"
+                android:textSize="13.5sp" />
+
+            <!-- Stage: KICKs coins pour into a heap (KicksPileView) -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="170dp"
+                android:layout_marginTop="6dp">
+
+                <View
+                    android:layout_width="190dp"
+                    android:layout_height="150dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_gift_glow" />
+
+                <!-- Big gifts: the heap of coins raining down (as on desktop) -->
+                <dev.xacnio.kciktv.mobile.ui.glass.KicksPileView
+                    android:id="@+id/giftPile"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/giftAmount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center"
+                android:textColor="#53FC18"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                tools:text="1,000" />
+
+            <TextView
+                android:id="@+id/giftName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:gravity="center"
+                android:textColor="#8C9099"
+                android:textSize="13sp"
+                tools:text="Pack It Up · Pinned for 20 min" />
+
+            <dev.xacnio.kciktv.mobile.ui.glass.TierSlider
+                android:id="@+id/giftSlider"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp" />
+
+            <!-- Message (only gifts that take one) -->
+            <LinearLayout
+                android:id="@+id/giftMessageRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
+
+                <EditText
+                    android:id="@+id/edtGiftMessage"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_search_field"
+                    android:hint="@string/gift_message_hint"
+                    android:imeOptions="actionDone"
+                    android:importantForAutofill="no"
+                    android:inputType="textCapSentences"
+                    android:maxLines="1"
+                    android:paddingHorizontal="16dp"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#80FFFFFF"
+                    android:textSize="14.5sp" />
+
+                <TextView
+                    android:id="@+id/giftMessageCounter"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:fontFeatureSettings="tnum"
+                    android:gravity="end"
+                    android:paddingEnd="6dp"
+                    android:textColor="#8C9099"
+                    android:textSize="11.5sp"
+                    tools:text="0/100" />
+            </LinearLayout>
+
+            <!-- Not enough KICKs -->
+            <LinearLayout
+                android:id="@+id/giftNeedMore"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_kicks_notice"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingVertical="12dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="14dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_info"
+                    app:tint="#B3FFFFFF" />
+
+                <TextView
+                    android:id="@+id/giftNeedMoreText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:textColor="#B3FFFFFF"
+                    android:textSize="13.5sp"
+                    tools:text="You need 500 more KICKs to send this gift" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnGetKicks"
+                style="@style/Widget.KCIKTV.Button.Pill"
+                android:textColor="#FFFFFF"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="12dp"
+                android:text="@string/kicks_get"
+                android:visibility="gone"
+                app:icon="@drawable/ic_kicks"
+                app:iconGravity="textStart"
+                app:iconTint="@null" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="14dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSendGift"
+                    style="@style/Widget.KCIKTV.Button.Primary"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="@string/send_action"
+                    android:textSize="15sp"
+                    app:icon="@drawable/ic_send"
+                    app:iconGravity="textStart" />
+
+                <ProgressBar
+                    android:id="@+id/giftSendProgress"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:elevation="4dp"
+                    android:indeterminateTint="#0B0C0E"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

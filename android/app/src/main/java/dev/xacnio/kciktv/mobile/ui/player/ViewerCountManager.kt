@@ -1,13 +1,3 @@
-/**
- * File: ViewerCountManager.kt
- *
- * Description: Manages the fetching and display of the live viewer count.
- * It periodically polls the repository for current viewer numbers, formats the count
- * (e.g., 1.2K, 10M), and updates the UI, respecting "Return to Live" states.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.util.Log
@@ -27,9 +17,6 @@ class ViewerCountManager(private val activity: MobilePlayerActivity) {
         private const val TAG = "ViewerCountManager"
     }
 
-    /**
-     * Fetches the current viewer count for the active livestream.
-     */
     fun fetchCurrentViewerCount() {
         val livestreamId = activity.currentLivestreamId
 
@@ -42,14 +29,13 @@ class ViewerCountManager(private val activity: MobilePlayerActivity) {
             repository.getCurrentViewers(livestreamId)
                 .onSuccess { viewers ->
                     activity.runOnUiThread {
-                        // Only update if we are NOT in "Return to Live" mode
+                        // Skip while behind the live edge.
                         val player = ivsPlayer
                         val duration = player?.duration ?: 0L
                         val position = player?.position ?: 0L
                         val isBehindLive = duration > 0 && (duration - position) > 15000
                         activity.currentChannel?.viewerCount = viewers
 
-                        // Skip UI update if in mini player mode
                         if (!isBehindLive && !activity.miniPlayerManager.isMiniPlayerMode) {
                             binding.viewerCount.text = dev.xacnio.kciktv.shared.util.FormatUtils.formatViewerCount(
                                 viewers.toLong(),
@@ -70,9 +56,7 @@ class ViewerCountManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    /**
-     * Formats seconds into a time string (HH:MM:SS or MM:SS).
-     */
+    /** HH:MM:SS or MM:SS. */
     fun formatStreamTime(seconds: Long): String {
         val h = seconds / 3600
         val m = (seconds % 3600) / 60
@@ -84,9 +68,7 @@ class ViewerCountManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    /**
-     * Formats a viewer count into a human-readable string (e.g., 1.5K, 2M).
-     */
+    /** e.g. 1.5K, 2M. */
     fun formatViewerCount(count: Long): String {
         val ltrMark = "\u200E"
         return when {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Category page backdrop: the blurred cover darkens top to bottom and melts into the page. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="270"
+        android:startColor="#660A0B0D"
+        android:centerColor="#B80A0B0D"
+        android:endColor="@color/page_bg"
+        android:type="linear" />
+</shape>

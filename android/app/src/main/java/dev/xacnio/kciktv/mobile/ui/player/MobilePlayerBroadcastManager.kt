@@ -1,13 +1,3 @@
-/**
- * File: MobilePlayerBroadcastManager.kt
- *
- * Description: Handles Broadcast Receivers for player control events.
- * It listens for system-level or notification-based intents such as Play/Pause, Mute,
- * Audio-Only toggle, and Stop Playback commands, invoking the appropriate player actions.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.content.BroadcastReceiver
@@ -32,7 +22,7 @@ class MobilePlayerBroadcastManager(private val activity: MobilePlayerActivity) {
 
             when (intent.getIntExtra(activity.EXTRA_CONTROL_TYPE, 0)) {
                 activity.CONTROL_TYPE_PLAY_PAUSE -> {
-                    // Prevent playing if we are in error/offline state
+                    // Don't resume over the error/offline overlay.
                     if (activity.binding.errorOverlay.visibility != View.VISIBLE) {
                         val willPlay = activity.ivsPlayer?.state != Player.State.PLAYING
 
@@ -45,7 +35,7 @@ class MobilePlayerBroadcastManager(private val activity: MobilePlayerActivity) {
                         activity.updatePiPUi(willPlay)
                         activity.updateMediaSessionState(willPlay)
 
-                        // Force update notification if command came from notification itself
+                        // Refresh the notification if the command came from it.
                         val fromNotification = intent.getBooleanExtra("from_notification", false)
 
                         if (activity.isBackgroundAudioEnabled || fromNotification) {
@@ -61,12 +51,12 @@ class MobilePlayerBroadcastManager(private val activity: MobilePlayerActivity) {
                 activity.CONTROL_TYPE_AUDIO_ONLY -> {
                     activity.isExplicitAudioSwitch = true // Prevent stopping when exiting PiP via this action
                     activity.isBackgroundAudioEnabled = true
-                    activity.showNotification(true) // Start foreground service before going to background, enforce ongoing
+                    activity.showNotification(true) // Foreground service must start before going to background.
                     activity.moveTaskToBack(true)
                     Toast.makeText(activity, activity.getString(R.string.background_audio_active), Toast.LENGTH_SHORT).show()
                     activity.updateMediaSessionState(true)
 
-                    // Enforce 360p limit for Audio Only (saves data in background)
+                    // 360p cap for audio-only to save data in the background.
                     activity.setForcedQualityLimit("360p")
                 }
                 activity.CONTROL_TYPE_MUTE -> {
@@ -79,30 +69,22 @@ class MobilePlayerBroadcastManager(private val activity: MobilePlayerActivity) {
     private val stopPlaybackReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == PlaybackService.ACTION_STOP_PLAYBACK) {
-                // 1. Pause Player
                 activity.ivsPlayer?.pause()
 
-                // 2. Reset States
                 activity.isBackgroundAudioEnabled = false
-                // currentChannel = null // Keep channel loaded so user can resume if they open app
+                // Keep currentChannel so playback can resume when the app is reopened.
 
-                // 3. Close PiP if active
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInPictureInPictureMode) {
                     activity.moveTaskToBack(true) 
                 }
 
-                // 4. Hide Notification & Stop Service
                 activity.hideNotification()
-
-                // 5. Update UI
             }
         }
     }
 
-    // While audio playback continues with the screen locked, nothing is on screen to
-    // animate, yet the shared emote animations keep decoding frames and scheduling work
-    // on the UI thread (Glide is bound to the application context, so it never pauses on
-    // its own). Stop all emote animations on screen-off and resume them on screen-on.
+    // Glide is bound to the application context and never pauses, so emote animations keep
+    // decoding while the screen is off during background audio. Pause them on screen-off.
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -122,8 +104,7 @@ class MobilePlayerBroadcastManager(private val activity: MobilePlayerActivity) {
     }
 
     fun registerReceivers() {
-        // Defensive: if a previous activity was killed while paused (screen off), the
-        // static paused flag would survive and start fresh emotes static. Clear it here.
+        // The static paused flag survives an activity killed while the screen was off.
         EmoteManager.resumeAllAnimations()
 
         val pipFilter = IntentFilter(activity.PIP_CONTROL_ACTION)
@@ -136,9 +117,8 @@ class MobilePlayerBroadcastManager(private val activity: MobilePlayerActivity) {
             activity, stopPlaybackReceiver, stopFilter, ContextCompat.RECEIVER_EXPORTED
         )
 
-        // SCREEN_ON/OFF are protected broadcasts that can only be received by a
-        // runtime-registered receiver (not the manifest). Sender is the system, so
-        // NOT_EXPORTED is the correct, safest visibility.
+        // SCREEN_ON/OFF are protected broadcasts: runtime registration only, sent by the system,
+        // so NOT_EXPORTED.
         val screenFilter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)

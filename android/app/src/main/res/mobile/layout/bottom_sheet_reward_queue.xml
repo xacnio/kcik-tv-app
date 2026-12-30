@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#141414"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical">
 
     <!-- Main header (always visible) -->
@@ -65,7 +65,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#222222" />
+        android:background="@color/glass_hairline" />
 
     <!-- ViewFlipper: panel 0 = reward list, panel 1 = redemptions -->
     <ViewFlipper
@@ -124,7 +124,7 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="#222222" />
+                android:background="@color/glass_hairline" />
 
             <!-- Pause toggle row (hidden for "All rewards") -->
             <LinearLayout
@@ -154,7 +154,7 @@
                 android:id="@+id/rewardPauseDivider"
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="#222222"
+                android:background="@color/glass_hairline"
                 android:visibility="gone" />
 
             <!-- Selection + pagination bar -->
@@ -262,7 +262,7 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="#222222" />
+                android:background="@color/glass_hairline" />
 
             <!-- Footer action bar -->
             <LinearLayout

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The channel's leaderboard: gifted subs or KICKs, over a week, a month or all time. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:paddingBottom="16dp">
+
+    <View
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_handle_bar" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="14dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_settings_icon_tile"
+            android:backgroundTint="#2EFFC83D"
+            android:importantForAccessibility="no"
+            android:padding="9dp"
+            android:src="@drawable/ic_trophy"
+            app:tint="#FFC83D" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/leaderboard_title"
+                android:textColor="#FFFFFF"
+                android:textSize="17sp" />
+
+            <TextView
+                android:id="@+id/leaderboardChannel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#80FFFFFF"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <RadioGroup
+        android:id="@+id/leaderboardKindGroup"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_segment_track"
+        android:checkedButton="@+id/radioLeaderboardSubs"
+        android:orientation="horizontal"
+        android:padding="4dp">
+
+        <RadioButton
+            android:id="@+id/radioLeaderboardSubs"
+            style="@style/KCIKTV.SegmentButton"
+            android:text="@string/leaderboard_gift_subs" />
+
+        <RadioButton
+            android:id="@+id/radioLeaderboardKicks"
+            style="@style/KCIKTV.SegmentButton"
+            android:text="@string/leaderboard_kicks" />
+    </RadioGroup>
+
+    <RadioGroup
+        android:id="@+id/leaderboardPeriodGroup"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_segment_track"
+        android:orientation="horizontal"
+        android:padding="3dp">
+
+        <RadioButton
+            android:id="@+id/radioLeaderboardWeek"
+            style="@style/KCIKTV.SegmentButton"
+            android:text="@string/leaderboard_week"
+            android:textSize="12sp" />
+
+        <RadioButton
+            android:id="@+id/radioLeaderboardMonth"
+            style="@style/KCIKTV.SegmentButton"
+            android:text="@string/leaderboard_month"
+            android:textSize="12sp" />
+
+        <RadioButton
+            android:id="@+id/radioLeaderboardLifetime"
+            style="@style/KCIKTV.SegmentButton"
+            android:text="@string/leaderboard_lifetime"
+            android:textSize="12sp" />
+    </RadioGroup>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:minHeight="240dp">
+
+        <LinearLayout
+            android:id="@+id/leaderboardList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="8dp" />
+
+        <ProgressBar
+            android:id="@+id/leaderboardProgress"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="#80FFFFFF" />
+
+        <TextView
+            android:id="@+id/leaderboardEmpty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:paddingHorizontal="32dp"
+            android:textColor="#80FFFFFF"
+            android:textSize="14sp"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

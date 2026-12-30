@@ -1,27 +1,12 @@
-/**
- * File: ChatMessageParser.kt
- *
- * Description: Implementation of Chat Message Parser functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.websocket
 
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Helper class for parsing Pusher/Kick chat WebSocket messages.
- * Handles subscription, event parsing, and message extraction.
- */
 object ChatMessageParser {
     private const val TAG = "ChatMessageParser"
     
-    /**
-     * Parsed chat event
-     */
     sealed class ChatEvent {
         data class ConnectionEstablished(val socketId: String) : ChatEvent()
         data class SubscriptionSucceeded(val channel: String) : ChatEvent()
@@ -45,9 +30,6 @@ object ChatMessageParser {
         data class Unknown(val eventType: String, val data: String?) : ChatEvent()
     }
     
-    /**
-     * Parse incoming WebSocket message
-     */
     fun parse(message: String): ChatEvent? {
         return try {
             val json = JSONObject(message)
@@ -183,9 +165,6 @@ object ChatMessageParser {
         }
     }
     
-    /**
-     * Build subscribe message for a channel
-     */
     fun buildSubscribeMessage(channelName: String): String {
         return JSONObject().apply {
             put("event", "pusher:subscribe")
@@ -195,9 +174,6 @@ object ChatMessageParser {
         }.toString()
     }
     
-    /**
-     * Build unsubscribe message for a channel
-     */
     fun buildUnsubscribeMessage(channelName: String): String {
         return JSONObject().apply {
             put("event", "pusher:unsubscribe")
@@ -207,9 +183,6 @@ object ChatMessageParser {
         }.toString()
     }
     
-    /**
-     * Build pong response
-     */
     fun buildPongMessage(): String {
         return JSONObject().apply {
             put("event", "pusher:pong")
@@ -217,9 +190,6 @@ object ChatMessageParser {
         }.toString()
     }
     
-    /**
-     * Build chat message for sending
-     */
     fun buildChatMessage(
         content: String,
         @Suppress("UNUSED_PARAMETER") chatroomId: Int,

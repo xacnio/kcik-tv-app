@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="#121212"
+    android:background="@drawable/bg_bottom_sheet"
     android:paddingBottom="24dp">
 
     <View

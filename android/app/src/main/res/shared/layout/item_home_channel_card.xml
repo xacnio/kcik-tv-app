@@ -1,75 +1,76 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A live stream in a home row: a large rounded 16:9 thumbnail, the text beneath it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="280dp"
+    android:layout_width="296dp"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="12dp"
-    android:orientation="vertical"
-    android:background="@drawable/bg_home_card"
+    android:layout_marginEnd="14dp"
     android:clickable="true"
     android:focusable="true"
-    android:foreground="?attr/selectableItemBackground">
+    android:foreground="@drawable/fg_card_ripple"
+    android:orientation="vertical">
 
-    <!-- Thumbnail Container -->
-    <FrameLayout
+    <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
-        android:layout_height="158dp">
+        android:layout_height="166dp"
+        android:clickable="false"
+        android:focusable="false"
+        app:cardBackgroundColor="#000000"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="0dp"
+        app:strokeColor="#14FFFFFF"
+        app:strokeWidth="1dp">
 
-        <!-- Thumbnail Image with Top Rounded Corners -->
-        <com.google.android.material.imageview.ShapeableImageView
+        <ImageView
             android:id="@+id/channelThumbnail"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:background="@android:color/black"
-            android:scaleType="fitCenter"
-            app:shapeAppearanceOverlay="@style/RoundedTopCorners"
+            android:scaleType="centerCrop"
             tools:src="@drawable/default_avatar" />
 
-        <!-- LIVE Badge -->
         <TextView
             android:id="@+id/liveBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
-            android:layout_margin="8dp"
-            android:background="@drawable/bg_live_badge"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp"
+            android:layout_margin="10dp"
+            android:background="@drawable/bg_live_chip"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp"
             android:text="@string/live_badge"
-            android:textColor="#000000"
-            android:textSize="10sp"
+            android:textColor="#FFFFFF"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
-        <!-- Viewer Count -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|start"
-            android:layout_margin="8dp"
-            android:background="@drawable/bg_viewer_count"
+            android:layout_margin="10dp"
+            android:background="@drawable/bg_thumb_chip"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp">
+            android:paddingVertical="3dp">
 
-            <ImageView
-                android:layout_width="12dp"
-                android:layout_height="12dp"
-                android:src="@drawable/ic_person"
-                app:tint="#FFFFFF" />
+            <View
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:background="@drawable/bg_live_dot" />
 
             <TextView
                 android:id="@+id/viewerCount"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="5dp"
+                android:fontFamily="sans-serif-medium"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp"
+                android:textSize="11.5sp"
                 tools:text="viewerCount" />
         </LinearLayout>
 
-        <!-- Preview Thumbnails Row (Optional) -->
         <LinearLayout
             android:id="@+id/previewThumbnails"
             android:layout_width="wrap_content"
@@ -78,82 +79,72 @@
             android:layout_margin="8dp"
             android:orientation="horizontal"
             android:visibility="gone" />
+    </com.google.android.material.card.MaterialCardView>
 
-    </FrameLayout>
-
-    <!-- Channel Info -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="top"
         android:orientation="horizontal"
-        android:padding="12dp"
-        android:gravity="center_vertical">
+        android:paddingHorizontal="2dp"
+        android:paddingTop="10dp">
 
-        <!-- Profile Picture -->
         <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/channelProfilePic"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
             android:scaleType="centerCrop"
             app:shapeAppearanceOverlay="@style/CircleImageView"
             tools:src="@drawable/default_avatar" />
 
-        <!-- Channel Details -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="11dp"
             android:layout_weight="1"
-            android:layout_marginStart="10dp"
             android:orientation="vertical">
 
-            <!-- Username -->
+            <!-- Stream title first, then who and what -->
+            <TextView
+                android:id="@+id/channelStreamerName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                tools:text="channelStreamerName" />
+
             <TextView
                 android:id="@+id/channelUsername"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp"
-                android:textStyle="bold"
+                android:textColor="#C7FFFFFF"
+                android:textSize="13sp"
                 tools:text="channelUsername" />
 
-            <!-- Category -->
             <TextView
                 android:id="@+id/channelCategory"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#A0A0A0"
-                android:textSize="12sp"
+                android:textColor="#53FC18"
+                android:textSize="12.5sp"
                 tools:text="channelCategory" />
-
-            <!-- Stream Title / Streamer Name -->
-            <TextView
-                android:id="@+id/channelStreamerName"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="#808080"
-                android:textSize="11sp"
-                tools:text="channelStreamerName" />
-
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Tags -->
     <LinearLayout
         android:id="@+id/tagsContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:paddingHorizontal="12dp"
-        android:paddingBottom="12dp">
-
-        <!-- Tags will be added dynamically -->
-
-    </LinearLayout>
-
+        android:layout_marginStart="51dp"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal" />
 </LinearLayout>

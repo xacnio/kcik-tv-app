@@ -1,21 +1,3 @@
-/**
- * File: CpuMonitor.kt
- *
- * Description: Lightweight CPU usage sampler with per-thread breakdown and a main-thread
- * mini-profiler. Reads the process total from `/proc/self/stat` and each thread's CPU
- * from `/proc/self/task/<tid>/stat` (utime + stime, in clock ticks), converting deltas
- * into a percentage of one core's wall-clock time.
- *
- * The sampler runs on its OWN background thread (HandlerThread), not the main thread —
- * otherwise a main-thread stack snapshot would just catch this sampler itself. From the
- * background thread it repeatedly snapshots the main thread's stack and tallies the
- * hottest frame, naming whatever is pinning the UI thread.
- *
- * Purely a diagnostic; it changes no playback behaviour. Logs to logcat under the
- * "CpuMonitor" tag with a caller-supplied label so states are easy to compare.
- *
- * Author: Xacnio
- */
 package dev.xacnio.kciktv.shared.util
 
 import android.os.Handler
@@ -31,8 +13,7 @@ object CpuMonitor {
     private const val TAG = "CpuMonitor"
     private const val SAMPLE_INTERVAL_MS = 3000L
     private const val TOP_THREADS = 6
-    // Main-thread mini-profiler: how many stack snapshots per reporting window and the
-    // gap between them. 24 snapshots * 60ms ≈ 1.4s of profiling inside each 3s window.
+    // Main-thread profiler: 24 snapshots * 60ms ≈ 1.4s of profiling inside each 3s window.
     private const val STACK_SAMPLES = 24
     private const val STACK_SAMPLE_GAP_MS = 60L
     private const val TOP_FRAMES = 8
@@ -41,13 +22,12 @@ object CpuMonitor {
     private val clockTicksPerSec: Long = try {
         Os.sysconf(OsConstants._SC_CLK_TCK)
     } catch (e: Exception) {
-        100L // POSIX default; safe fallback
+        100L // POSIX default
     }
     private val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
     private val mainThread = android.os.Looper.getMainLooper().thread
 
-    // Dedicated background thread so stack snapshots observe the *main* thread doing its
-    // real work instead of observing our own sampler running on main.
+    // Own thread, so stack snapshots catch main doing real work rather than this sampler.
     private val samplerThread = HandlerThread("CpuMonitor").apply { start() }
     private val handler = Handler(samplerThread.looper)
 
@@ -67,10 +47,7 @@ object CpuMonitor {
         }
     }
 
-    /**
-     * Begins periodic logging tagged with [label] (e.g. "foreground/chat"). Idempotent:
-     * a new call re-seeds the baseline and replaces the previous label.
-     */
+    /** Starts periodic logging under [label]; calling again re-seeds the baseline and swaps the label. */
     fun start(label: String) {
         handler.post {
             this.label = label
@@ -89,7 +66,6 @@ object CpuMonitor {
     fun stop() {
         handler.post {
             if (!running) return@post
-            // Emit a final sample so the last window before stopping is captured.
             sampleOnce()
             running = false
             handler.removeCallbacks(sampler)
@@ -113,16 +89,11 @@ object CpuMonitor {
         }
         lastCpuTicks = nowTicks
         lastWallMs = nowWall
-        // Profile the main thread last; this blocks the sampler thread (not main) for
-        // ~STACK_SAMPLES*GAP and naturally paces the next 3s window.
+        // Blocks the sampler thread (not main) for ~STACK_SAMPLES*GAP, pacing the next window.
         profileMainThread()
     }
 
-    /**
-     * Repeatedly snapshots the main thread from this background thread and tallies which
-     * call frames appear most often. The most frequent app frame is what pins the UI
-     * thread. Runs on the sampler thread, so it observes main doing its real work.
-     */
+    /** Snapshots main from the sampler thread; the most frequent app frame is what pins the UI thread. */
     private fun profileMainThread() {
         val hotAppFrame = HashMap<String, Int>()
         val allFrames = HashMap<String, Int>()
@@ -169,7 +140,6 @@ object CpuMonitor {
     private fun frameKey(f: StackTraceElement): String =
         "${f.className}.${f.methodName}(${f.fileName}:${f.lineNumber})"
 
-    /** Seeds per-thread baselines without logging (used at start). */
     private fun seedThreadBaseline() {
         forEachThread { tid, _, ticks -> lastThreadTicks[tid] = ticks }
     }
@@ -202,11 +172,7 @@ object CpuMonitor {
         return cpuMs / deltaWallMs * 100.0
     }
 
-    /**
-     * Iterates every live thread of this process, invoking [block] with the thread id,
-     * its name (comm), and its cumulative CPU ticks (utime + stime). Threads that die
-     * mid-iteration are silently skipped.
-     */
+    /** Calls [block] with each live thread's tid, comm and cumulative utime+stime ticks; threads that die mid-way are skipped. */
     private inline fun forEachThread(block: (tid: Int, name: String, ticks: Long) -> Unit) {
         val tids = File("/proc/self/task").list() ?: return
         for (tidStr in tids) {

@@ -1,13 +1,3 @@
-/**
- * File: LoyaltyPointsManager.kt
- *
- * Description: Manages the display and real-time updates of Channel Points (Loyalty).
- * It handles fetching the user's point balance, processing update events, formatting values,
- * and triggering floating text animations for point gains or expenditures.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.player
 
 import android.util.Log
@@ -84,13 +74,9 @@ class LoyaltyPointsManager(
         try {
             val eventData = com.google.gson.Gson().fromJson(data, dev.xacnio.kciktv.shared.data.model.PointsUpdatedEventData::class.java)
 
-            // Check if user matches (should match as channel is user specific)
             if (prefs.userId != eventData.userId) return
 
-            // We should only update if we are watching the channel where points update happened
-            // Or maybe update regardless if we are just showing 'points' in general?
             // Kick points are per channel.
-            // eventData has channel_id. compare with current channel
             val channel = activity.currentChannel ?: return
             val currentChannelId = channel.id
             if (eventData.channelId.toString() != currentChannelId) return

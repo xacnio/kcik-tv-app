@@ -1,18 +1,7 @@
-/**
- * File: SearchResponse.kt
- *
- * Description: Implementation of Search Response functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 
-/**
- * Multi-search response wrapper
- */
 data class MultiSearchResponse(
     @SerializedName("results") val results: List<SearchResult>
 )
@@ -33,15 +22,12 @@ data class SearchHit(
     @SerializedName("document") val document: SearchDocument
 )
 
-/**
- * Universal search document that can represent channel, category, or tag
- */
+/** A channel, category or tag hit. */
 data class SearchDocument(
-    // Common
     @SerializedName("id") val id: String,
     @SerializedName("slug") val slug: String? = null,
     
-    // Channel specific
+    // channel only
     @SerializedName("username") val username: String? = null,
     @SerializedName("is_live") val isLive: Boolean = false,
     @SerializedName("is_banned") val isBanned: Boolean = false,
@@ -49,7 +35,7 @@ data class SearchDocument(
     @SerializedName("followers_count") val followersCount: Int = 0,
     @SerializedName(value = "profile_pic", alternate = ["profile_picture", "profilepic"]) val profilePic: String? = null,
     
-    // Category specific
+    // category only
     @SerializedName("name") val name: String? = null,
     @SerializedName("description") val description: String? = null,
     @SerializedName("parent") val parent: String? = null,
@@ -57,13 +43,10 @@ data class SearchDocument(
     @SerializedName("srcset") val srcset: String? = null,
     @SerializedName("is_mature") val isMature: Boolean = false,
     
-    // Tag specific
+    // tag only
     @SerializedName("label") val label: String? = null
 )
 
-/**
- * Simplified search result item for UI
- */
 sealed class SearchResultItem {
     data class ChannelResult(
         val id: String,

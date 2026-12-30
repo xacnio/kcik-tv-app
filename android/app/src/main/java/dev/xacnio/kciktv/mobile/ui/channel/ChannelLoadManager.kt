@@ -1,13 +1,3 @@
-/**
- * File: ChannelLoadManager.kt
- *
- * Description: Facilitates the loading of channel data by slug. It interfaces with the repository
- * to fetch channel details, converts the response into a usable domain model, and initiates the
- * channel playback or profile view upon successful data retrieval.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.mobile.ui.channel
 
 import android.util.Log
@@ -19,21 +9,20 @@ import dev.xacnio.kciktv.shared.data.model.ChannelItem
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
-/**
- * Manages channel loading operations.
- */
 class ChannelLoadManager(private val activity: MobilePlayerActivity) {
+
+    companion object {
+        private const val TAG = "ChannelLoadManager"
+
+        /** A ban reason worth showing: Kick fills empty ones with "No reason provided". */
+        fun realBanReason(reason: String?): String? =
+            reason?.trim()?.takeIf { it.isNotEmpty() && !it.equals("No reason provided", ignoreCase = true) }
+    }
 
     private val prefs get() = activity.prefs
     private val repository get() = activity.repository
 
-    companion object {
-        private const val TAG = "ChannelLoadManager"
-    }
 
-    /**
-     * Loads a channel by its slug and starts playing it.
-     */
     fun loadChannelBySlug(slug: String) {
         val token = prefs.authToken
 
@@ -65,8 +54,8 @@ class ChannelLoadManager(private val activity: MobilePlayerActivity) {
 
                 activity.runOnUiThread {
                     activity.isSubscriptionEnabled = channelDetail.subscriptionEnabled == true
-                    // Not calling hideLoading() here — playChannel() below re-shows it itself.
-                    // Pass pre-fetched results so startChannelSession skips duplicate calls
+                    // No hideLoading(): playChannel() re-shows it.
+                    // Pre-fetched results let startChannelSession skip duplicate calls
                     activity.sessionManager.pendingChatInfoDeferred = chatInfoDeferred
                     activity.sessionManager.pendingUserMeDeferred = userMeDeferred
                     activity.playChannel(newChannel)
@@ -86,27 +75,78 @@ class ChannelLoadManager(private val activity: MobilePlayerActivity) {
         }
     }
 
-    /**
-     * Replays the current channel.
-     */
     fun playCurrentChannel() {
         activity.currentChannel?.let {
             activity.playChannel(it)
         }
     }
 
-    /**
-     * Fetches bans for the current channel.
-     */
+    /** Fetches the whole list now; the user sheet uses [banFor], which fetches lazily. */
     fun fetchCurrentChannelBans(slug: String) {
-        val token = prefs.authToken ?: return
-        activity.lifecycleScope.launch {
-            repository.getBans(slug, token).onSuccess { bans ->
-                activity.currentChannelBans = bans
-            }.onFailure {
-                Log.e(TAG, "Failed to fetch bans for $slug")
-                activity.currentChannelBans = emptyList()
+        activity.lifecycleScope.launch { loadBans(slug) }
+    }
+
+    // The channel's ban list is big (thousands of entries, seconds to download): it is fetched
+    // once per channel, and only when a moderator opens a banned user whose record lacks details.
+    private var bansSlug: String? = null
+    private var bansLoad: kotlinx.coroutines.Deferred<List<dev.xacnio.kciktv.shared.data.model.BanItem>>? = null
+
+    fun hasBans(slug: String): Boolean = bansSlug == slug && bansLoad?.isCompleted == true
+
+    fun cachedBanFor(slug: String, username: String): dev.xacnio.kciktv.shared.data.model.BanItem? =
+        if (bansSlug == slug) activity.currentChannelBans.find { it.bannedUser?.username.equals(username, ignoreCase = true) } else null
+
+     /** A tap downloads the channel's ban list (once per channel) and passes the user's entry to [onFound]. */
+    fun bindBanDetailsButton(
+        button: android.widget.TextView?,
+        slug: String,
+        username: String,
+        sheet: android.view.View,
+        onFound: (dev.xacnio.kciktv.shared.data.model.BanItem) -> Unit,
+    ) {
+        button ?: return
+        button.visibility = android.view.View.VISIBLE
+        button.isEnabled = true
+        button.text = activity.getString(R.string.ban_details_show)
+        val px = (12 * activity.resources.displayMetrics.density).toInt()
+        val chevron = androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.ic_chevron_right)?.mutate()?.apply {
+            setBounds(0, 0, px, px)
+            setTint(0xB3FFFFFF.toInt())
+        }
+        button.setCompoundDrawablesRelative(null, null, chevron, null)
+        button.setOnClickListener {
+            button.isEnabled = false
+            button.text = activity.getString(R.string.loading)
+            button.setCompoundDrawablesRelative(null, null, null, null)
+            activity.lifecycleScope.launch {
+                val found = banFor(slug, username)
+                if (!sheet.isAttachedToWindow) return@launch
+                if (found != null) {
+                    onFound(found)
+                    button.visibility = android.view.View.GONE
+                } else {
+                    button.text = activity.getString(R.string.ban_details_not_found)
+                }
             }
         }
+    }
+
+    suspend fun banFor(slug: String, username: String): dev.xacnio.kciktv.shared.data.model.BanItem? =
+        loadBans(slug).find { it.bannedUser?.username.equals(username, ignoreCase = true) }
+
+    private suspend fun loadBans(slug: String): List<dev.xacnio.kciktv.shared.data.model.BanItem> {
+        val token = prefs.authToken ?: return emptyList()
+        val running = bansLoad?.takeIf { bansSlug == slug }
+        val load = running ?: activity.lifecycleScope.async {
+            repository.getBans(slug, token).getOrElse {
+                Log.e(TAG, "Failed to fetch bans for $slug")
+                emptyList()
+            }.also { if (bansSlug == slug) activity.currentChannelBans = it }
+        }.also {
+            bansSlug = slug
+            bansLoad = it
+            activity.currentChannelBans = emptyList()
+        }
+        return load.await()
     }
 }

@@ -27,7 +27,7 @@
         android:layout_marginTop="4dp"
         android:layout_marginStart="4dp"
         android:visibility="gone"
-        android:background="#1A1A1A">
+        android:background="@drawable/bg_chat_clip">
 
         <dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout
             android:id="@+id/clipShimmerLayout"
@@ -76,7 +76,7 @@
                 android:id="@+id/clipThumbCard"
                 android:layout_width="120dp"
                 android:layout_height="68dp"
-                app:cardCornerRadius="6dp"
+                app:cardCornerRadius="9dp"
                 app:cardElevation="0dp"
                 app:cardBackgroundColor="@android:color/transparent"
                 app:layout_constraintStart_toStartOf="parent"

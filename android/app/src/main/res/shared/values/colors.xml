@@ -50,4 +50,27 @@
     <color name="white">#FFFFFF</color>
     <color name="placeholder_grey">#333333</color>
     <color name="chip_background_color">#2A2A2A</color>
+
+    <!-- Liquid glass (ui/glass). "tint" lies over a blurred backdrop (Android 12+); "fallback" is
+         used where there is no blur (older Android, battery saver) and is nearly opaque. -->
+    <color name="glass_bar_tint">#66141519</color>
+    <color name="glass_bar_fallback">#F2141519</color>
+    <color name="glass_header_tint">#80000000</color>
+    <color name="glass_header_fallback">#FF000000</color>
+    <color name="glass_sheet_fill">#F5141519</color>
+    <color name="glass_sheet_rim">#1FFFFFFF</color>
+    <color name="glass_surface">#161719</color>
+    <color name="glass_surface_raised">#1E1F23</color>
+    <color name="glass_hairline">#14FFFFFF</color>
+    <color name="glass_popup_fill">#F7181A1E</color>
+    <!-- Watch screen: the chat dock, cards over the chat, the bars under the video. -->
+    <color name="glass_panel_tint">#C70E0F12</color>
+    <color name="glass_dock_tint">#B30E0F12</color>
+    <color name="glass_dock_fallback">#FA111215</color>
+    <color name="glass_card_tint">#A6141519</color>
+    <color name="glass_card_fallback">#F2161719</color>
+    <color name="glass_strip">#E60E0F12</color>
+    <color name="player_bar">#F20E0F12</color>
+    <color name="chat_bg">#0B0C0E</color>
+    <color name="page_bg">#0A0B0D</color>
 </resources>

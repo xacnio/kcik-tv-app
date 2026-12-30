@@ -1,19 +1,8 @@
-/**
- * File: BrowseClipResponse.kt
- *
- * Description: Implementation of Browse Clip Response functionality.
- *
- * Author: Xacnio
- *
- */
 package dev.xacnio.kciktv.shared.data.model
 
 import com.google.gson.annotations.SerializedName
 
-/**
- * Response model for the Browse Clips API endpoint
- * GET https://kick.com/api/v2/clips
- */
+/** GET kick.com/api/v2/clips */
 data class BrowseClipsResponse(
     @SerializedName("clips")
     val clips: List<BrowseClip>,
