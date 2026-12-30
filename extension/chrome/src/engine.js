@@ -1,5 +1,5 @@
 // The extension's messenger: a device the phone lists in its signed directory (no identity key here).
-// State is sealed with a non-extractable AES-GCM key in IndexedDB, so profile files hold nothing in the clear.
+// State is sealed with a non-extractable AES-GCM key kept in the same profile's IndexedDB: no shield against whoever has the whole profile.
 
 import { generateSecretKey, getPublicKey } from 'nostr-tools'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
@@ -11,6 +11,29 @@ export const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://r
 const FIRST_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net']
 const HISTORY_CAP = 2000
 const SEEN_CAP = 4000
+/** Message ids deleted here, remembered so a relay can't bring them back. */
+const DELETED_CAP = 5000
+const CONTROL_AT_CAP = 2000
+/** People who wrote without being contacts: kept in memory only, at most this many. */
+const STRANGERS_CAP = 64
+/** How far ahead of this clock a message's time may show. */
+const AT_SKEW = 300
+/** Wrong message keys from everyone together in an hour: past this, strangers' keys aren't even tried
+ *  (new identities each get three tries, so only a global limit stops guessing 4 digits). */
+const KEY_FAILURES_PER_HOUR = 20
+/** "Wrong key" answers sent in an hour at most. */
+const KEY_REPLIES_PER_HOUR = 10
+/** Relay lookups for strangers' directories in an hour at most. */
+const STRANGER_LOOKUPS_PER_HOUR = 60
+/** Text held for one request at most (characters): what a stranger can make this browser store. */
+const HELD_CHARS = 16000
+
+const nowS = () => Math.floor(Date.now() / 1000)
+/** Times (ms) in the last hour left in `list`: how many. */
+function recent(list, t = Date.now()) {
+  while (list.length && t - list[0] > 3600_000) list.shift()
+  return list.length
+}
 
 const DB = 'kciktv-messenger'
 function idb() {
@@ -98,8 +121,16 @@ function fresh() {
     blocked: [],
     // Per chat, this browser only: { mutedUntil, pinnedAt, noSound, markedUnread }.
     chatPrefs: {},
+    // Message ids deleted here (oldest first).
+    deleted: [],
+    // The newest control of each kind from each device ("device:kind" → rumor time).
+    controlAt: {},
+    // When strangers' message keys were wrong lately (ms, all identities together).
+    keyFailures: [],
   }
 }
+
+const blank = () => ({ kickId: 0, kickName: '', devices: [], directoryAt: 0, verified: false, keyChanged: false })
 
 /** New requests taken in an hour at most (a flood of strangers is dropped past this). */
 const NEW_REQUESTS_PER_HOUR = 20
@@ -108,7 +139,7 @@ const KEY_STRIKES = 3
 
 /** A contact as the panels see it: their key itself stays here (only that one is set). */
 function view(identity, c) {
-  const { theirKey, keyStrikes, ...rest } = c
+  const { theirKey, keyStrikes, push, ...rest } = c
   return { identity, ...rest, hasKey: !!theirKey }
 }
 
@@ -143,6 +174,12 @@ export class Engine {
     this.replied = new Map()
     this.presence = new Map()
     this.ephSeen = []
+    // Strangers' contacts (identity → contact), least recently used first: never saved.
+    this.strangers = new Map()
+    this.keyReplies = []
+    this.lookups = []
+    // Why the last save failed (null: it didn't).
+    this.saveError = null
     this.ready = this.load()
   }
 
@@ -160,6 +197,8 @@ export class Engine {
     }
     const rl = this.state.relays || []
     if (FIRST_RELAYS.every((r) => rl.includes(r))) this.state.relays = [...rl, ...DEFAULT_RELAYS.filter((r) => !rl.includes(r))]
+    // A time far ahead (saved before this was checked) would hide everything until then.
+    this.state.inboxSince = Math.min(this.state.inboxSince || 0, nowS() + proto.MAX_SKEW)
     if (!this.state.deviceSk) {
       this.state.deviceSk = bytesToHex(generateSecretKey())
       this.save()
@@ -170,7 +209,22 @@ export class Engine {
 
   save(now = false) {
     clearTimeout(this.saveTimer)
-    const write = async () => chrome.storage.local.set({ kcm: await seal(this.state) })
+    const write = async () => {
+      try {
+        await chrome.storage.local.set({ kcm: await seal(this.state) })
+        if (this.saveError) {
+          this.saveError = null
+          this.changed('saveError')
+        }
+      } catch (e) {
+        // Over the storage quota (or IndexedDB gone): shown, not swallowed.
+        const why = String((e && e.message) || e)
+        if (this.saveError !== why) {
+          this.saveError = why
+          this.changed('saveError')
+        }
+      }
+    }
     if (now) return write()
     this.saveTimer = setTimeout(write, 800)
   }
@@ -201,6 +255,76 @@ export class Engine {
     this.subscribeDirectories()
     // The key holder: the own directory first (another device may have changed it), then published.
     if (this.state.identitySk) this.refreshMine().then(() => this.publishDirectory(false))
+    this.refillStrangers()
+  }
+
+  /** Who the waiting requests are from (their profiles live in memory only). */
+  async refillStrangers() {
+    const ids = Object.keys(this.state.requests).filter((p) => !this.contactOf(p)).slice(0, 50)
+    if (!ids.length || !this.pool) return
+    const events = await this.pool.query([proto.directoryFilterByIdentity(ids)])
+    const best = new Map()
+    for (const e of events) {
+      const p = proto.parseDirectory(e)
+      if (p && ids.includes(p.identity) && !(best.get(p.identity)?.createdAt >= p.createdAt)) best.set(p.identity, p)
+    }
+    for (const p of best.values()) this.applyDirectory(p, false, false)
+  }
+
+  /** A contact, or a stranger held in memory. */
+  contactOf(peer) {
+    return this.state.contacts[peer] || this.strangers.get(peer) || null
+  }
+
+  rememberStranger(peer, c) {
+    this.strangers.delete(peer)
+    this.strangers.set(peer, c)
+    while (this.strangers.size > STRANGERS_CAP) this.strangers.delete(this.strangers.keys().next().value)
+  }
+
+  /** A stranger the user let in (wrote to, accepted, verified) becomes a kept contact. → it, or null. */
+  keep(peer) {
+    const st = this.state
+    if (st.contacts[peer]) return st.contacts[peer]
+    const c = this.strangers.get(peer)
+    if (!c) return null
+    this.strangers.delete(peer)
+    st.contacts[peer] = c
+    this.save()
+    this.subscribeDirectories()
+    return c
+  }
+
+  /** Pinned for their Kick account by the user's own doing; never over another pin. */
+  pinIfFree(peer) {
+    const c = this.contactOf(peer)
+    if (c && c.kickId > 0 && !this.state.pins[c.kickId]) this.state.pins[c.kickId] = peer
+  }
+
+  isDeleted(id) {
+    return (this.state.deleted || []).includes(id)
+  }
+
+  tombstone(ids) {
+    const d = (this.state.deleted ||= [])
+    for (const id of ids) if (!d.includes(id)) d.push(id)
+    if (d.length > DELETED_CAP) d.splice(0, d.length - DELETED_CAP)
+  }
+
+  /** Whether a control of `kind` from `device` sent at `at` is not older than the newest taken. */
+  freshControl(device, kind, at) {
+    const st = this.state
+    const map = (st.controlAt ||= {})
+    const key = `${device}:${kind}`
+    // Capped: one dated far ahead can't shut out the later ones.
+    const t = Math.min(Number(at) || 0, nowS() + proto.MAX_SKEW)
+    if (map[key] != null && t < map[key]) return false
+    if (map[key] == null) {
+      const keys = Object.keys(map)
+      if (keys.length >= CONTROL_AT_CAP) delete map[keys.reduce((a, b) => (map[a] <= map[b] ? a : b))]
+    }
+    map[key] = t
+    return true
   }
 
   stop() {
@@ -219,7 +343,7 @@ export class Engine {
     else if (ev.kind === proto.KIND_EPHEMERAL_WRAP) this.onPresence(ev)
     else if (ev.kind === proto.KIND_DIRECTORY) {
       const p = proto.parseDirectory(ev)
-      if (p) this.applyDirectory(p, false)
+      if (p && (this.state.contacts[p.identity] || p.identity === this.state.linked?.identity)) this.applyDirectory(p, false, false)
     }
   }
 
@@ -232,8 +356,9 @@ export class Engine {
   }
 
   async onWrap(wrap) {
+    // Checked before it counts as seen: a forged copy with the real id can't shut the real one out.
+    if (!wrap || !proto.verifyEvent(wrap)) return
     if (!this.markSeen(wrap.id)) return
-    if (wrap.created_at > this.state.inboxSince) this.state.inboxSince = wrap.created_at
     this.save()
     let opened
     try {
@@ -241,38 +366,53 @@ export class Engine {
     } catch {
       return
     }
+    // Only a wrap that opened moves the inbox on, and never far past this clock.
+    const since = Math.min(wrap.created_at, nowS() + proto.MAX_SKEW)
+    if (since > this.state.inboxSince) this.state.inboxSince = since
     const { rumor } = opened
     if (rumor.kind === proto.KIND_LINK) return this.onLinkGrant(rumor)
     const st = this.state
     if (!st.linked) return
     if (rumor.kind === proto.KIND_CONTROL) {
+      const at = rumor.created_at
       const k = proto.readDeviceKem(rumor)
-      if (k) return this.onDeviceKem(k)
+      if (k) return this.freshControl(k.senderDevice, 'device_kem', at) && this.onDeviceKem(k)
       const push = proto.readPush(rumor)
-      if (push) return this.onPush(push)
+      if (push) return this.freshControl(push.senderDevice, 'push', at) && this.onPush(push)
       const privacy = proto.readPrivacy(rumor)
-      if (privacy) return this.onPrivacy(privacy)
+      if (privacy) return this.freshControl(privacy.senderDevice, 'privacy', at) && this.onPrivacy(privacy)
       const rejected = proto.readKeyRejected(rumor)
       if (rejected) return this.onKeyRejected(rejected)
       return this.onReceipt(proto.readReceipt(rumor))
     }
     const m = proto.readMessage(rumor)
     if (!m) return
+    // Their clock, but not ahead of ours (else it would sort under every later message).
+    m.createdAt = Math.min(m.createdAt, nowS() + AT_SKEW)
     const me = st.linked.identity
     if (m.senderIdentity === me) {
       // My own message, from my phone (or another linked device).
       if (!st.myDevices.includes(m.senderDevice)) await this.refreshMine()
       if (!this.state.myDevices.includes(m.senderDevice)) return
-      if (!st.contacts[m.to]) await this.lookupIdentity(m.to)
-      if (!st.contacts[m.to]) return
+      // Written to from my other device: kept (and pinned, when free) as I would here.
+      if (!this.keep(m.to)) await this.lookupIdentity(m.to, true)
+      if (!this.keep(m.to)) return
+      this.pinIfFree(m.to)
       return this.deliver(m.to, m, true)
     }
     if (m.to !== me) return
     const peer = m.senderIdentity
-    let c = st.contacts[peer]
+    let c = this.contactOf(peer)
     if (!c || !c.devices.includes(m.senderDevice)) {
-      await this.lookupIdentity(peer)
-      c = st.contacts[peer]
+      if (!st.contacts[peer]) {
+        // A stranger: no lookup for one who would be dropped anyway, and only so many an hour.
+        if ((st.blocked || []).includes(peer) || st.writePolicy === 'nobody') return
+        if (st.writeKey && recent(st.keyFailures || []) >= KEY_FAILURES_PER_HOUR) return
+        if (recent(this.lookups) >= STRANGER_LOOKUPS_PER_HOUR) return
+        this.lookups.push(Date.now())
+      }
+      await this.lookupIdentity(peer, false)
+      c = this.contactOf(peer)
     }
     if (!c || !c.devices.includes(m.senderDevice)) return
     this.deliver(peer, m, false)
@@ -317,6 +457,8 @@ export class Engine {
     list.push({ id: m.id, mine: false, text: m.text, at: m.createdAt, status: 'received', replyTo: m.replyTo || null })
     list.sort((a, b) => a.at - b.at)
     if (list.length > REQUEST_MESSAGES) list.splice(0, list.length - REQUEST_MESSAGES)
+    let held = list.reduce((a, x) => a + x.text.length, 0)
+    while (list.length > 1 && held > HELD_CHARS) held -= list.shift().text.length
     this.save()
     this.changed({ type: 'request', peer })
   }
@@ -334,21 +476,26 @@ export class Engine {
 
   requests() {
     const st = this.state
+    // A stranger's profile lives in memory only: until it is looked up again, the identity alone.
     return Object.entries(st.requests)
-      .filter(([peer, list]) => list.length && st.contacts[peer])
-      .map(([peer, messages]) => ({ contact: view(peer, st.contacts[peer]), messages }))
+      .filter(([, list]) => list.length)
+      .map(([peer, messages]) => ({ contact: view(peer, this.contactOf(peer) || blank()), messages }))
       .sort((a, b) => (b.messages.at(-1)?.at || 0) - (a.messages.at(-1)?.at || 0))
   }
 
-  acceptRequest(peer) {
-    const c = this.state.contacts[peer]
-    if (c) c.accepted = true
+  async acceptRequest(peer) {
+    if (!this.contactOf(peer)) await this.lookupIdentity(peer, true)
+    const c = this.keep(peer)
+    if (!c) return
+    c.accepted = true
+    this.pinIfFree(peer)
     this.save()
     this.release(peer)
     this.changed('contacts')
   }
 
   deleteRequest(peer) {
+    this.tombstone((this.state.requests[peer] || []).map((m) => m.id))
     delete this.state.requests[peer]
     this.save()
     this.changed('contacts')
@@ -356,18 +503,26 @@ export class Engine {
 
   deliver(peer, m, mine) {
     const st0 = this.state
+    // Deleted here: a relay handing it over again doesn't bring it back.
+    if (this.isDeleted(m.id)) return
     if (!mine) {
       // Blocked: dropped (nothing told back).
       if ((st0.blocked || []).includes(peer)) return
       // A stranger, when I ask for a key: theirs must match (three wrong ones: ignored for good).
       if (st0.writeKey && !this.knows(peer)) {
-        const c = st0.contacts[peer]
+        const c = this.contactOf(peer)
         if (!c || (c.keyStrikes || 0) >= KEY_STRIKES) return
+        const t = Date.now()
+        const fails = (st0.keyFailures ||= [])
+        if (recent(fails, t) >= KEY_FAILURES_PER_HOUR) return
         if (m.key !== st0.writeKey) {
+          fails.push(t)
           c.keyStrikes = (c.keyStrikes || 0) + 1
           this.save()
-          // Told once per wrong try (how many are left); after the last one: silence.
-          if (st0.linked && this.pool) {
+          // Told once per wrong try (how many are left); after the last one, or past the hour's
+          // answers: silence.
+          if (st0.linked && this.pool && recent(this.keyReplies, t) < KEY_REPLIES_PER_HOUR) {
+            this.keyReplies.push(t)
             const control = { t: 'key_rejected', id: m.id, left: KEY_STRIKES - c.keyStrikes }
             for (const w of proto.sealControl(this.sk, st0.linked.identity, peer, control, this.contactTargets(peer))) this.pool.publish(w.event).catch(() => {})
           }
@@ -516,7 +671,7 @@ export class Engine {
 
   /** Their message key as the user typed it (null: forget it); it goes inside my messages to them. */
   setContactKey(peer, key) {
-    const c = this.state.contacts[peer]
+    const c = this.keep(peer)
     if (!c) return false
     const k = key == null ? '' : String(key).trim()
     c.theirKey = /^\d{4}$/.test(k) ? k : null
@@ -590,26 +745,35 @@ export class Engine {
       st.myDevices = [rumor.pubkey, this.devicePk]
     }
     if (st.linked.identity !== g.identity) return
-    for (const c of g.contacts || []) {
+    const hex = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
+    for (const c of Array.isArray(g.contacts) ? g.contacts : []) {
+      // From my own phone, still read as carefully as a directory.
+      if (!c || !hex(c.identity) || !proto.kickIdOk(c.kick_id) || !proto.kickNameOk(c.kick_name)) continue
       const old = st.contacts[c.identity] || {}
       st.contacts[c.identity] = {
         kickId: c.kick_id,
         kickName: c.kick_name,
-        devices: c.devices || [],
+        devices: (Array.isArray(c.devices) ? c.devices : []).filter(hex).slice(0, proto.MAX_DEVICES),
         directoryAt: old.directoryAt || 0,
         verified: !!c.verified,
         kickVerified: !!c.kick_verified,
         keyChanged: false,
       }
+      this.strangers.delete(c.identity)
       if (!st.pins[c.kick_id]) st.pins[c.kick_id] = c.identity
     }
-    for (const conv of g.history || []) {
+    const t = nowS()
+    for (const conv of Array.isArray(g.history) ? g.history : []) {
+      if (!conv || !hex(conv.peer) || !st.contacts[conv.peer]) continue
       const list = (st.conversations[conv.peer] ||= [])
-      for (const x of conv.messages || []) {
-        if (list.some((y) => y.id === x.id)) continue
-        list.push({ id: x.id, mine: !!x.mine, text: x.text, at: x.at, status: x.mine ? 'sent' : 'received', replyTo: x.reply_to || null })
+      for (const x of Array.isArray(conv.messages) ? conv.messages : []) {
+        if (!x || !hex(x.id) || typeof x.text !== 'string' || proto.textChars(x.text) > proto.MAX_TEXT_CHARS || !Number.isSafeInteger(x.at)) continue
+        if (list.some((y) => y.id === x.id) || this.isDeleted(x.id)) continue
+        const replyTo = hex(x.reply_to) ? x.reply_to : null
+        list.push({ id: x.id, mine: !!x.mine, text: x.text, at: Math.min(x.at, t + AT_SKEW), status: x.mine ? 'sent' : 'received', replyTo })
       }
       list.sort((a, b) => a.at - b.at)
+      if (list.length > HISTORY_CAP) list.splice(0, list.length - HISTORY_CAP)
     }
     // Every part came: the link is done.
     st.pendingLink.parts[g.part || 0] = true
@@ -624,6 +788,7 @@ export class Engine {
   async unlink() {
     this.stop()
     this.state = fresh()
+    this.strangers.clear()
     this.state.deviceSk = bytesToHex(generateSecretKey())
     this.rotateKem()
     await this.save(true)
@@ -633,7 +798,7 @@ export class Engine {
 
   /** A new identity in this browser, for the Kick account signed in on kick.com ({ id, name }). */
   createIdentity(kick) {
-    if (!kick || !(kick.id > 0)) throw new Error('kick login')
+    if (!kick || !proto.kickIdOk(kick.id) || !proto.kickNameOk(kick.name)) throw new Error('kick login')
     this.becomeHolder(bytesToHex(generateSecretKey()), kick.id, kick.name, [], 0)
   }
 
@@ -647,8 +812,9 @@ export class Engine {
       const p = proto.parseDirectory(e)
       if (p && p.identity === identity && (!newest || p.createdAt > newest.createdAt)) newest = p
     }
-    if (newest && kick && kick.id > 0 && newest.directory.kick_id !== kick.id) throw new Error('other account')
-    if (!newest && !(kick && kick.id > 0)) throw new Error('kick login')
+    if (kick && !(proto.kickIdOk(kick.id) && proto.kickNameOk(kick.name))) kick = null
+    if (newest && kick && newest.directory.kick_id !== kick.id) throw new Error('other account')
+    if (!newest && !kick) throw new Error('kick login')
     const d = newest?.directory
     if (d && d.devices.filter((x) => x.pk !== this.devicePk).length >= proto.MAX_DEVICES) throw new Error('too many devices')
     this.becomeHolder(bytesToHex(sk), d ? d.kick_id : kick.id, d ? d.kick_name : kick.name, d ? d.devices : [], newest ? newest.createdAt : 0)
@@ -661,6 +827,7 @@ export class Engine {
     if (st.linked && st.linked.identity !== identity) {
       // Another identity: the old one's conversations go.
       Object.assign(st, { contacts: {}, pins: {}, conversations: {}, unread: {} })
+      this.strangers.clear()
     }
     const t = Math.floor(Date.now() / 1000)
     const me = this.devicePk
@@ -710,7 +877,9 @@ export class Engine {
     }
   }
 
-  applyDirectory(p, changed) {
+  /** A directory taken in. `pin`: the user's own doing (looked up, wrote to, accepted): kept as a
+   *  contact and pinned for its Kick account when no one is yet; otherwise a stranger stays in memory. */
+  applyDirectory(p, changed, pin = false) {
     const st = this.state
     if (st.linked && p.identity === st.linked.identity && st.identitySk) {
       // Another device holding the key changed it: its devices are taken (this one kept).
@@ -749,12 +918,28 @@ export class Engine {
     }
     const key = p.identity
     const kid = p.directory.kick_id
-    const pinnedOther = st.pins[kid] && st.pins[kid] !== key
-    if (!st.pins[kid]) st.pins[kid] = key
-    const c = (st.contacts[key] ||= { kickId: kid, kickName: '', devices: [], directoryAt: 0, verified: false, keyChanged: false })
+    const name = p.directory.kick_name
+    const pinnedOther = !!st.pins[kid] && st.pins[kid] !== key
+    let c = pin ? this.keep(key) : this.contactOf(key)
+    if (!c) {
+      c = { ...blank(), kickId: kid, kickName: name }
+      if (pin) {
+        st.contacts[key] = c
+        this.subscribeDirectories()
+      } else this.rememberStranger(key, c)
+    }
+    if (pin && !st.pins[kid]) st.pins[kid] = key
     if (p.createdAt >= c.directoryAt) {
+      // Another Kick account or name than the one proven: the proof doesn't carry over.
+      const renamed = c.kickId !== kid || String(c.kickName || '').toLowerCase() !== name.toLowerCase()
+      if (renamed && c.kickVerified) {
+        c.kickVerified = false
+        delete c.kickVerifiedAt
+        c.keyChanged = true
+      }
+      if (c.kickId !== kid && st.pins[c.kickId] === key) delete st.pins[c.kickId]
       c.kickId = kid
-      c.kickName = p.directory.kick_name
+      c.kickName = name
       c.devices = p.directory.devices.map((d) => d.pk)
       c.kems = Object.fromEntries(p.directory.devices.filter((d) => d.kem).map((d) => [d.pk, d.kem]))
       c.directoryAt = p.createdAt
@@ -767,10 +952,11 @@ export class Engine {
     }
     this.save()
     this.changed('contacts')
-    return { identity: key, ...c }
+    return view(key, c)
   }
 
-  async lookupIdentity(identity) {
+  /** Their newest directory from the relays, taken in (`pin`: the user's own doing). */
+  async lookupIdentity(identity, pin = false) {
     if (!this.pool) return
     const events = await this.pool.query([proto.directoryFilterByIdentity([identity])])
     let best = null
@@ -778,13 +964,14 @@ export class Engine {
       const p = proto.parseDirectory(e)
       if (p && p.identity === identity && (!best || p.createdAt > best.createdAt)) best = p
     }
-    if (best) this.applyDirectory(best, false)
+    if (best) this.applyDirectory(best, false, pin)
     this.subscribeDirectories()
   }
 
-  /** The KCIKTV user behind a Kick account (its id from kick.com), or null. */
+  /** The KCIKTV user behind a Kick account (its id from kick.com), the user looking them up: their
+   *  contact, null (no one), or { ambiguous: n } when several claim it and none proved it. */
   async findKickUser(kickId, bio) {
-    if (!this.pool) return null
+    if (!this.pool || !proto.kickIdOk(kickId)) return null
     const me = this.state.linked?.identity
     const events = await this.pool.query([proto.directoryFilterByKick(kickId)])
     const newest = new Map()
@@ -799,9 +986,12 @@ export class Engine {
     const all = [...newest.values()]
     // The one whose code is in the account's bio owns it, whoever came first.
     const proven = bio ? all.find((p) => proto.bioHasCode(bio, proto.bioCode(p.identity, kickId))) : null
-    const chosen = proven || (pin && all.find((p) => p.identity === pin)) || all.sort((a, b) => b.createdAt - a.createdAt)[0]
+    const pinned = pin ? all.find((p) => p.identity === pin) : null
+    // Several claim it and none proved it: the newest may be anyone, so none is picked.
+    const chosen = proven || pinned || (all.length === 1 ? all[0] : null)
+    if (!chosen) return { ambiguous: all.length }
     const changed = !!pin && pin !== chosen.identity
-    let info = this.applyDirectory(chosen, changed)
+    let info = this.applyDirectory(chosen, changed, true)
     if (proven && this.checkBio(chosen.identity, bio)) info = this.contact(chosen.identity)
     this.subscribeDirectories()
     return info
@@ -810,8 +1000,10 @@ export class Engine {
   async send(peer, text, replyTo) {
     const st = this.state
     if (!st.linked) throw new Error('not linked')
-    const c = st.contacts[peer]
+    // Writing to a stranger (a request answered by writing) keeps them.
+    const c = this.keep(peer)
     if (!c) throw new Error('unknown contact')
+    this.pinIfFree(peer)
     const seen = new Set()
     const recipients = [...this.contactTargets(peer), ...this.ownTargets()].filter((r) => !seen.has(r.pk) && seen.add(r.pk))
     if (!recipients.length) throw new Error('no devices')
@@ -842,6 +1034,8 @@ export class Engine {
     if (p.to !== me || p.senderIdentity === me) return
     const c = st.contacts[p.senderIdentity]
     if (!c || !c.devices.includes(p.senderDevice)) return
+    // Only those who may write get woken: a stranger can't make this browser POST anywhere.
+    if (p.url && !this.mayWrite(p.senderIdentity)) return
     c.push ||= {}
     if (p.url) c.push[p.senderDevice] = p.url
     else delete c.push[p.senderDevice]
@@ -852,7 +1046,7 @@ export class Engine {
    *  looked online: it may have closed a moment ago (an open app ignores it). */
   wake(peer, device) {
     const url = this.state.contacts[peer]?.push?.[device]
-    if (!url || !proto.pushUrlOk(url)) return
+    if (!url || !proto.pushUrlOk(url) || !this.mayWrite(peer)) return
     const t = Math.floor(Date.now() / 1000)
     this.woke ||= new Map()
     if (t - (this.woke.get(url) || 0) < 20) return
@@ -913,7 +1107,7 @@ export class Engine {
   }
 
   contactTargets(peer) {
-    const c = this.state.contacts[peer]
+    const c = this.contactOf(peer)
     return c ? c.devices.map((pk) => ({ pk, kem: c.kems?.[pk] || null })) : []
   }
 
@@ -969,7 +1163,8 @@ export class Engine {
   }
 
   onPresence(wrap) {
-    if (this.ephSeen.includes(wrap.id)) return
+    // Checked before it counts as seen (as for messages).
+    if (!wrap || !proto.verifyEvent(wrap) || this.ephSeen.includes(wrap.id)) return
     this.ephSeen.push(wrap.id)
     if (this.ephSeen.length > 256) this.ephSeen.shift()
     const st = this.state
@@ -1004,8 +1199,8 @@ export class Engine {
 
   /** A contact's Kick bio as kick.com shows it: their code in it proves the account. */
   checkBio(peer, bio) {
-    const c = this.state.contacts[peer]
-    if (!c || !proto.bioHasCode(bio, proto.bioCode(peer, c.kickId))) return false
+    const c = this.contactOf(peer)
+    if (!c || !proto.kickIdOk(c.kickId) || !proto.bioHasCode(String(bio || ''), proto.bioCode(peer, c.kickId))) return false
     c.kickVerified = true
     c.kickVerifiedAt = Date.now()
     this.state.pins[c.kickId] = peer
@@ -1043,11 +1238,12 @@ export class Engine {
       // Only a directory signed after the link counts: an older one never listed this device.
       removed: !!st.linked && !st.identitySk && st.myDirectoryAt > st.linked.at && !st.myDevices.includes(this.devicePk),
       holder: !!st.identitySk,
+      saveError: this.saveError,
     }
   }
 
   contact(peer) {
-    const c = this.state.contacts[peer]
+    const c = this.contactOf(peer)
     return c ? { ...view(peer, c), prefs: this.chatPrefs(peer), muted: this.isMuted(peer), blocked: (this.state.blocked || []).includes(peer) } : null
   }
 
@@ -1080,6 +1276,7 @@ export class Engine {
 
   /** Deleted here, and they are a stranger again: their next message is a request (or dropped). */
   deleteConversation(peer) {
+    this.tombstone((this.state.conversations[peer] || []).map((m) => m.id))
     delete this.state.conversations[peer]
     delete this.state.requests[peer]
     delete this.state.unread[peer]
@@ -1156,6 +1353,7 @@ export class Engine {
   /** The messages go (here), the chat and the contact stay. */
   clearConversation(peer) {
     const st = this.state
+    this.tombstone((st.conversations[peer] || []).map((m) => m.id))
     if (st.conversations[peer]) st.conversations[peer] = []
     delete st.unread[peer]
     if (st.chatPrefs?.[peer]) delete st.chatPrefs[peer].markedUnread
@@ -1171,6 +1369,7 @@ export class Engine {
     const i = list.findIndex((m) => m.id === id)
     if (i < 0) return
     const [m] = list.splice(i, 1)
+    this.tombstone([m.id])
     if (!m.mine && m.status === 'received' && st.unread[peer]) st.unread[peer] = Math.max(0, st.unread[peer] - 1) || undefined
     if (!st.unread[peer]) delete st.unread[peer]
     this.save()
@@ -1183,7 +1382,7 @@ export class Engine {
   }
 
   setVerified(peer, on) {
-    const c = this.state.contacts[peer]
+    const c = on ? this.keep(peer) : this.state.contacts[peer]
     if (!c) return
     c.verified = on
     if (on) {

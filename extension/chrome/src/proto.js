@@ -25,14 +25,32 @@ export const KIND_CONTROL = 7079
 /** Presence goes in an ephemeral wrap: relays pass it on and keep nothing. */
 export const KIND_EPHEMERAL_WRAP = 21059
 const KIND_SEAL = 13
+/** A message longer than this (characters) is dropped (the composers stop at 4000). */
+export const MAX_TEXT_CHARS = 8000
+/** A directory device's ML-KEM key (base64) longer than this is refused (ML-KEM-768: 1580). */
+export const MAX_KEM_CHARS = 1600
+/** How far ahead of this clock a signed time may be (directories, the inbox's `since`). */
+export const MAX_SKEW = 900
 
 const isHex64 = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
 const kickTag = (kickId) => `kick:${kickId}`
 const now = () => Math.floor(Date.now() / 1000)
 
+/** A Kick username as Kick allows them: 2 to 25 ASCII letters, digits or underscores. */
+export const kickNameOk = (s) => typeof s === 'string' && /^[A-Za-z0-9_]{2,25}$/.test(s)
+export const kickIdOk = (n) => Number.isSafeInteger(n) && n > 0
+/** Characters as Rust counts them (code points, not UTF-16 units). */
+export const textChars = (s) => {
+  let n = 0
+  for (const _ of s) n++
+  return n
+}
+
 /** A directory event → { identity, directory, createdAt }, or null when it isn't a valid one. */
-export function parseDirectory(event) {
+export function parseDirectory(event, at = now()) {
   if (!event || event.kind !== KIND_DIRECTORY || !verifyEvent(event)) return null
+  // Dated far ahead it would outrank every later directory of theirs.
+  if (event.created_at > at + MAX_SKEW) return null
   const d = event.tags.find((t) => t[0] === 'd')
   if (!d || d[1] !== DIRECTORY_D) return null
   let dir
@@ -43,10 +61,17 @@ export function parseDirectory(event) {
   }
   if (!dir || dir.app !== APP || !Array.isArray(dir.devices)) return null
   if (dir.devices.length === 0 || dir.devices.length > MAX_DEVICES) return null
-  if (typeof dir.kick_id !== 'number') return null
+  if (!kickIdOk(dir.kick_id) || !kickNameOk(dir.kick_name)) return null
   const tagged = kickTag(dir.kick_id)
   if (!event.tags.some((t) => t[0] === 'i' && t[1] === tagged)) return null
-  if (dir.devices.some((x) => !isHex64(x.pk))) return null
+  const deviceOk = (x) =>
+    !!x &&
+    isHex64(x.pk) &&
+    typeof x.name === 'string' &&
+    Number.isSafeInteger(x.added) &&
+    x.added >= 0 &&
+    (x.kem == null || (typeof x.kem === 'string' && x.kem.length <= MAX_KEM_CHARS))
+  if (!dir.devices.every(deviceOk)) return null
   return { identity: event.pubkey, directory: dir, createdAt: event.created_at }
 }
 
@@ -77,7 +102,8 @@ export function openWrap(deviceSk, wrap, kems = []) {
 
 /** A message rumor → { id, createdAt, senderDevice, senderIdentity, to, text, replyTo } or null. */
 export function readMessage(rumor) {
-  if (rumor.kind !== KIND_DM) return null
+  if (rumor.kind !== KIND_DM || !Array.isArray(rumor.tags) || !Number.isSafeInteger(rumor.created_at)) return null
+  if (typeof rumor.content !== 'string' || textChars(rumor.content) > MAX_TEXT_CHARS) return null
   let from = null
   let to = null
   let replyTo = null
@@ -86,7 +112,7 @@ export function readMessage(rumor) {
     if (t.length < 2) continue
     if (t[0] === FROM_TAG && isHex64(t[1])) from = t[1]
     else if (t[0] === 'p' && to === null && isHex64(t[1])) to = t[1]
-    else if (t[0] === 'e') replyTo = t[1]
+    else if (t[0] === 'e' && isHex64(t[1])) replyTo = t[1]
     else if (t[0] === KEY_TAG && key === null) key = String(t[1])
   }
   if (!from || !to) return null
@@ -141,7 +167,7 @@ export function readLinkGrant(rumor, secret) {
   }
 }
 
-export { finalizeEvent, getPublicKey }
+export { finalizeEvent, getPublicKey, verifyEvent }
 
 // ---------------------------------------------------------------- Kick bio code
 
@@ -269,9 +295,27 @@ export function readKeyRejected(rumor) {
   return { senderDevice: rumor.pubkey, senderIdentity: from, to, id: c.id.slice(0, 128), left }
 }
 
-/** Whether a push endpoint is one to POST to: https, no spaces, not too long (as the app checks). */
+/** Whether a push endpoint is one to POST to: https, no spaces, not too long, and a public host name
+ *  (no IP literal, localhost, single label or local-network suffix), as the app checks. */
 export function pushUrlOk(u) {
-  return typeof u === 'string' && u.length <= 1024 && u.length > 9 && u.startsWith('https://') && !/[\s\x00-\x1f\x7f]/.test(u)
+  if (typeof u !== 'string' || u.length > 1024 || u.length <= 9 || !u.startsWith('https://') || /[\s\x00-\x1f\x7f-\x9f]/.test(u)) return false
+  const rest = u.slice('https://'.length)
+  const end = rest.search(/[/?#]/)
+  const authority = end < 0 ? rest : rest.slice(0, end)
+  if (authority.includes('@') || authority.startsWith('[')) return false
+  let host = authority
+  const colon = authority.lastIndexOf(':')
+  if (colon >= 0) {
+    if (!/^\d+$/.test(authority.slice(colon + 1))) return false
+    host = authority.slice(0, colon)
+  }
+  host = host.replace(/\.$/, '').toLowerCase()
+  if (!/^[a-z0-9.-]+$/.test(host)) return false
+  const labels = host.split('.')
+  if (labels.length < 2 || labels.some((l) => !l)) return false
+  // A numeric last label is an IPv4 literal in some form (no top-level domain is all digits).
+  if (/^\d+$/.test(labels[labels.length - 1])) return false
+  return !['localhost', 'local', 'lan', 'internal', 'home.arpa'].some((s) => host === s || host.endsWith('.' + s))
 }
 
 /** A push control (where to wake a device; none: stop) → { senderDevice, senderIdentity, to, url } or null. */
@@ -365,10 +409,13 @@ function hybridKey(ck, ss) {
   return hmac(sha256, PQ_SALT, ikm)
 }
 
+/** How far in the past a wrap's time may be put (NIP-59). */
+const TWEAK_MAX = 2 * 86400
+
 /** NIP-59 times: a little in the past, at random. */
 function tweaked() {
   const r = crypto.getRandomValues(new Uint32Array(1))[0]
-  return now() - (r % (2 * 86400))
+  return now() - (r % TWEAK_MAX)
 }
 
 /** The rumor sealed for `to`, wrapped under a one-time key; hybrid (ECDH + ML-KEM-768) when `to` has a key. */
@@ -386,8 +433,8 @@ export function wrapRumor(deviceSk, rumor, to, kind, expire) {
   }
   const created_at = tweaked()
   const tags = [['p', to.pk]]
-  // Anchored to the tweaked time: the real one doesn't show.
-  if (expire) tags.push(['expiration', String(created_at + expire)])
+  // Anchored to the tweaked time so the real one doesn't show; the slack keeps the full lifetime.
+  if (expire) tags.push(['expiration', String(created_at + expire + TWEAK_MAX)])
   return finalizeEvent({ kind, created_at, content, tags }, k)
 }
 
@@ -412,6 +459,13 @@ export function openAnyWrap(deviceSk, kems, wrap) {
   const seal = JSON.parse(sealJson)
   if (seal.kind !== KIND_SEAL || !verifyEvent(seal)) throw new Error('bad seal')
   const rumor = JSON.parse(nip44.decrypt(seal.content, nip44.getConversationKey(deviceSk, seal.pubkey)))
-  if (rumor.pubkey !== seal.pubkey || getEventHash(rumor) !== rumor.id) throw new Error('bad rumor')
+  const shaped =
+    rumor &&
+    Number.isSafeInteger(rumor.kind) &&
+    Number.isSafeInteger(rumor.created_at) &&
+    typeof rumor.content === 'string' &&
+    Array.isArray(rumor.tags) &&
+    rumor.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === 'string'))
+  if (!shaped || rumor.pubkey !== seal.pubkey || getEventHash(rumor) !== rumor.id) throw new Error('bad rumor')
   return { rumor, senderDevice: seal.pubkey }
 }

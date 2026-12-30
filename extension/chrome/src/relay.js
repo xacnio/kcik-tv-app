@@ -1,6 +1,8 @@
 // Nostr relay pool, the counterpart of kciktv-messenger's relay.rs: one WebSocket per relay,
 // reconnect with backoff, subscriptions replayed after a reconnect, publishes settled by OK.
 
+import { verifyEvent } from 'nostr-tools'
+
 const BACKOFF_MAX = 60_000
 const PING_EVERY = 25_000
 
@@ -82,7 +84,12 @@ export class Pool {
     switch (msg[0]) {
       case 'EVENT':
         if (msg[1] === 'ka' || !msg[2] || typeof msg[2] !== 'object') break
-        if (this.queries.has(msg[1])) this.queries.get(msg[1]).events.set(msg[2].id, msg[2])
+        // A relay's word is not proof: a forged event with a real id would shadow the real one.
+        if (!verifyEvent(msg[2])) break
+        if (this.queries.has(msg[1])) {
+          const q = this.queries.get(msg[1])
+          if (q.events.size < 500) q.events.set(msg[2].id, msg[2])
+        }
         else this.onEvent(msg[1], msg[2], url)
         break
       case 'EOSE':
