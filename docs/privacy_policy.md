@@ -14,7 +14,7 @@ The short version:
 
 - **You have no account with us.** You can sign in with your Kick account, and that sign-in is between you and Kick.
 - **We run no servers.** The apps and the extension talk directly to Kick and to the other services listed below. None of them sends your Kick data, messages, settings or files to us.
-- **Analytics exist only in the Android app.** It sends usage counts to Google Firebase Analytics. They contain no Kick username, channel names, chat text or search terms. The Windows app and the Chrome extension have no analytics or telemetry of any kind.
+- **The apps send anonymous usage counts; the extension sends none.** The Android app uses Google Firebase Analytics and the desktop app Google Analytics. The counts contain no Kick username, channel names, chat text or search terms, and you can turn them off in the app's settings. The Chrome extension has no analytics or telemetry of any kind.
 - **Secrets are encrypted on your device.** This covers sign-in tokens, messenger keys, proxy passwords and API keys.
 - **Encrypted messages are end-to-end encrypted.** They travel through public Nostr relays that we do not run. The relays cannot read them, but some metadata is public (see "Encrypted messages" below).
 - We do not sell data, show ads or build profiles.
@@ -53,11 +53,37 @@ These events come from the phone and tablet interface. The TV interface sends no
 
 **What Firebase adds itself.** On every Android device the app runs on, including TV, the Firebase SDK also records its own standard events (such as first open, session start and engagement time). It records basic device information too: device model, Android version, app version, language, and an approximate location such as the country, which Google estimates from the connection. Firebase links these events to a random **app instance ID** that it creates for each installation. This ID does not contain your name or Kick account, but it does let Google group the events from one installation together. Google processes this data under the [Firebase privacy terms](https://firebase.google.com/support/privacy). We see it only as reports in the Firebase console.
 
-**Opting out.** The app does not currently have a setting to turn analytics off. Builds made from the source code without a Firebase configuration file send no analytics.
+**Opting out.** Turn off "Share anonymous usage stats" in Settings › App (phone and tablet) or Settings › General (TV). The app then tells Firebase to stop collecting, including its automatic events. The app shows a one-time notice that the stats are on. Builds made from the source code without a Firebase configuration file send no analytics.
 
-### Windows desktop app and Chrome extension
+### Desktop app
 
-The Windows desktop app and the Chrome extension contain **no analytics, telemetry, crash reporting or tracking code**. The desktop app keeps its diagnostic logs (`crash.log`, `hangs.log`) only on your computer.
+The desktop app sends usage counts to **Google Analytics** (the GA4 Measurement Protocol). It uses the same event names as the Android app:
+
+| Event | Extra data sent with it |
+|---|---|
+| `app_open` | none |
+| `screen_view` | `screen_name`: the page opened, one of HOME, BROWSE, CATEGORY_DETAILS, SEARCH, CHANNEL_PROFILE, WATCH, VOD, CLIP, FOLLOWING, SETTINGS, LOGIN, REWARDS_HUB, INVENTORY, DROPS, COLLECTIBLES, EVENTS, CHATS, ABOUT |
+| `channel_view`, `vod_view`, `clip_view` | none (not which channel or video) |
+| `search` | none (not what you searched for) |
+| `chat_message_sent` | none (not the message or the channel) |
+| `popout_player`, `mini_player_used` | none |
+| `feature_used` | `feature_name`: a player setting you picked, such as `quality_1080p`, `quality_audio_only`, `playback_speed_1.5x`, `captions_on` or `translate_on` |
+
+Every request also carries:
+
+- a random **install ID** the app creates once (a random number and the time it was made), so that Google can tell installs apart. It contains nothing about you or your Kick account;
+- a **session number** (the time the app started);
+- the **app version** and the **operating system name** (for example `windows`).
+
+Google sees the IP address the request comes from, as with any website, and processes the data under the [Google Analytics terms](https://policies.google.com/technologies/partner-sites). Requests go straight to Google, not through the proxy. Events are sent in small batches about once a minute.
+
+**Opting out.** Turn off "Share anonymous usage stats" in Settings › App. Nothing is queued or sent after that. The app shows a one-time Windows notification that the stats are on. Builds made from the source code without the Google Analytics keys send nothing.
+
+The desktop app has no crash reporting: its diagnostic logs (`crash.log`, `hangs.log`) stay on your computer.
+
+### Chrome extension
+
+The Chrome extension contains **no analytics, telemetry, crash reporting or tracking code**.
 
 ## Your Kick account
 
@@ -191,6 +217,7 @@ The Chrome extension's few kick.com requests are listed in its own section below
 
 ### Windows desktop app
 
+- **Google Analytics** (`www.google-analytics.com`): anonymous usage counts, unless you turn them off; see "Analytics".
 - **GitHub** (`api.github.com`, `github.com`): checks for new releases when the app starts and every 6 hours, unless you turn checks off. Nothing is downloaded or installed unless you choose to update.
 - **Blerp**: an optional built-in extension, off until you turn it on in Settings › Extensions. See "Blerp".
 - **Nostr relays and push servers**: only if you use encrypted messages.
@@ -316,7 +343,7 @@ We do not hold your data on any server, so there is nothing for us to delete. Yo
 
 ### Analytics data
 
-Android analytics data is held by Google Firebase under its own retention rules. Because the app sends no account or personal identifiers, we cannot find or delete the data of a specific person.
+Analytics data is held by Google (Firebase for Android, Google Analytics for the desktop app) under its own retention rules. Because the apps send no account or personal identifiers, we cannot find or delete the data of a specific person.
 
 ## Children's Privacy
 

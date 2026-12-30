@@ -56,6 +56,8 @@ cargo run -p kciktv-desktop                     # debug
 ./scripts/build-desktop.ps1                     # static-CRT release zip in artifacts/
 ```
 
+Release builds send anonymous usage counts only when `KCIKTV_GA_ID` (a GA4 measurement ID) and `KCIKTV_GA_SECRET` (its Measurement Protocol API secret) are set at build time; without them the app sends none.
+
 ### Android
 
 You need the Android SDK, NDK r27 and r25 (the Rust core is built with r25), and `cargo install cargo-ndk`. Gradle builds the Rust core and its Kotlin bindings before it builds the app.
