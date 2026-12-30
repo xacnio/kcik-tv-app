@@ -319,10 +319,10 @@ export const SETTINGS_CSS = `
   --muted: #8C9099; --accent: #53FC18; --ink: #0B0C0E; --danger: #FF8A80;
   position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; color: #fff;
   font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.kv * { box-sizing: border-box; }
-.kv button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:where(.kv) * { box-sizing: border-box; }
+:where(.kv) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .kv button:focus-visible, .kv select:focus-visible, .kv input:focus-visible, .kv a:focus-visible { outline: 2px solid rgba(83,252,24,.55); outline-offset: 2px; }
-.kv svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+:where(.kv) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .kv [hidden] { display: none !important; }
 .kv-top { flex: none; display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--line); }
 .kv-logo { width: 30px; height: 30px; border-radius: 8px; flex: none; }
@@ -410,11 +410,11 @@ export const SETTINGS_CSS = `
 .kv .clabel { display: block; font-size: 13px; color: #fff; }
 .kv .cdesc { font-size: 11.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
 .kv select, .kv .cfield { flex: none; height: 32px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-hi); color: #fff; font: inherit; font-size: 12.5px; }
-.kv select { max-width: 160px; }
+.kv select { max-width: 170px; text-overflow: ellipsis; }
 .kv select option { background: #16171B; color: #fff; }
 .kv .cfield { width: 150px; } .kv .cfield.short { width: 80px; }
 .kv .cslider { display: flex; align-items: center; gap: 8px; }
-.kv .cslider input { width: 110px; accent-color: var(--accent); }
+.kv .cslider input { flex: none; width: 110px; accent-color: var(--accent); }
 .kv .cnum { min-width: 40px; text-align: right; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .kv .ccolor { flex: none; width: 40px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
 .kv ::-webkit-scrollbar { width: 8px; } .kv ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
