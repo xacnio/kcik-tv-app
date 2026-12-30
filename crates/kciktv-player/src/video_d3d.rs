@@ -41,59 +41,19 @@ fn surface_for(output: &mut Output, size: (u32, u32)) -> Result<Option<SurfaceIn
     Ok(Some(made))
 }
 
-/// telecine's decoder (H.264 / HEVC / VP9).
-pub(super) struct Tele {
-    decoder: telecine::VideoDecoder,
-    /// Parameter sets given as Annex B extradata: they go before the first access unit.
-    prefix: Option<Vec<u8>>,
+/// telecine's decoder for `codec`, on the output's device.
+pub(super) fn decoder(output: &Output, codec: telecine::VideoCodec) -> Result<telecine::VideoDecoder> {
+    let raw = output.device.device.as_raw();
+    let device = unsafe {
+        <windows_telecine::Win32::Graphics::Direct3D11::ID3D11Device as windows_telecine::core::Interface>::from_raw_borrowed(&raw)
+    }
+    .context("device")?;
+    telecine::VideoDecoder::new(device, codec).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
-impl Tele {
-    pub(super) fn open(track: &telecine::Track, output: &Output) -> Result<Self> {
-        let telecine::TrackKind::Video { codec, .. } = track.kind else { anyhow::bail!("not a video track") };
-        let extradata = track.config.clone();
-        let raw = output.device.device.as_raw();
-        let device = unsafe {
-            <windows_telecine::Win32::Graphics::Direct3D11::ID3D11Device as windows_telecine::core::Interface>::from_raw_borrowed(&raw)
-        }
-        .context("device")?;
-        let mut decoder =
-            telecine::VideoDecoder::new(device, codec).map_err(|e| anyhow::anyhow!("{e}"))?;
-        let mut prefix = None;
-        // avcC / hvcC (an MP4's) start with their version, 1; Annex B (a TS's, rarely given) with a start code.
-        if extradata.first() == Some(&1) {
-            decoder
-                .configure(&extradata)
-                .map_err(|e| anyhow::anyhow!("{e}"))?;
-        } else if !extradata.is_empty() {
-            prefix = Some(extradata);
-        }
-        Ok(Self { decoder, prefix })
-    }
-
-    /// One access unit, its time in 100 ns.
-    pub(super) fn decode(&mut self, data: &[u8], time: i64) -> Result<()> {
-        let result = match self.prefix.take() {
-            Some(mut first) => {
-                first.extend_from_slice(data);
-                self.decoder.decode(&first, time)
-            }
-            None => self.decoder.decode(data, time),
-        };
-        result.map_err(|e| anyhow::anyhow!("{e}"))
-    }
-
-    pub(super) fn receive(&mut self) -> Option<telecine::DecodedFrame> {
-        self.decoder.receive()
-    }
-
-    pub(super) fn flush(&mut self) -> Result<()> {
-        self.decoder.flush().map_err(|e| anyhow::anyhow!("{e}"))
-    }
-
-    pub(super) fn reset(&mut self) {
-        self.decoder.reset();
-    }
+/// Whether the decoder runs on the GPU: always here.
+pub(super) fn hardware(_: &telecine::VideoDecoder) -> bool {
+    true
 }
 
 /// Draws a frame of telecine's to the shared surface (before the next `receive`, which may reuse its slot);
@@ -103,15 +63,7 @@ pub(super) fn show_tele(
     frame: &telecine::DecodedFrame,
 ) -> Result<Option<SurfaceInfo>> {
     let (width, height) = (frame.width, frame.height);
-    let (num, den) = frame.sample_aspect;
-    let size = if num > 0 && den > 0 && num != den {
-        (
-            ((width as u64 * num as u64 / den as u64) as u32 + 1) & !1,
-            height,
-        )
-    } else {
-        (width, height)
-    };
+    let size = super::display_size(width, height, frame.sample_aspect);
     let made = surface_for(output, size)?;
     let format = InputFormat {
         width,

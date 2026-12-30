@@ -22,7 +22,7 @@ impl Frame {
     /// A black frame, registered under a new id.
     pub fn create(width: u32, height: u32) -> Arc<Frame> {
         let mut pixels = vec![0u8; width as usize * height as usize * 4];
-        pixels.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+        pixels.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
         let frame = Arc::new(Frame {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             width,

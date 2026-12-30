@@ -1,18 +1,24 @@
-//! Headless playback probe; reads back the shared surface from a second D3D11 device.
-//! probe <source> [seconds] [--track N@T] [--seek S@T] [--pause T+D] [--delay MS] [--buffer MS] [--no-audio] [--check-output]
-//! <source>: a file, an http(s) file read by ranges, or an .m3u8 recording. `--check-output` only opens the device.
+//! Headless playback probe; reads back the picture (on Windows the shared surface, from a second D3D11 device).
+//! probe <source> [seconds] [--track N@T] [--seek S@T] [--pause T+D] [--delay MS] [--buffer MS] [--no-audio] [--speakers] [--check-output]
+//! <source>: a file, an http(s) file read by ranges, or an .m3u8 recording. `--check-output` only opens the device;
+//! `--speakers` plays to the default output instead of a silent one.
 
-#[cfg(windows)]
-mod windows_only {
+mod probe {
     use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
 
     use kciktv_player::{AudioOutput, Event, Options, Player, State};
+    #[cfg(windows)]
     use windows::core::Interface;
+    #[cfg(windows)]
     use windows::Win32::Foundation::HANDLE;
+    #[cfg(windows)]
     use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+    #[cfg(windows)]
     use windows::Win32::Graphics::Direct3D11::*;
+    #[cfg(windows)]
     use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
+    #[cfg(windows)]
     use windows::Win32::Graphics::Dxgi::IDXGIKeyedMutex;
 
     fn at(value: &str, split: char) -> (f64, f64) {
@@ -38,7 +44,13 @@ mod windows_only {
         }
 
         let options = Options {
-            audio: if has("--no-audio") { AudioOutput::Disabled } else { AudioOutput::Null },
+            audio: if has("--no-audio") {
+                AudioOutput::Disabled
+            } else if has("--speakers") {
+                AudioOutput::Default
+            } else {
+                AudioOutput::Null
+            },
             audio_delay_ms: flag("--delay").map_or(0, |d| d.parse().expect("ms")),
             min_buffer: Duration::from_millis(flag("--buffer").map_or(3000, |b| b.parse().expect("ms"))),
             ..Default::default()
@@ -159,6 +171,33 @@ mod windows_only {
         read_back(&player)
     }
 
+    /// The picture in memory (kciktv-frames), read through the player's capture.
+    #[cfg(not(windows))]
+    fn read_back(player: &Player) -> anyhow::Result<()> {
+        let Some(surface) = player.surface() else {
+            anyhow::bail!("no surface");
+        };
+        println!("surface {}x{} id {}", surface.width, surface.height, surface.id);
+        let pixels = kciktv_player::capture::frame(&surface)?;
+        let pitch = surface.width as usize * 4;
+        let row = |y: u32| &pixels[y as usize * pitch..][..pitch];
+        let mut distinct = std::collections::HashSet::new();
+        let mut lit = 0usize;
+        for y in (0..surface.height).step_by(37) {
+            for px in row(y).as_chunks::<4>().0.iter().step_by(41) {
+                distinct.insert([px[0] >> 4, px[1] >> 4, px[2] >> 4]);
+                if px[0] as u32 + px[1] as u32 + px[2] as u32 > 60 {
+                    lit += 1;
+                }
+            }
+        }
+        let c = row(surface.height / 2);
+        let mid = (surface.width / 2 * 4) as usize;
+        println!("centre BGRA {:?}, sampled colours {}, lit samples {}", &c[mid..mid + 4], distinct.len(), lit);
+        Ok(())
+    }
+
+    #[cfg(windows)]
     fn read_back(player: &Player) -> anyhow::Result<()> {
         let Some(surface) = player.surface() else {
             anyhow::bail!("no surface");
@@ -211,12 +250,6 @@ mod windows_only {
     }
 }
 
-#[cfg(windows)]
 fn main() -> anyhow::Result<()> {
-    windows_only::main()
-}
-
-#[cfg(not(windows))]
-fn main() {
-    eprintln!("This example needs Windows.");
+    probe::main()
 }

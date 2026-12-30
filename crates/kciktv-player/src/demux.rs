@@ -235,23 +235,6 @@ impl Meter {
     }
 }
 
-#[cfg(test)]
-mod meter_tests {
-    use super::Meter;
-
-    #[test]
-    fn rate_follows_the_stream_time_and_starts_again_after_a_jump() {
-        let mut meter = Meter::default();
-        // 25 packets/s of 5000 bytes = 1000 kbit/s.
-        let mut rate = None;
-        for i in 0..100 {
-            rate = meter.add(Some(i as f64 / 25.0), 5000);
-        }
-        assert_eq!(rate, Some(1000));
-        assert_eq!(meter.add(Some(500.0), 5000), None);
-    }
-}
-
 fn seek_to(session: &Session, input: &Mutex<TeleInput>, seconds: f64) {
     let inner = session.inner;
     let target = session.info.start.unwrap_or(0.0) + seconds;
@@ -281,4 +264,21 @@ fn seek_to(session: &Session, input: &Mutex<TeleInput>, seconds: f64) {
     }
     inner.apply_running();
     drop(held);
+}
+
+#[cfg(test)]
+mod meter_tests {
+    use super::Meter;
+
+    #[test]
+    fn rate_follows_the_stream_time_and_starts_again_after_a_jump() {
+        let mut meter = Meter::default();
+        // 25 packets/s of 5000 bytes = 1000 kbit/s.
+        let mut rate = None;
+        for i in 0..100 {
+            rate = meter.add(Some(i as f64 / 25.0), 5000);
+        }
+        assert_eq!(rate, Some(1000));
+        assert_eq!(meter.add(Some(500.0), 5000), None);
+    }
 }

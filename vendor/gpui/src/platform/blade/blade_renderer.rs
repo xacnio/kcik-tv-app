@@ -533,11 +533,6 @@ pub struct BladeSurfaceConfig {
     pub transparent: bool,
 }
 
-pub struct BladeSurfaceConfig {
-    pub size: gpu::Extent,
-    pub transparent: bool,
-}
-
 //Note: we could see some of these fields moved into `BladeContext`
 // so that they are shared between windows. E.g. `pipelines`.
 // But that is complicated by the fact that pipelines depend on

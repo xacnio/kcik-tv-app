@@ -50,13 +50,10 @@ impl Recording {
     /// Closes the file and returns its path, if one was written.
     pub fn stop(&self) -> Option<PathBuf> {
         let state = std::mem::replace(&mut *self.0.state.lock().unwrap(), State::Done);
-        match state {
-            State::Through(mut file) => {
-                if let Err(e) = file.flush() {
-                    *self.0.failed.lock().unwrap() = Some(format!("{e}"));
-                }
+        if let State::Through(mut file) = state {
+            if let Err(e) = file.flush() {
+                *self.0.failed.lock().unwrap() = Some(format!("{e}"));
             }
-            _ => {}
         }
         self.path()
     }
