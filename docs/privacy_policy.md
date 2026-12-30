@@ -128,7 +128,7 @@ All three products can send end-to-end encrypted private messages between KCIKTV
   So anyone can see that a Kick account uses the KCIKTV messenger and how many devices it has. Device names are set automatically and cannot be changed. On **Android** the name is the phone's **manufacturer and model** (for example "Google Pixel 9"). On **Windows** it is "KCIKTV Desktop (Windows)". In the **extension** it is the browser and operating system (for example "Chrome (Windows)").
 - **Message events.** Each one shows the recipient device's public key, a one-time sender key, a timestamp moved randomly up to two days into the past, an expiration time and its size.
 - **Your connection.** Relays see your IP address and which keys you ask for messages for. Your device keys are listed in your public directory, so a relay could link your IP address to your Kick account. Relays also see which Kick user IDs or identity keys you look up.
-- **Presence.** Presence information (whether you are online) is sent in encrypted "ephemeral" events, which relays pass on and do not store. You can turn off sharing presence and read receipts in the messenger settings.
+- **Presence.** Presence information (whether you are online) is sent in encrypted "ephemeral" events, which relays pass on and, by the Nostr rules, do not store. You can turn off sharing presence and read receipts in the messenger settings.
 - **Bio code.** To prove that a key belongs to a Kick account, the apps show you a short code that you can add to your Kick bio. Your Kick bio is public on Kick. The apps read the public Kick profiles of the people you talk to in order to check their codes.
 
 ### How long messages stay on relays
@@ -140,7 +140,7 @@ Every event carries a NIP-40 expiration time:
 | Messages | 21 to 23 days |
 | Read receipts and other control messages | 7 to 9 days |
 | Device-link transfers (your contacts and recent history sent to a newly linked device) | 1 to 3 days |
-| Presence | not stored |
+| Presence | not stored (ephemeral events) |
 | Your directory | no expiration; each new directory replaces the previous one |
 
 Expiration only works on relays that honor NIP-40. We cannot force a relay to delete anything.
@@ -165,9 +165,11 @@ You link a computer or browser by showing a code or QR code on it and scanning i
 
 ## Services each product connects to
 
-Each product connects to the services below only to provide the feature described. Your IP address is visible to every service the app contacts. None of these services receives your data from us.
+Each product connects to the services below only to provide the feature described. Each service receives only what your device sends it directly, and your IP address is visible to every service contacted. We pass nothing on to any of them.
 
-### Kick (all products)
+### Kick (Android and Windows apps)
+
+The Chrome extension's few kick.com requests are listed in its own section below.
 
 - **Kick's websites and APIs** (`kick.com`, `web.kick.com`, `search.kick.com`, `websockets.kick.com` and Kick's realtime chat server). They are used for browsing, chat, following, rewards, drops, clips, past broadcasts, search, moderation tools and every other Kick feature. When you are signed in, your session token is sent with these requests, as Kick's own apps do.
 - **Kick's video and image servers** (for example `files.kick.com`, `images.kick.com`, `stream.kick.com` and the storage Kick points to). They supply streams, thumbnails, profile pictures, badges and emotes. Emotes come only from Kick; no third-party emote services are used.
