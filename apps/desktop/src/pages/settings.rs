@@ -2077,6 +2077,16 @@ impl Render for SettingsPage {
                     ),
                 ),
                 row(
+                    t("setting_analytics"),
+                    Some(t("setting_analytics_desc")),
+                    Switch::new("analytics")
+                        .checked(crate::system::analytics::enabled())
+                        .on_click(|on, window, _| {
+                            crate::system::analytics::set_enabled(*on);
+                            window.refresh();
+                        }),
+                ),
+                row(
                     tx!("settings_update_channel", "Update channel"),
                     Some(tx!(
                         "settings_update_channel_hint",

@@ -95,6 +95,12 @@ pub struct Prefs {
     pub secure_accounts: Vec<i64>,
     /// Unicode emoji picked lately, newest first.
     pub recent_emoji: Vec<String>,
+    /// Anonymous usage counts are turned off (on by default; see `analytics.rs`).
+    pub analytics_off: bool,
+    /// The random install id those counts carry (empty until the first one).
+    pub analytics_id: String,
+    /// The one-time "usage counts are on" notice was shown.
+    pub analytics_notice_seen: bool,
 }
 
 /// Where the mod view's widgets are (their keys, in order).
@@ -142,6 +148,9 @@ impl Default for Prefs {
             discord_as_kick: false,
             secure_accounts: Vec::new(),
             recent_emoji: Vec::new(),
+            analytics_off: false,
+            analytics_id: String::new(),
+            analytics_notice_seen: false,
         }
     }
 }

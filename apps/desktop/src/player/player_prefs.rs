@@ -347,12 +347,28 @@ pub fn update_soon(change: impl FnOnce(&mut PlayerPrefs)) {
 }
 
 pub fn update(change: impl FnOnce(&mut PlayerPrefs)) {
-    let saved = {
+    let (before, saved) = {
         let mut prefs = PREFS.write().unwrap_or_else(|e| e.into_inner());
+        let before = (prefs.speed, prefs.captions, prefs.translate);
         change(&mut prefs);
-        prefs.clone()
+        (before, prefs.clone())
     };
+    count_features(before, &saved);
     save(&saved);
+}
+
+/// Usage counts for player features turned on, named as on Android.
+fn count_features((speed, captions, translate): (f64, bool, bool), now: &PlayerPrefs) {
+    use crate::system::analytics::feature;
+    if (now.speed - speed).abs() > 1e-3 {
+        feature(format!("playback_speed_{}x", now.speed));
+    }
+    if now.captions && !captions {
+        feature("captions_on");
+    }
+    if now.translate && !translate {
+        feature("translate_on");
+    }
 }
 
 fn save(saved: &PlayerPrefs) {

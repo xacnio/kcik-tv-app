@@ -101,6 +101,7 @@ pub struct PopOut {
 
 /// Opens the window for `source`, above the others in the bottom-right corner of the screen.
 pub fn open(source: Source, root: WeakEntity<Root>, cx: &mut App) -> Option<AnyWindowHandle> {
+    crate::system::analytics::event("popout_player");
     // The picture's shape (16:9), which resizing keeps.
     let window_size = size(px(480.), px(270.));
     let bounds = match cx.primary_display() {

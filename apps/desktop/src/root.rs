@@ -385,6 +385,8 @@ impl Root {
         } else if self.following.is_some() && self.following_left.is_none() {
             self.following_left = Some(std::time::Instant::now());
         }
+        crate::system::analytics::route(&route);
+        let was_watch = matches!(self.page, Page::Watch);
         let mut same_page = false;
         self.page = match route {
             Route::Home => Page::Home(self.home.clone()),
@@ -449,6 +451,10 @@ impl Root {
         };
         if !same_page {
             self.page_gen += 1;
+        }
+        // The live stream went on in the mini player.
+        if was_watch && !matches!(self.page, Page::Watch) && self.watching.is_some() {
+            crate::system::analytics::event("mini_player_used");
         }
         // The new page claims the backdrop's picture while it renders, or the aurora comes back.
         crate::ui::backdrop::page_changed();

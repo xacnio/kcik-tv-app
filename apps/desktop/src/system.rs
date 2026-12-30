@@ -1,6 +1,7 @@
 //! App and OS plumbing: files, settings on disk, the language, the tray, launching, updates and
 //! the services that run in the background.
 
+pub(crate) mod analytics;
 pub(crate) mod assets;
 pub(crate) mod background;
 pub(crate) mod discord;

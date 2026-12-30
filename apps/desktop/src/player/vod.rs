@@ -1304,6 +1304,7 @@ impl VodPage {
         self.audio_only = false;
         self.max_height = height;
         settings::update(|s| s.max_height = height);
+        crate::system::analytics::feature(if height == 0 { "quality_auto".to_string() } else { format!("quality_{height}p") });
         let at = self.position();
         self.start(Some(at), cx);
     }

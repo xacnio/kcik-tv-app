@@ -194,6 +194,7 @@ fn main() {
 /// Background services that start once the app lock is passed.
 pub(crate) fn start_services(cx: &mut App) {
     system::updater::start(cx);
+    system::analytics::start(cx);
     system::golive::start(cx);
     chat::chats::start(cx);
     chat::secure::start(cx);

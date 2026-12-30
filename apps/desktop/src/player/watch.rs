@@ -1782,6 +1782,9 @@ impl Watch {
     }
 
     fn set_audio_only(&mut self, on: bool, cx: &mut Context<Self>) {
+        if on {
+            crate::system::analytics::feature("quality_audio_only");
+        }
         player_prefs::update(|p| p.audio_only = on);
         self.audio_only = on;
         self.go_live(cx);
@@ -1868,6 +1871,7 @@ impl Watch {
 
     fn set_quality(&mut self, height: i32, cx: &mut Context<Self>) {
         settings::update(|s| s.max_height = height);
+        crate::system::analytics::feature(if height == 0 { "quality_auto".to_string() } else { format!("quality_{height}p") });
         // Dynamic quality: the playing stream moves to it from its next segment, the picture going on.
         let playing_live = self.phase == Phase::Live
             && self.player.is_some()

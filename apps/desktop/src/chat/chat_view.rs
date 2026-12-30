@@ -3396,6 +3396,7 @@ impl ChatPanel {
         message_ref: String,
         cx: &mut Context<Self>,
     ) {
+        crate::system::analytics::event("chat_message_sent");
         let body = text.clone();
         let r = message_ref.clone();
         self.act(
