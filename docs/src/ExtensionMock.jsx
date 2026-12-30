@@ -141,9 +141,9 @@ const MessengerScreen = () => (
   </div>
 );
 
-export default function ExtensionMock({ logo }) {
+export default function ExtensionMock({ logo, row }) {
   return (
-    <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start sm:justify-center lg:justify-start">
+    <div className={row ? 'flex items-start gap-6' : 'flex flex-col items-center gap-6 sm:flex-row sm:items-start sm:justify-center lg:justify-start'}>
       <Frame label="Toolbar popup, Home">
         <HomeScreen logo={logo} />
       </Frame>

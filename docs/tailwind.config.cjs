@@ -7,7 +7,7 @@ module.exports = {
         // The green lives only in --brand (src/index.css); never write it here.
         brand: 'var(--brand)',
         'brand-ink': 'var(--brand-ink)',
-        page: '#0B0C0E',
+        page: '#050505',
         muted: '#8C9099',
         soft: 'rgba(255,255,255,.78)',
         surface: 'rgba(255,255,255,.045)',

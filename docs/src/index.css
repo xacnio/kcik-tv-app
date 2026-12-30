@@ -9,12 +9,16 @@
   font-display: swap;
 }
 
-/* The brand green is defined here and only here. Tints are mixed from it. */
+/* The brand green is defined here and only here. Tints are mixed from it.
+   The rest follows the apps' liquid-glass kit (apps/desktop/src/ui/theme.rs): a near-black base, faint
+   white clouds, glass with a light top rim, flat green for the one primary action. */
 :root {
   --brand: #53FC18;
-  --brand-ink: #0B0C0E;
-  --brand-soft: color-mix(in srgb, var(--brand) 12%, transparent);
-  --brand-line: color-mix(in srgb, var(--brand) 35%, transparent);
+  --brand-ink: #0D0D0D;
+  --brand-soft: color-mix(in srgb, var(--brand) 14%, transparent);
+  --brand-line: color-mix(in srgb, var(--brand) 40%, transparent);
+  --base: #050505;
+  --live: #EB0400;
   color-scheme: dark;
 }
 
@@ -41,16 +45,68 @@
 }
 
 @layer components {
-  /* Flat surface: faint fill, hairline border. */
-  .panel {
-    @apply rounded-2xl border border-line bg-surface;
+  /* The page backdrop: two soft white clouds on the base, like the apps' aurora. */
+  .aurora {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(620px 620px at 62% -6%, rgba(255, 255, 255, 0.06), transparent 70%),
+      radial-gradient(560px 560px at 4% 100%, rgba(255, 255, 255, 0.035), transparent 70%),
+      var(--base);
   }
 
-  /* Floating bars only: the one place with blur. */
-  .floating {
-    background: rgba(11, 12, 14, 0.72);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
-    backdrop-filter: blur(16px) saturate(140%);
+  /* Glass: a fill a little brighter at the top, a 1 px edge and a rim of light on the top edge. */
+  .glass {
+    position: relative;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.032));
+    border: 1px solid rgba(255, 255, 255, 0.085);
+  }
+
+  .glass::before,
+  .float::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 14px;
+    right: 14px;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  }
+
+  .glass-hover {
+    transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .glass-hover:hover {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.055));
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 6px 22px -6px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Floating panes (the nav, menus, the app windows): dark frosted glass with a deep shadow. */
+  .float {
+    position: relative;
+    background: linear-gradient(180deg, rgba(36, 36, 36, 0.78), rgba(23, 23, 23, 0.72));
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 36px -4px rgba(0, 0, 0, 0.45);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+  }
+
+  /* Kept for the privacy page and the release notes. */
+  .panel {
+    @apply rounded-[18px];
+    position: relative;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.028));
+    border: 1px solid rgba(255, 255, 255, 0.085);
+  }
+
+  .field {
+    background: rgba(0, 0, 0, 0.24);
+    border: 1px solid rgba(255, 255, 255, 0.085);
   }
 
   .btn {
@@ -67,11 +123,13 @@
   }
 
   .btn-quiet {
-    @apply border border-line bg-surface-hi text-white;
+    @apply text-white;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
+    border: 1px solid rgba(255, 255, 255, 0.1);
   }
 
   .btn-quiet:hover {
-    background: rgba(255, 255, 255, 0.11);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.08));
   }
 
   .tag {
@@ -84,7 +142,8 @@
   }
 
   .eyebrow {
-    @apply text-[12px] font-medium uppercase tracking-[0.08em] text-muted;
+    @apply text-[12px] font-semibold uppercase tracking-[0.12em];
+    color: var(--brand);
   }
 
   .link {
@@ -109,18 +168,34 @@
   .hide-scrollbar::-webkit-scrollbar {
     display: none;
   }
+
+  /* Fades a mock's lower edge into the page. */
+  .fade-bottom {
+    -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent);
+    mask-image: linear-gradient(180deg, #000 72%, transparent);
+  }
 }
 
 /* Subtle fade-in when a block enters the viewport. */
 .reveal {
   opacity: 0;
-  transform: translateY(8px);
-  transition: opacity 0.5s ease, transform 0.5s ease;
+  transform: translateY(10px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
 }
 
 .reveal.is-in {
   opacity: 1;
   transform: none;
+}
+
+/* The live dot pulses, nothing else moves on its own. */
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.live-dot {
+  animation: live-pulse 1.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -133,6 +208,10 @@
     transform: none;
     transition: none;
   }
+
+  .live-dot {
+    animation: none;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -141,11 +220,11 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #0B0C0E;
+  background: var(--base);
 }
 
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.12);
   border-radius: 5px;
-  border: 2px solid #0B0C0E;
+  border: 2px solid var(--base);
 }
