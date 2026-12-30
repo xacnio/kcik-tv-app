@@ -227,10 +227,10 @@ See the [Blerp Privacy Policy](https://blerp.com/privacy-policy).
 
 ## Proxy and WireGuard tunnel
 
-The Android and Windows apps can send Kick requests through a proxy you provide. This helps when Kick blocks content in your region.
+The Android and desktop apps can send their Kick requests through a proxy that you set up yourself, for example on a network that only allows connections through a proxy. It is off unless you configure it.
 
 - **Proxy types.** It can be a SOCKS5 or HTTP proxy, or a **WireGuard** configuration file that you import. The app runs WireGuard **inside the app only**, with no system VPN, network adapter or administrator rights.
-- **What goes through it.** Only requests to Kick's API (`kick.com`, `web.kick.com`, `search.kick.com`) go through it. By default these are only the requests Kick geo-blocks; you can choose all of them. Everything else connects directly.
+- **What goes through it.** Only requests to Kick's API (`kick.com`, `web.kick.com`, `search.kick.com`) can go through it. By default that is the channel, video and stream requests, plus requests that fail on a direct connection; you can choose to send all of them. Everything else connects directly.
 - **Who can see it.** Whoever runs that server can see which Kick addresses you contact and when. The contents stay protected by HTTPS.
 - **Your credentials.** Proxy passwords and WireGuard configurations, which contain a private key, are stored encrypted on your device and go to nobody but that server.
 
