@@ -6,6 +6,15 @@ on:
       - master
     paths:
       - 'docs/**'
+      - 'scripts/release/**'
+
+  # The site also serves the apps' update manifests (updates/*.json), made from the releases: deploy again when
+  # one changes. Releases made by the Android workflow (GITHUB_TOKEN) send no release event, so its run counts too.
+  release:
+    types: [published, edited, deleted, unpublished]
+  workflow_run:
+    workflows: ['Build and Release']
+    types: [completed]
 
   workflow_dispatch:
 
@@ -22,6 +31,7 @@ jobs:
   build:
     name: Build Landing Page
     runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
 
     steps:
       - name: Checkout Code
@@ -45,6 +55,12 @@ jobs:
       - name: Build
         working-directory: docs
         run: npm run build
+
+      - name: Update manifests
+        # Fails the deploy rather than serve the site without them; the apps then keep the last deployed ones.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/update_manifests.py docs/dist/updates
 
       - name: Copy Root Docs Assets
         run: |

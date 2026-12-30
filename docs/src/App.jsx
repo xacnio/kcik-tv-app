@@ -803,7 +803,7 @@ const isExtension = (a) => {
 const tagOf = (r) => (r.tag_name || '').trim().toLowerCase();
 const isDesktopTag = (r) => tagOf(r).startsWith('desktop-');
 const isExtensionTag = (r) => tagOf(r).startsWith('extension-');
-const isAndroidTag = (r) => tagOf(r).startsWith('v') || tagOf(r).startsWith('android-');
+const isAndroidTag = (r) => /^v\d/.test(tagOf(r)) || tagOf(r).startsWith('android-');
 
 // The newest release of one app that carries its file.
 const findAsset = (releases, ofApp, match) => {

@@ -22,6 +22,9 @@ pub const OWNER: &str = "xacnio";
 pub const REPO: &str = "kcik-tv-app";
 pub const REPO_URL: &str = "https://github.com/xacnio/kcik-tv-app";
 pub const RELEASES_URL: &str = "https://github.com/xacnio/kcik-tv-app/releases";
+/// The desktop releases, served with the site (scripts/release/update_manifests.py). GitHub's release list is the
+/// fallback when the site can't be reached.
+pub const MANIFEST_URL: &str = "https://xacnio.github.io/kcik-tv-app/updates/desktop.json";
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
 pub fn current_version() -> &'static str {
@@ -39,6 +42,13 @@ pub struct Release {
     pub draft: bool,
     pub published_at: Option<String>,
     pub assets: Vec<Asset>,
+}
+
+/// updates/desktop.json: the desktop releases in the shape of GitHub's release list.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Manifest {
+    releases: Vec<Release>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -270,14 +280,24 @@ pub fn check(cx: &mut App) {
     }
     cx.refresh_windows();
     let fetch = rt::spawn(async move {
-        let req = Endpoint::GetReleases {
-            owner: OWNER.into(),
-            repo: REPO.into(),
+        let manifest = rt::http()
+            .send(kciktv_core::http::Request::get(MANIFEST_URL).header("Accept", "application/json"))
+            .await
+            .and_then(|reply| reply.into_json::<Manifest>());
+        match manifest {
+            Ok(m) => Ok(m.releases),
+            Err(_) => {
+                log::info!("the update manifest is not reachable, asking GitHub");
+                let req = Endpoint::GetReleases {
+                    owner: OWNER.into(),
+                    repo: REPO.into(),
+                }
+                .request()
+                .header("Accept", "application/vnd.github+json")
+                .query("per_page", 30);
+                rt::http().send(req).await?.into_json::<Vec<Release>>()
+            }
         }
-        .request()
-        .header("Accept", "application/vnd.github+json")
-        .query("per_page", 30);
-        rt::http().send(req).await?.into_json::<Vec<Release>>()
     });
     cx.spawn(async move |cx| {
         let result = fetch.await;
@@ -918,5 +938,12 @@ mod tests {
         assert_eq!(tagged("desktop-v0.2.0-beta").version(), "0.2.0-beta");
         assert!(!tagged("v2.4.6-beta-4d98436").is_desktop());
         assert!(!tagged("extension-v0.2.0").is_desktop());
+        let m: Manifest = serde_json::from_str(
+            r#"{"schema":1,"app":"desktop","releases":[{"tag_name":"desktop-v0.2.0","body":"","assets":[
+                {"name":"KCIKTV_0.2.0_windows_x64.zip","browser_download_url":"https://x/y.zip","size":1,"digest":null}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(m.releases[0].version(), "0.2.0");
+        assert!(m.releases[0].desktop_asset().is_some());
     }
 }
