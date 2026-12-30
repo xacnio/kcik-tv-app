@@ -755,7 +755,7 @@ async fn toast_picture(name: String) -> Option<PathBuf> {
             h ^= *b as u64;
             h = h.wrapping_mul(0x100000001b3);
         }
-        let dir = dirs::cache_dir()?.join("KCIKTV").join("toasts");
+        let dir = dirs::cache_dir()?.join(crate::system::secret::app_dir_name()).join("toasts");
         let file = dir.join(format!("{h:016x}.png"));
         if file.exists() {
             return Some(file);

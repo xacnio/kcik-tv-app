@@ -24,6 +24,46 @@ pub const SEARCH_BASE: &str = "https://search.kick.com/";
 pub const GITHUB_BASE: &str = "https://api.github.com/";
 pub const BLERP_BASE: &str = "https://api.blerp.com/";
 
+/// A local stand-in for every outside server, for screenshots with made-up data (`scripts/demo`):
+/// `KCIKTV_DEMO_SERVER=http://127.0.0.1:8787`, or [`set_demo_server`]. Off unless set.
+static DEMO: std::sync::LazyLock<RwLock<Option<String>>> = std::sync::LazyLock::new(|| {
+    RwLock::new(std::env::var("KCIKTV_DEMO_SERVER").ok().and_then(|s| demo_base(&s)))
+});
+
+fn demo_base(base: &str) -> Option<String> {
+    let base = base.trim().trim_end_matches('/');
+    (!base.is_empty()).then(|| base.to_string())
+}
+
+/// Sends every request to the demo server at `base` (`None`: to the real servers again).
+pub fn set_demo_server(base: Option<String>) {
+    *DEMO.write().unwrap() = base.as_deref().and_then(demo_base);
+}
+
+pub fn demo_server() -> Option<String> {
+    DEMO.read().unwrap().clone()
+}
+
+/// Where `url` goes in demo mode: `<server>/h/<host><path>?<query>` (ws for sockets). `None` when demo mode is
+/// off or `url` is already on the demo server's host (any port).
+pub fn demo_target(url: &url::Url) -> Option<url::Url> {
+    let base = demo_server()?;
+    let server = url::Url::parse(&base).ok()?;
+    let host = url.host_str()?;
+    if server.host_str() == Some(host) {
+        return None;
+    }
+    let mut target = format!("{base}/h/{host}{}", url.path());
+    if let Some(query) = url.query() {
+        target.push('?');
+        target.push_str(query);
+    }
+    if matches!(url.scheme(), "ws" | "wss") {
+        target = target.replacen("http", "ws", 1);
+    }
+    url::Url::parse(&target).ok()
+}
+
 /// Only Kick's own hosts may go through the proxy; link previews and the like never do.
 const PROXY_ELIGIBLE_HOSTS: [&str; 3] = ["kick.com", "web.kick.com", "search.kick.com"];
 /// Paths Kick geo-blocks per channel or video: the default proxy scope. Other 403s (a gambling
@@ -499,7 +539,13 @@ impl HttpClient {
                 pairs.append_pair(k, v);
             }
         }
-        let client = if req.public_only {
+        let demo = demo_server().is_some();
+        if let Some(target) = demo_target(&url) {
+            url = target;
+        }
+        let client = if demo {
+            self.direct.clone()
+        } else if req.public_only {
             if !public_target(&url) {
                 return Err(Error::Config(format!("refused: {} is not a public address", url.host_str().unwrap_or(""))));
             }

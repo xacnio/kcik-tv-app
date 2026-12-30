@@ -860,7 +860,7 @@ mod kept {
     fn dir() -> Option<&'static PathBuf> {
         static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
         DIR.get_or_init(|| {
-            let dir = dirs::cache_dir()?.join("KCIKTV").join("pictures");
+            let dir = dirs::cache_dir()?.join(crate::system::secret::app_dir_name()).join("pictures");
             std::fs::create_dir_all(&dir).ok()?;
             prune(&dir);
             Some(dir)

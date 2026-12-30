@@ -4,8 +4,14 @@
 use std::path::{Path, PathBuf};
 
 /// `<config dir>/KCIKTV` (`%APPDATA%\KCIKTV` on Windows), created on demand.
+/// The folder name under the config and cache dirs. Demo mode (`KCIKTV_DEMO_SERVER`, made-up data for
+/// screenshots) keeps out of the real profile: its own accounts, settings and caches.
+pub fn app_dir_name() -> &'static str {
+    if kciktv_core::http::demo_server().is_some() { "KCIKTV-demo" } else { "KCIKTV" }
+}
+
 pub fn config_dir() -> Option<PathBuf> {
-    let dir = dirs::config_dir()?.join("KCIKTV");
+    let dir = dirs::config_dir()?.join(app_dir_name());
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
 }

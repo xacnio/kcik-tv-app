@@ -257,7 +257,7 @@ async fn avatar_file(url: &str, slug: &str) -> Option<std::path::PathBuf> {
     let image = image::load_from_memory(&reply.bytes)
         .ok()?
         .thumbnail(128, 128);
-    let dir = dirs::cache_dir()?.join("KCIKTV").join("avatars");
+    let dir = dirs::cache_dir()?.join(crate::system::secret::app_dir_name()).join("avatars");
     std::fs::create_dir_all(&dir).ok()?;
     let file = dir.join(format!("{slug}.png"));
     image
@@ -322,7 +322,7 @@ mod toast {
     /// The app icon as a file, for the notification header.
     fn app_icon_file() -> Option<std::path::PathBuf> {
         static ICON: &[u8] = include_bytes!("../../resources/app-icon.png");
-        let dir = dirs::cache_dir()?.join("KCIKTV");
+        let dir = dirs::cache_dir()?.join(crate::system::secret::app_dir_name());
         std::fs::create_dir_all(&dir).ok()?;
         let file = dir.join("app-icon.png");
         if std::fs::metadata(&file).map(|m| m.len() as usize).ok() != Some(ICON.len()) {

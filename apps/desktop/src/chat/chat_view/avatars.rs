@@ -61,7 +61,7 @@ struct State {
 }
 
 fn file() -> Option<std::path::PathBuf> {
-    let dir = dirs::cache_dir()?.join("KCIKTV");
+    let dir = dirs::cache_dir()?.join(crate::system::secret::app_dir_name());
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir.join(FILE))
 }

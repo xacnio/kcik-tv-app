@@ -1035,6 +1035,10 @@ class MobilePlayerActivity : FragmentActivity() {
         dev.xacnio.kciktv.shared.chats.ChatsHub.init(this)
         prefs = AppPreferences(this)
         dev.xacnio.kciktv.shared.data.api.RetrofitClient.refreshProxy(prefs)
+        // Debug builds in demo mode (scripts/demo): signed in as the made-up server's user.
+        if (dev.xacnio.kciktv.shared.data.api.RetrofitClient.demoMode && !prefs.isLoggedIn) {
+            prefs.saveAuth("demo", "demo_user", null, 1000L, "demo_user")
+        }
 
         // Lets floating emotes, combos and chat flush back off when hot; stream quality is untouched.
         dev.xacnio.kciktv.shared.util.ThermalMonitor.start(this)

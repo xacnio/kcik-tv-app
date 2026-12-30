@@ -38,7 +38,9 @@ object ThumbnailCacheHelper {
 private class CorePictureInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        if (request.method != "GET" || request.url.host !in CORE_HOSTS) return chain.proceed(request)
+        // In demo mode (debug builds, scripts/demo) every picture goes through the core, which sends it to the demo server.
+        val viaCore = request.url.host in CORE_HOSTS || dev.xacnio.kciktv.shared.data.api.RetrofitClient.demoMode
+        if (request.method != "GET" || !viaCore) return chain.proceed(request)
         val reply = try {
             runBlocking { uniffi.kciktv_mobile.fetchBytes(request.url.toString()) }
         } catch (e: Exception) {

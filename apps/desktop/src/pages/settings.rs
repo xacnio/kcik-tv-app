@@ -807,7 +807,7 @@ fn clear_cache(window: &mut Window, cx: &mut App) -> usize {
     let count = crate::ui::images::clear(window, cx);
     crate::player::seek_thumbs::clear(cx);
     crate::ui::backdrop::clear(cx);
-    if let Some(dir) = dirs::cache_dir().map(|d| d.join("KCIKTV").join("avatars")) {
+    if let Some(dir) = dirs::cache_dir().map(|d| d.join(crate::system::secret::app_dir_name()).join("avatars")) {
         if dir.exists() {
             if let Err(e) = std::fs::remove_dir_all(&dir) {
                 log::warn!("clearing the avatar cache failed: {e}");

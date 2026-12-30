@@ -1855,6 +1855,20 @@ pub fn restore(root: WeakEntity<Root>, cx: &mut App) {
         session::set(Some(token), user);
         validate(0, cx);
         cx.refresh_windows();
+    } else if kciktv_core::http::demo_server().is_some() {
+        // Demo mode (screenshots against a local made-up Kick): signed in as its made-up user.
+        const DEMO_TOKEN: &str = "demo";
+        let check = rt::spawn(async { rt::api().user_for_token(DEMO_TOKEN).await });
+        cx.spawn(async move |cx| {
+            if let Some(Ok(user)) = check.await {
+                if user.id.is_some() {
+                    let _ = cx.update(|cx| {
+                        crate::account::accounts::activate(DEMO_TOKEN, User::from_kick(&user), cx)
+                    });
+                }
+            }
+        })
+        .detach();
     }
 }
 

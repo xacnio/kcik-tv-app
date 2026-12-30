@@ -115,6 +115,10 @@ object RetrofitClient {
         }
     }
 
+    /** Debug builds talking to scripts/demo's server (see [demoServer]). */
+    var demoMode = false
+        private set
+
     init {
         // JDK SOCKS5 asks the default Authenticator for creds; scoped to the configured proxy's host/port.
         java.net.Authenticator.setDefault(object : java.net.Authenticator() {
@@ -129,6 +133,7 @@ object RetrofitClient {
         // The Rust core sends the API calls: its 401s reach onUnauthorized the same way.
         runCatching {
             uniffi.kciktv_mobile.initLogging(dev.xacnio.kciktv.BuildConfig.DEBUG)
+            if (dev.xacnio.kciktv.BuildConfig.DEBUG) demoServer()?.let { uniffi.kciktv_mobile.setDemoServer(it); demoMode = true }
             uniffi.kciktv_mobile.setSessionListener(object : uniffi.kciktv_mobile.SessionListener {
                 override fun onUnauthorized(authHeader: String?, url: String) {
                     if (dev.xacnio.kciktv.shared.data.mock.MockConfig.enabled) return
@@ -138,6 +143,15 @@ object RetrofitClient {
             })
         }.onFailure { android.util.Log.e("RetrofitClient", "Rust core unavailable", it) }
     }
+
+    /**
+     * Debug builds: `adb shell setprop debug.kciktv.demo http://10.0.2.2:8787` sends every request to
+     * scripts/demo's server (made-up channels for screenshots). Read once, at start.
+     */
+    private fun demoServer(): String? = runCatching {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
+            .invoke(null, "debug.kciktv.demo") as String
+    }.getOrNull()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
 
     /** Hands ProxyConfig to the Rust core, which routes the API calls. */
     private fun syncRustProxy() {

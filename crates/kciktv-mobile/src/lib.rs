@@ -45,6 +45,13 @@ pub fn set_proxy(settings: ProxySettings) -> Result<(), Error> {
     CLIENT.set_proxy(settings)
 }
 
+/// Screenshots with made-up data: every request goes to the demo server at `base` (`scripts/demo`); `None`
+/// turns it off.
+#[uniffi::export]
+pub fn set_demo_server(base: Option<String>) {
+    kciktv_core::http::set_demo_server(base);
+}
+
 /// One request to `url` through `settings`, on or off; the round trip in milliseconds.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn test_proxy(settings: ProxySettings, url: String) -> Result<u64, Error> {

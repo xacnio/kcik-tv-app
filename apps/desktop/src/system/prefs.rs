@@ -157,7 +157,7 @@ impl Default for Prefs {
 
 fn path() -> Option<PathBuf> {
     let base = dirs::config_dir().or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))?;
-    Some(base.join("KCIKTV").join("discovery.json"))
+    Some(base.join(crate::system::secret::app_dir_name()).join("discovery.json"))
 }
 
 /// The file existed at start: this install ran before.

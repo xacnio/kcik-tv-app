@@ -14,6 +14,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 pub(crate) async fn open(url: &str, extra_headers: &[(&str, &str)]) -> Result<Ws, String> {
     // Percent-encodes what OkHttp's HttpUrl would have.
     let url = url::Url::parse(url).map_err(|e| format!("{url}: {e}"))?;
+    let url = crate::http::demo_target(&url).unwrap_or(url);
     let mut req = url.as_str().into_client_request().map_err(|e| e.to_string())?;
     let headers = req.headers_mut();
     let defaults = [("User-Agent", USER_AGENT), ("Accept", "application/json")];
