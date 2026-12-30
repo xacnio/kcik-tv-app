@@ -221,11 +221,20 @@ impl ChatPrefs {
         self
     }
 
-    /// Whether `host` is a trusted domain or under one.
+    /// Whether `host` (as [`links::host`](crate::chat::chat_view::links::host) gives it) is a trusted domain
+    /// or under one.
     pub fn trusts(&self, host: &str) -> bool {
         let host = host.trim_start_matches("www.").to_lowercase();
+        if host.is_empty() {
+            return false;
+        }
         self.trusted_domains.iter().any(|d| {
+            // Typed in by hand: an IDN is compared as the punycode hosts are read as.
             let d = d.trim().trim_start_matches("www.").to_lowercase();
+            let d = url::Url::parse(&format!("https://{d}/"))
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_string))
+                .unwrap_or(d);
             !d.is_empty() && (host == d || host.ends_with(&format!(".{d}")))
         })
     }

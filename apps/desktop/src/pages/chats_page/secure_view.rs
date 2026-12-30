@@ -209,7 +209,7 @@ fn lock_tint(c: &ContactInfo) -> gpui::Rgba {
 
 /// A message on one line, its Kick emote tags as their names.
 fn one_line(text: &str) -> String {
-    emoji_picker::plain(text)
+    emoji_picker::plain(&clipped(text, 300))
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -2625,13 +2625,37 @@ impl ChatsPage {
 
 /// A message of at most this many emotes (and spaces) is drawn big, without a bubble.
 const BIG_EMOTES: usize = 3;
+/// The most of a message drawn (characters) and the most emotes drawn as pictures; a peer's message is
+/// one element per word, so a huge one would stall every frame.
+const MAX_SHOWN_CHARS: usize = 4000;
+const MAX_SHOWN_EMOTES: usize = 100;
+
+/// `text` cut to `max` characters, with an ellipsis when cut.
+fn clipped(text: &str, max: usize) -> std::borrow::Cow<'_, str> {
+    match text.char_indices().nth(max) {
+        Some((at, _)) => format!("{}…", &text[..at]).into(),
+        None => text.into(),
+    }
+}
 /// One sender's messages closer than this (seconds) are drawn as a group.
 const GROUP_GAP: u64 = 300;
 
 /// A message's text with Kick emote tags (`[emote:<id>:<name>]`) as pictures, `room` px kept free after the
 /// last word; also returns whether it's only a few emotes (drawn big).
 fn message_body(key: &str, text: &str, room: f32, cx: &mut gpui::App) -> (AnyElement, bool) {
-    let pieces = emoji_picker::pieces(text);
+    let text = clipped(text, MAX_SHOWN_CHARS);
+    let text = text.as_ref();
+    let mut pieces = emoji_picker::pieces(text);
+    // Past the cap, emotes show as their names.
+    for p in pieces
+        .iter_mut()
+        .filter(|p| matches!(p, Piece::Emote { .. }))
+        .skip(MAX_SHOWN_EMOTES)
+    {
+        if let Piece::Emote { name, .. } = *p {
+            *p = Piece::Text(name);
+        }
+    }
     let emotes = pieces
         .iter()
         .filter(|p| matches!(p, Piece::Emote { .. }))

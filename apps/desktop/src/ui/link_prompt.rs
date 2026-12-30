@@ -30,10 +30,32 @@ fn set(url: Option<String>, cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// `url` if it's http(s), else `None`. Links come from streamers, and `file:`, UNC, `javascript:` or protocol
-/// handlers (`ms-msdt:`, `search-ms:`, ...) would run through the OS shell.
+/// Invisible or direction-changing characters that make an address read as another (`evil.com/moc.elgoog`).
+fn is_hidden_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{FEFF}'
+    )
+}
+
+/// `url` if it's http(s), else `None`, normalized the way a browser reads it (WHATWG): host lower case and IDN
+/// as punycode, the rest percent-escaped, userinfo dropped. Links come from streamers, and `file:`, UNC,
+/// `javascript:` or protocol handlers (`ms-msdt:`, `search-ms:`, ...) would run through the OS shell.
 pub fn web_url(url: &str) -> Option<String> {
     let url = url.trim();
+    // A backslash is a slash to browsers but not to naive parsers: never let the two disagree.
+    if url
+        .chars()
+        .any(|c| c.is_control() || c == '\\' || is_hidden_format(c))
+    {
+        return None;
+    }
     let url = match url.split_once(':') {
         Some((scheme, rest))
             if !scheme.is_empty()
@@ -51,12 +73,14 @@ pub fn web_url(url: &str) -> Option<String> {
         }
         _ => format!("https://{url}"),
     };
-    let host = url.split_once("://")?.1;
-    let host = host.split(['/', '?', '#']).next().unwrap_or("");
-    if host.is_empty() || url.chars().any(|c| c.is_control() || c == '\\') {
+    let mut parsed = url::Url::parse(&url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none_or(str::is_empty) {
         return None;
     }
-    Some(url)
+    // `https://youtube.com@evil.com` reads as YouTube: no link here needs a sign-in in its address.
+    let _ = parsed.set_username("");
+    let _ = parsed.set_password(None);
+    Some(parsed.into())
 }
 
 pub fn ask(url: &str, cx: &mut App) {
@@ -191,7 +215,8 @@ pub fn preview_card(id: &'static str, url: &str, cx: &mut App) -> AnyElement {
                 .unwrap_or_else(|| links::host(url))
                 .into();
             let mut head = div().flex().items_center().gap(px(6.)).min_w_0();
-            if let Some(icon) = p.favicon.as_deref().and_then(|u| images::get(u, cx)) {
+            // The page's pictures are a stranger's: public addresses only, never SVG.
+            if let Some(icon) = p.favicon.as_deref().and_then(|u| images::get_untrusted(u, cx)) {
                 head = head.child(
                     img(icon)
                         .size(px(14.))
@@ -233,7 +258,7 @@ pub fn preview_card(id: &'static str, url: &str, cx: &mut App) -> AnyElement {
                 );
             }
             let mut card = frame().flex_row().items_start().gap(px(theme::S3));
-            if let Some(image) = p.image.as_deref().and_then(|u| images::get(u, cx)) {
+            if let Some(image) = p.image.as_deref().and_then(|u| images::get_untrusted(u, cx)) {
                 card = card.child(
                     div()
                         .flex_none()
@@ -399,7 +424,7 @@ mod tests {
             web_url("https://kick.com/x").as_deref(),
             Some("https://kick.com/x")
         );
-        assert_eq!(web_url("HTTP://a.com").as_deref(), Some("HTTP://a.com"));
+        assert_eq!(web_url("HTTP://a.com").as_deref(), Some("http://a.com/"));
         assert_eq!(
             web_url("www.a.com/b").as_deref(),
             Some("https://www.a.com/b")
@@ -407,6 +432,15 @@ mod tests {
         assert_eq!(
             web_url("a.com:8080/x").as_deref(),
             Some("https://a.com:8080/x")
+        );
+        // Shown as it will open: punycode host, escaped path, no userinfo.
+        assert_eq!(
+            web_url("https://пример.рф/путь?q=ü#ä").as_deref(),
+            Some("https://xn--e1afmkfd.xn--p1ai/%D0%BF%D1%83%D1%82%D1%8C?q=%C3%BC#%C3%A4")
+        );
+        assert_eq!(
+            web_url("https://youtube.com:x@evil.com/").as_deref(),
+            Some("https://evil.com/")
         );
         for bad in [
             "file:///C:/Windows/win.ini",
@@ -419,6 +453,12 @@ mod tests {
             "https:evil.com",
             "https://",
             "https://a.com/\\..",
+            "https://evil.com\\@youtube.com/",
+            "https://a.com/\u{202E}moc.elgoog",
+            "https://goo\u{200B}gle.com/",
+            "https://a.com/\u{2066}x",
+            "https://a.com/\u{FEFF}",
+            "https://a.com/\u{200F}",
         ] {
             assert_eq!(web_url(bad), None, "{bad}");
         }

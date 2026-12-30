@@ -399,6 +399,28 @@ fn is_blerp_domain(domain: &str) -> bool {
     d == "blerp.com" || d.ends_with(".blerp.com")
 }
 
+/// Sign-in pages the Blerp window may show: Kick's own sign-in (linking the account) offers these.
+#[cfg(any(windows, test))]
+const BLERP_SIGN_IN_HOSTS: [&str; 3] = ["accounts.google.com", "appleid.apple.com", "id.twitch.tv"];
+
+/// Where the Blerp window may go itself: Blerp, Kick and their sign-in pages, over https. It holds Kick's
+/// session and has no address bar, so anything else opens in the browser (after the usual prompt).
+#[cfg(any(windows, test))]
+fn blerp_may_open(url: &str) -> bool {
+    if url == "about:blank" {
+        return true;
+    }
+    url::Url::parse(url).is_ok_and(|u| {
+        u.scheme() == "https"
+            && u.host_str().is_some_and(|h| {
+                is_blerp_domain(h)
+                    || h == "kick.com"
+                    || h.ends_with(".kick.com")
+                    || BLERP_SIGN_IN_HOSTS.contains(&h)
+            })
+    })
+}
+
 /// A Kick token as its cookie holds it (`123|abc` → `123%7Cabc`).
 #[cfg(any(windows, test))]
 fn cookie_escape(value: &str) -> String {
@@ -1111,8 +1133,11 @@ mod imp {
     /// Chromium switches: wry's defaults plus no autoplay and muted. Kick webviews share one profile, so all use
     /// exactly these.
     const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=document-user-activation-required --mute-audio";
-    /// The Blerp window's: its sounds are meant to be heard (previews).
-    const BLERP_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+    /// The Blerp window's: its sounds are meant to be heard (previews). SmartScreen stays on there: it holds
+    /// Kick's session and shows no address.
+    const BLERP_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI";
+    /// Web extension panels': wry's defaults (they show their own files).
+    const EXT_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
     /// How often the Blerp window's cookies are read (so a sign-in is kept even if the app closes).
     const BLERP_POLL: Duration = Duration::from_secs(2);
     /// The Blerp popup's size (logical pixels).
@@ -1755,8 +1780,20 @@ mod imp {
                 .with_navigation_handler(|url| {
                     // Log where the window goes without the query: it may carry codes.
                     let bare = url.split(['?', '#']).next().unwrap_or("");
-                    log::info!("bridge: Blerp window -> {bare}");
-                    true
+                    if super::blerp_may_open(&url) {
+                        log::info!("bridge: Blerp window -> {bare}");
+                        return true;
+                    }
+                    log::info!("bridge: Blerp window: {bare} goes to the browser");
+                    crate::system::ext::web::open_outside(url);
+                    false
+                })
+                // Its own pages' pop-ups stay closed as before; others go to the browser.
+                .with_new_window_req_handler(|url, _| {
+                    if !super::blerp_may_open(&url) {
+                        crate::system::ext::web::open_outside(url);
+                    }
+                    wry::NewWindowResponse::Deny
                 })
                 .with_ipc_handler(move |req| {
                     if req.body().contains("\"kciktv-diag\"") {
@@ -1855,7 +1892,7 @@ mod imp {
             let id = open.id.clone();
             let entry = open.entry.trim_start_matches('/').to_string();
             let built = WebViewBuilder::new_with_web_context(context)
-                .with_additional_browser_args(BLERP_ARGS)
+                .with_additional_browser_args(EXT_ARGS)
                 .with_devtools(cfg!(debug_assertions))
                 .with_initialization_script_for_main_only(
                     EXT_BRIDGE_JS.replace("__CONTEXT__", &open.context),
@@ -2265,5 +2302,27 @@ mod tests {
         assert!(is_blerp_domain("api.blerp.com"));
         assert!(!is_blerp_domain("notblerp.com"));
         assert_eq!(cookie_escape("123|abc-_.~"), "123%7Cabc-_.~");
+        for ok in [
+            "about:blank",
+            "https://blerp.com/x/xqc",
+            "https://api.blerp.com/graphql",
+            "https://kick.com/",
+            "https://id.kick.com/oauth/authorize?x=1",
+            "https://accounts.google.com/o/oauth2",
+        ] {
+            assert!(blerp_may_open(ok), "{ok}");
+        }
+        for bad in [
+            "http://blerp.com/",
+            "https://evil.com/",
+            "https://blerp.com.evil.com/",
+            "https://evil.com\\@blerp.com/",
+            "https://kick.com@evil.com/",
+            "file:///C:/Windows/win.ini",
+            "data:text/html,x",
+            "javascript:alert(1)",
+        ] {
+            assert!(!blerp_may_open(bad), "{bad}");
+        }
     }
 }

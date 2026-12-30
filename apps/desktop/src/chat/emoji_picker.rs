@@ -77,26 +77,28 @@ pub enum Piece<'a> {
 }
 
 /// The emote tag at the start of `s` (`[emote:<digits>:<name>]`) and its length; a name has no brackets, spaces or colons.
+/// Looks at most 20 digits and 64 name characters ahead, so [`pieces`] stays linear on hostile text.
 fn tag_at(s: &str) -> Option<(u64, &str, usize)> {
     let rest = s.strip_prefix("[emote:")?;
-    let colon = rest.find(':')?;
+    let colon = rest.bytes().take(20).position(|b| b == b':')?;
     let digits = &rest[..colon];
-    if digits.is_empty() || digits.len() > 19 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let id: u64 = digits.parse().ok()?;
     let after = &rest[colon + 1..];
-    let close = after.find(']')?;
-    let name = &after[..close];
-    if name.is_empty()
-        || name.chars().count() > 64
-        || name
-            .chars()
-            .any(|c| c.is_whitespace() || matches!(c, '[' | ']' | ':'))
-    {
-        return None;
+    let mut close = None;
+    for (n, (i, c)) in after.char_indices().enumerate() {
+        if c == ']' {
+            close = Some(i);
+            break;
+        }
+        if n >= 64 || c.is_whitespace() || matches!(c, '[' | ':') {
+            return None;
+        }
     }
-    Some((id, name, "[emote:".len() + colon + 1 + close + 1))
+    let close = close.filter(|c| *c > 0)?;
+    Some((id, &after[..close], "[emote:".len() + colon + 1 + close + 1))
 }
 
 /// `text` split into text and Kick emote tags.
@@ -721,6 +723,17 @@ mod tests {
             assert_eq!(pieces(s), vec![Piece::Text(s)]);
         }
         assert_eq!(plain("a [emote:5:Wave] b"), "a Wave b");
+        // A 20-digit id or a 65-character name is too long.
+        assert_eq!(pieces("[emote:12345678901234567890:X]").len(), 1);
+        let long = format!("[emote:1:{}]", "a".repeat(65));
+        assert_eq!(pieces(&long), vec![Piece::Text(&long)]);
+        let max = format!("[emote:1:{}]", "a".repeat(64));
+        assert!(matches!(pieces(&max)[..], [Piece::Emote { id: 1, .. }]));
+        // Hostile text without closing brackets is read in linear time.
+        let hostile = "[emote:1:".repeat(200_000);
+        let started = std::time::Instant::now();
+        assert_eq!(pieces(&hostile).len(), 1);
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
         assert!(data().groups.len() == 9 && data().groups[0].key == "smileys");
     }
 }

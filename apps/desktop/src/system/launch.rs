@@ -158,7 +158,7 @@ fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
 }
 
 /// A channel or category slug: letters, digits, `_` and `-`.
-fn is_slug(s: &str) -> bool {
+pub(crate) fn is_slug(s: &str) -> bool {
     (1..=64).contains(&s.len())
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
@@ -312,7 +312,18 @@ mod pipe {
     use super::{Launch, push};
     use windows::Win32::Foundation::{
         CloseHandle, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_WRITE, GetLastError, HANDLE,
-        INVALID_HANDLE_VALUE,
+        HLOCAL, INVALID_HANDLE_VALUE, LocalFree,
+    };
+    use windows::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        SDDL_REVISION_1,
+    };
+    use windows::Win32::Security::{
+        EqualSid, GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY,
+        TOKEN_USER, TokenSessionId, TokenUser,
+    };
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::Storage::FileSystem::{
         CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_NONE,
@@ -323,36 +334,128 @@ mod pipe {
         PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, WaitNamedPipeW,
     };
     use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
-    use windows::core::HSTRING;
+    use windows::core::{HSTRING, PWSTR};
 
     /// A message is a JSON list of the arguments; anything longer isn't ours.
     const MAX: usize = 64 * 1024;
 
-    fn name() -> HSTRING {
-        let user: String = std::env::var("USERNAME")
-            .unwrap_or_default()
-            .chars()
-            .filter(|c| c.is_ascii_alphanumeric())
-            .collect();
+    /// A token's `TOKEN_USER` (its SID points into the buffer).
+    struct UserSid(Vec<u64>);
+
+    impl UserSid {
+        /// The user `process` runs as.
+        fn of(process: HANDLE) -> Option<UserSid> {
+            // SAFETY: the token is opened and closed here; the buffer is sized by the first call and
+            // 8-byte aligned for TOKEN_USER.
+            unsafe {
+                let mut token = HANDLE::default();
+                OpenProcessToken(process, TOKEN_QUERY, &mut token).ok()?;
+                let mut len = 0u32;
+                let _ = GetTokenInformation(token, TokenUser, None, 0, &mut len);
+                let mut buf = vec![0u64; (len as usize).div_ceil(8).max(1)];
+                let got = GetTokenInformation(
+                    token,
+                    TokenUser,
+                    Some(buf.as_mut_ptr().cast()),
+                    len,
+                    &mut len,
+                );
+                let _ = CloseHandle(token);
+                got.ok()?;
+                Some(UserSid(buf))
+            }
+        }
+
+        fn sid(&self) -> windows::Win32::Security::PSID {
+            // SAFETY: filled by GetTokenInformation(TokenUser) in `of`.
+            unsafe { (*(self.0.as_ptr() as *const TOKEN_USER)).User.Sid }
+        }
+
+        fn same(&self, other: &UserSid) -> bool {
+            // SAFETY: both SIDs are valid while their buffers live.
+            unsafe { EqualSid(self.sid(), other.sid()).is_ok() }
+        }
+
+        /// `S-1-5-21-…`
+        fn text(&self) -> Option<String> {
+            // SAFETY: the string is allocated by the call and freed here.
+            unsafe {
+                let mut s = PWSTR::null();
+                ConvertSidToStringSidW(self.sid(), &mut s).ok()?;
+                let text = s.to_string().ok();
+                let _ = LocalFree(Some(HLOCAL(s.0.cast())));
+                text
+            }
+        }
+    }
+
+    /// This process's user and Windows session.
+    fn me() -> Option<(UserSid, String, u32)> {
+        // SAFETY: the pseudo handle needs no closing; the token is closed here.
+        unsafe {
+            let user = UserSid::of(GetCurrentProcess())?;
+            let text = user.text()?;
+            let mut token = HANDLE::default();
+            OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
+            let mut session = 0u32;
+            let mut len = 0u32;
+            let got = GetTokenInformation(
+                token,
+                TokenSessionId,
+                Some((&mut session as *mut u32).cast()),
+                std::mem::size_of::<u32>() as u32,
+                &mut len,
+            );
+            let _ = CloseHandle(token);
+            got.ok()?;
+            Some((user, text, session))
+        }
+    }
+
+    /// Per user (SID, not the spoofable USERNAME) and per session, so another account or session can't hold it.
+    fn name() -> Option<HSTRING> {
+        let (_, sid, session) = me()?;
         let dev = if cfg!(debug_assertions) { "-dev" } else { "" };
-        HSTRING::from(format!(r"\\.\pipe\KCIKTV-{user}{dev}"))
+        Some(HSTRING::from(format!(r"\\.\pipe\KCIKTV-{session}-{sid}{dev}")))
     }
 
     /// Creates the pipe as its only instance (fails when another instance has it) and serves it on a thread.
-    /// The default security lets only this user (and admins) write to it.
+    /// Its DACL lets only this user open it.
     pub fn listen() -> bool {
-        // SAFETY: plain Win32 calls on a handle this function owns.
+        let (Some(name), Some((_, sid, _))) = (name(), me()) else {
+            return false;
+        };
+        // SAFETY: the descriptor is allocated by the conversion and freed after the pipe is made; the handle
+        // is this function's.
         let handle = unsafe {
-            CreateNamedPipeW(
-                &name(),
+            let mut sd = PSECURITY_DESCRIPTOR::default();
+            if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                &HSTRING::from(format!("D:P(A;;GA;;;{sid})")),
+                SDDL_REVISION_1,
+                &mut sd,
+                None,
+            )
+            .is_err()
+            {
+                return false;
+            }
+            let attributes = SECURITY_ATTRIBUTES {
+                nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+                lpSecurityDescriptor: sd.0,
+                bInheritHandle: false.into(),
+            };
+            let handle = CreateNamedPipeW(
+                &name,
                 PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
                 PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                 1,
                 0,
                 MAX as u32,
                 0,
-                None,
-            )
+                Some(&attributes),
+            );
+            let _ = LocalFree(Some(HLOCAL(sd.0)));
+            handle
         };
         if handle.is_invalid() || handle == INVALID_HANDLE_VALUE {
             return false;
@@ -399,12 +502,28 @@ mod pipe {
         }
     }
 
-    /// Sends `args` to the listening instance, letting it take the foreground; `false` when none answers.
+    /// Whether process `pid` runs as `me`.
+    fn runs_as(pid: u32, me: &UserSid) -> bool {
+        // SAFETY: the process handle is opened and closed here.
+        unsafe {
+            let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+                return false;
+            };
+            let theirs = UserSid::of(process);
+            let _ = CloseHandle(process);
+            theirs.is_some_and(|t| t.same(me))
+        }
+    }
+
+    /// Sends `args` to the listening instance, letting it take the foreground; `false` when none answers or the
+    /// pipe's server isn't this user's (then this one starts on its own).
     pub fn forward(args: &[String]) -> bool {
         let Ok(message) = serde_json::to_vec(args) else {
             return false;
         };
-        let name = name();
+        let (Some(name), Some((me, _, _))) = (name(), me()) else {
+            return false;
+        };
         for _ in 0..5 {
             // SAFETY: a handle this function opens and closes.
             unsafe {
@@ -419,9 +538,14 @@ mod pipe {
                 ) {
                     Ok(handle) => {
                         let mut pid = 0u32;
-                        if GetNamedPipeServerProcessId(handle, &mut pid).is_ok() {
-                            let _ = AllowSetForegroundWindow(pid);
+                        if GetNamedPipeServerProcessId(handle, &mut pid).is_err()
+                            || !runs_as(pid, &me)
+                        {
+                            log::warn!("launch pipe: held by another user's process; starting on our own");
+                            let _ = CloseHandle(handle);
+                            return false;
                         }
+                        let _ = AllowSetForegroundWindow(pid);
                         let sent = WriteFile(handle, Some(&message), None, None).is_ok();
                         let _ = CloseHandle(handle);
                         return sent;

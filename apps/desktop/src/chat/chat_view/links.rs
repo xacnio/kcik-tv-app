@@ -96,36 +96,42 @@ pub fn linkified(
     )
 }
 
-/// The host of a link, lower case and without `www.`.
-pub fn host(url: &str) -> String {
-    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = host.rsplit('@').next().unwrap_or(host);
-    let host = host.split(':').next().unwrap_or(host);
-    host.trim_start_matches("www.").to_ascii_lowercase()
+/// A link parsed the way a browser reads it (WHATWG: userinfo dropped, IDN as punycode), once it passes
+/// [`web_url`](crate::ui::link_prompt::web_url). Routing, trust and opening all use this one reading.
+fn parsed(url: &str) -> Option<url::Url> {
+    url::Url::parse(&crate::ui::link_prompt::web_url(url)?).ok()
 }
 
-fn is_kick(host: &str) -> bool {
-    host == "kick.com" || host.ends_with(".kick.com")
+fn host_of(url: &url::Url) -> String {
+    url.host_str()
+        .unwrap_or("")
+        .trim_end_matches('.')
+        .trim_start_matches("www.")
+        .to_ascii_lowercase()
+}
+
+/// The host of a link, lower case (punycode for IDN) and without `www.`; empty when it isn't a web link.
+pub fn host(url: &str) -> String {
+    parsed(url).map(|u| host_of(&u)).unwrap_or_default()
 }
 
 /// Where a Kick link leads in the app, if it's one the app shows.
 pub fn kick_route(url: &str) -> Option<Route> {
-    let host = host(url);
-    if !is_kick(&host) || (host != "kick.com" && host != "m.kick.com") {
+    let url = parsed(url)?;
+    let host = host_of(&url);
+    if host != "kick.com" && host != "m.kick.com" {
         return None;
     }
-    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
-    let after_host = rest.find('/').map(|i| &rest[i..]).unwrap_or("");
-    let (path, query) = after_host.split_once('?').unwrap_or((after_host, ""));
-    let path = path.split('#').next().unwrap_or("");
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    let clip_param = query
-        .split('&')
-        .filter_map(|kv| kv.split_once('='))
-        .find(|(k, _)| *k == "clip")
-        .map(|(_, v)| v.to_string())
-        .filter(|v| !v.is_empty());
+    let segments: Vec<&str> = url
+        .path_segments()
+        .map(|s| s.filter(|s| !s.is_empty()).collect())
+        .unwrap_or_default();
+    let param = |name: &str| {
+        url.query_pairs()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.into_owned())
+    };
+    let clip_param = param("clip").filter(|v| !v.is_empty());
     Some(match segments.as_slice() {
         [] => Route::Home,
         ["browse", ..] => Route::Browse,
@@ -137,16 +143,9 @@ pub fn kick_route(url: &str) -> Option<Route> {
             uuid: uuid.to_string(),
             channel_slug: String::new(),
         }),
-        ["search"] => {
-            let q = query
-                .split('&')
-                .filter_map(|kv| kv.split_once('='))
-                .find(|(k, _)| *k == "query")
-                .map(|(_, v)| v.replace('+', " "));
-            Route::Search {
-                query: q.unwrap_or_default(),
-            }
-        }
+        ["search"] => Route::Search {
+            query: param("query").unwrap_or_default(),
+        },
         [first, ..] if RESERVED.contains(&first.to_ascii_lowercase().as_str()) => return None,
         [slug, "videos", uuid, ..] => Route::Vod(VodTarget::Video {
             uuid: uuid.to_string(),
@@ -205,5 +204,38 @@ mod tests {
         assert_eq!(spans.len(), 2);
         assert_eq!(&rules[spans[0].0.clone()], "https://kick.com/rules");
         assert_eq!(spans[1].1, "https://www.example.org");
+    }
+
+    #[test]
+    fn hosts_are_read_like_a_browser() {
+        // A backslash is a slash to the browser: evil.com, never youtube.com.
+        assert_eq!(host("https://evil.com\\@youtube.com/"), "");
+        assert!(kick_route("https://evil.com\\@kick.com/xqc").is_none());
+        // Userinfo is not the host.
+        assert_eq!(host("https://youtube.com@evil.com/"), "evil.com");
+        assert_eq!(host("https://youtube.com:pw@evil.com:8080/x"), "evil.com");
+        assert!(kick_route("https://kick.com@evil.com/xqc").is_none());
+        assert_eq!(host("https://evil.com#@youtube.com"), "evil.com");
+        assert_eq!(host("https://evil.com?@youtube.com"), "evil.com");
+        // Case and trailing dots.
+        assert_eq!(host("HTTPS://WWW.YouTube.COM/x"), "youtube.com");
+        assert_eq!(host("https://youtube.com./x"), "youtube.com");
+        assert!(matches!(
+            kick_route("HTTPS://KICK.COM/xqc"),
+            Some(Route::Channel { slug }) if slug == "xqc"
+        ));
+        // IDN as punycode, so a look-alike never matches a trusted name.
+        assert_eq!(host("https://пример.рф/"), "xn--e1afmkfd.xn--p1ai");
+        assert!(host("https://yоutube.com/").starts_with("xn--"));
+        let prefs = crate::pages::settings::ChatPrefs::default();
+        assert!(!prefs.trusts(&host("https://yоutube.com/")));
+        assert!(!prefs.trusts(&host("https://evil.com\\@youtube.com/")));
+        // Not web links at all.
+        assert_eq!(host("javascript:alert(1)"), "");
+        assert!(kick_route("file:///kick.com/xqc").is_none());
+        assert!(matches!(
+            kick_route("https://kick.com/search?query=a+b%26c"),
+            Some(Route::Search { query }) if query == "a b&c"
+        ));
     }
 }

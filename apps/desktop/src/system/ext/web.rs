@@ -349,12 +349,16 @@ fn on_event(id: &str, event: crate::system::webview::ExtEvent) {
             }
             super::store::bump_view();
         }
-        crate::system::webview::ExtEvent::OpenUrl(url) => {
-            if url.starts_with("https://") || url.starts_with("http://") {
-                LINKS.lock().unwrap().push(url);
-                super::store::bump_view();
-            }
-        }
+        crate::system::webview::ExtEvent::OpenUrl(url) => open_outside(url),
+    }
+}
+
+/// A link to confirm with the viewer and open in the browser ([`take_links`]); callable from any thread (the
+/// browser thread's windows send theirs here).
+pub fn open_outside(url: String) {
+    if url.starts_with("https://") || url.starts_with("http://") {
+        LINKS.lock().unwrap().push(url);
+        super::store::bump_view();
     }
 }
 

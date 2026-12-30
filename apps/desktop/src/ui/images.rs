@@ -118,23 +118,213 @@ fn format_of(bytes: &[u8]) -> Option<ImageFormat> {
     }
 }
 
+/// Most bytes a picture may be (decoded body); past it the picture is broken.
+const MAX_PICTURE_BYTES: usize = 8 * 1024 * 1024;
+/// Largest side handed to GPUI: it decodes every frame to full-size RGBA.
+const MAX_SIDE: u32 = 4096;
+/// Most pixels over a GIF's frames (frames × canvas): GPUI keeps them all decoded (64 M px is 256 MB).
+const MAX_GIF_PIXELS: u64 = 64 * 1024 * 1024;
+/// Most pixels over an animated WebP's frames: [`frames`](crate::chat::chat_view::frames) shrinks each as it
+/// decodes and GPUI only decodes the first, so this bounds decoding time rather than memory.
+const MAX_WEBP_PIXELS: u64 = 256 * 1024 * 1024;
+
+/// Hosts whose SVGs are drawn: Kick's own and Blerp's CDN (streak art, badges, extension icons).
+fn svg_host_ok(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| {
+        u.scheme() == "https"
+            && u.host_str().is_some_and(|h| {
+                h == "kick.com" || h.ends_with(".kick.com") || h == "cdn.blerp.com"
+            })
+    })
+}
+
+/// An SVG with nothing pointing outside it. GPUI's usvg reads `<image href>` from disk or a UNC path (Windows
+/// would send the user's NTLM hash to that host), so anything that may reference elsewhere is refused.
+fn svg_self_contained(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let lower = text.to_ascii_lowercase();
+    const REFUSED: [&str; 6] = [
+        "<image",
+        "<feimage",
+        "<!entity",
+        "<foreignobject",
+        "@import",
+        "<script",
+    ];
+    if REFUSED.iter().any(|t| lower.contains(t)) {
+        return false;
+    }
+    // `href=`, `xlink:href=`, any prefix's `:href=` and `url(` must name something in the file (`#id`).
+    let points_inside = |marker: &str, needs_eq: bool| {
+        let b = lower.as_bytes();
+        let skip_ws = |i: &mut usize| {
+            while *i < b.len() && b[*i].is_ascii_whitespace() {
+                *i += 1;
+            }
+        };
+        let mut from = 0;
+        while let Some(at) = lower[from..].find(marker) {
+            let mut i = from + at + marker.len();
+            from = i;
+            if needs_eq {
+                skip_ws(&mut i);
+                if b.get(i) != Some(&b'=') {
+                    continue;
+                }
+                i += 1;
+            }
+            skip_ws(&mut i);
+            if matches!(b.get(i), Some(b'"' | b'\'')) {
+                i += 1;
+                skip_ws(&mut i);
+            }
+            if b.get(i) != Some(&b'#') {
+                return false;
+            }
+        }
+        true
+    };
+    points_inside("href", true) && points_inside("url(", false)
+}
+
+/// The size an SVG draws at (GPUI renders remote ones at scale 1), read without resolving any reference.
+fn svg_size(bytes: &[u8]) -> Option<(f32, f32)> {
+    let options = usvg::Options {
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _| None),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..Default::default()
+    };
+    let size = usvg::Tree::from_data(bytes, &options).ok()?.size();
+    Some((size.width(), size.height()))
+}
+
+/// Width and height from a BMP header (the `image` build here has no BMP decoder).
+fn bmp_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    let w = i32::from_le_bytes(bytes.get(18..22)?.try_into().ok()?);
+    let h = i32::from_le_bytes(bytes.get(22..26)?.try_into().ok()?);
+    Some((w.unsigned_abs(), h.unsigned_abs())).filter(|(w, h)| *w > 0 && *h > 0)
+}
+
+/// The pixels a GIF decodes to (each frame a full canvas, or its own size if larger), found by walking its
+/// blocks without decoding; `None` when over [`MAX_GIF_PIXELS`] or a frame is over [`MAX_SIDE`].
+fn gif_pixels(bytes: &[u8]) -> Option<u64> {
+    let le = |i: usize| -> Option<u32> {
+        Some(u16::from_le_bytes([*bytes.get(i)?, *bytes.get(i + 1)?]) as u32)
+    };
+    let canvas = le(6)? as u64 * le(8)? as u64;
+    let table = |packed: u8| {
+        if packed & 0x80 != 0 {
+            3usize << ((packed & 7) + 1)
+        } else {
+            0
+        }
+    };
+    let sub_blocks = |mut i: usize| -> Option<usize> {
+        loop {
+            let len = *bytes.get(i)? as usize;
+            i += 1 + len;
+            if len == 0 {
+                return Some(i);
+            }
+        }
+    };
+    let mut i = 13 + table(*bytes.get(10)?);
+    let mut total = 0u64;
+    loop {
+        match bytes.get(i) {
+            // The trailer, a file cut short or junk: the decoder stops there too.
+            Some(0x21) => i = sub_blocks(i + 2)?,
+            Some(0x2c) => {
+                let (w, h) = (le(i + 5)?, le(i + 7)?);
+                if w > MAX_SIDE || h > MAX_SIDE {
+                    return None;
+                }
+                total += canvas.max(w as u64 * h as u64);
+                if total > MAX_GIF_PIXELS {
+                    return None;
+                }
+                i += 10 + table(*bytes.get(i + 9)?);
+                // The LZW code size, then the data.
+                i = sub_blocks(i + 1)?;
+            }
+            _ => return Some(total),
+        }
+    }
+}
+
+/// An animated WebP's frame count (`ANMF` chunks); 1 for a still one.
+fn webp_frames(bytes: &[u8]) -> u64 {
+    let mut frames = 0u64;
+    let mut i = 12usize;
+    while let (Some(fourcc), Some(len)) = (bytes.get(i..i + 4), bytes.get(i + 4..i + 8)) {
+        if fourcc == b"ANMF" {
+            frames += 1;
+        }
+        let len = u32::from_le_bytes([len[0], len[1], len[2], len[3]]) as usize;
+        i = i.saturating_add(8).saturating_add(len).saturating_add(len & 1);
+    }
+    frames.max(1)
+}
+
+/// The format to hand GPUI the picture as, if it is safe to: a known format, not too large in pixels or
+/// frames, and SVG only from [`svg_host_ok`] hosts (never `untrusted`) and [`svg_self_contained`].
+fn accept(url: &str, bytes: &[u8], untrusted: bool) -> Option<ImageFormat> {
+    let format = format_of(bytes)?;
+    let fits = |(w, h): (u32, u32)| w <= MAX_SIDE && h <= MAX_SIDE;
+    let ok = match format {
+        ImageFormat::Svg => {
+            !untrusted
+                && svg_host_ok(url)
+                && svg_self_contained(bytes)
+                && svg_size(bytes).is_some_and(|(w, h)| {
+                    w.is_finite() && h.is_finite() && w <= MAX_SIDE as f32 && h <= MAX_SIDE as f32
+                })
+        }
+        ImageFormat::Bmp => bmp_dimensions(bytes).is_some_and(fits),
+        ImageFormat::Gif => dimensions(bytes).is_some_and(fits) && gif_pixels(bytes).is_some(),
+        ImageFormat::Webp => dimensions(bytes).is_some_and(|(w, h)| {
+            fits((w, h)) && webp_frames(bytes) * w as u64 * h as u64 <= MAX_WEBP_PIXELS
+        }),
+        _ => dimensions(bytes).is_some_and(fits),
+    };
+    if !ok {
+        log::info!("images: refused a {format:?} picture ({} bytes)", bytes.len());
+    }
+    ok.then_some(format)
+}
+
 /// The picture at `url` if it has arrived; otherwise starts fetching it and redraws when it comes.
 pub fn get(url: &str, cx: &mut App) -> Option<Arc<Image>> {
-    get_with(url, false, cx)
+    get_with(url, false, false, cx)
 }
 
 /// [`get`] backed by a disk cache across runs (chat senders' pictures).
 pub fn get_kept(url: &str, cx: &mut App) -> Option<Arc<Image>> {
-    get_with(url, true, cx)
+    get_with(url, true, false, cx)
 }
 
-fn get_with(url: &str, keep: bool, cx: &mut App) -> Option<Arc<Image>> {
+/// [`get`] for a picture a stranger chose (a linked page's preview and icon): public addresses only, no SVG.
+pub fn get_untrusted(url: &str, cx: &mut App) -> Option<Arc<Image>> {
+    get_with(url, false, true, cx)
+}
+
+fn get_with(url: &str, keep: bool, untrusted: bool, cx: &mut App) -> Option<Arc<Image>> {
     if url.is_empty() {
         return None;
     }
+    // Kept apart from the same address fetched the trusted way.
+    let key = if untrusted {
+        format!("{url}#untrusted")
+    } else {
+        url.to_string()
+    };
     {
         let mut cache = CACHE.lock().unwrap();
-        let tries = match cache.get_mut(url) {
+        let tries = match cache.get_mut(&key) {
             Some(Slot::Ready(image, used)) => {
                 *used = Instant::now();
                 return Some(image.clone());
@@ -144,9 +334,9 @@ fn get_with(url: &str, keep: bool, cx: &mut App) -> Option<Arc<Image>> {
             Some(Slot::Failed { tries, .. }) => *tries,
             None => 0,
         };
-        cache.insert(url.to_string(), Slot::Loading);
+        cache.insert(key.clone(), Slot::Loading);
         drop(cache);
-        return fetch(url, tries, keep, cx);
+        return fetch(url, key, tries, keep, untrusted, cx);
     }
 }
 
@@ -548,14 +738,23 @@ pub fn failed(url: &str) -> bool {
     )
 }
 
-fn fetch(url: &str, tries: u32, keep: bool, cx: &mut App) -> Option<Arc<Image>> {
+fn fetch(
+    url: &str,
+    key: String,
+    tries: u32,
+    keep: bool,
+    untrusted: bool,
+    cx: &mut App,
+) -> Option<Arc<Image>> {
     let owned = url.to_string();
     let web = owned.starts_with("https://web.kick.com/");
     let fetch = crate::system::rt::spawn(async move {
         if keep {
-            if let Some(bytes) = kept::read(&owned).filter(|b| format_of(b).is_some()) {
-                let size = dimensions(&bytes);
-                return (owned, Some((200, bytes, size)));
+            if let Some(bytes) = kept::read(&owned) {
+                if let Some(format) = accept(&owned, &bytes, untrusted) {
+                    let size = dimensions(&bytes);
+                    return (key, Some((200, bytes, size, Some(format))));
+                }
             }
         }
         let _turn = if web {
@@ -566,26 +765,38 @@ fn fetch(url: &str, tries: u32, keep: bool, cx: &mut App) -> Option<Arc<Image>> 
         if web {
             web_turn().await;
         }
-        let request =
-            kciktv_core::http::Request::get(owned.clone()).header("Accept", "image/*,*/*");
+        let mut request = kciktv_core::http::Request::get(owned.clone())
+            .header("Accept", "image/*,*/*")
+            .max_body(MAX_PICTURE_BYTES);
+        if untrusted {
+            request = request.public_only();
+        }
         let reply = crate::system::rt::http().send_bytes(request).await;
         if web {
             let refused =
                 matches!(&reply, Ok(r) if r.status == 429 && format_of(&r.bytes).is_none());
             web_answered(refused);
         }
-        let reply = reply.ok().map(|r| {
-            let size = if (200..300).contains(&r.status) {
-                dimensions(&r.bytes)
-            } else {
-                None
-            };
-            if keep && (200..300).contains(&r.status) && format_of(&r.bytes).is_some() {
-                kept::write(&owned, &r.bytes);
+        let reply = match reply {
+            Ok(r) => {
+                let ok = (200..300).contains(&r.status);
+                // web.kick.com sometimes answers a thumbnail 429 with the picture itself in the body.
+                let format = if ok || r.status == 429 {
+                    accept(&owned, &r.bytes, untrusted)
+                } else {
+                    None
+                };
+                let size = format.and_then(|_| dimensions(&r.bytes));
+                if keep && ok && format.is_some() {
+                    kept::write(&owned, &r.bytes);
+                }
+                Some((r.status, r.bytes, size, format))
             }
-            (r.status, r.bytes, size)
-        });
-        (owned, reply)
+            // Network trouble is retried; too big or a refused address never is.
+            Err(kciktv_core::KickError::Network(_) | kciktv_core::KickError::Timeout) => None,
+            Err(_) => Some((0, Vec::new(), None, None)),
+        };
+        (key, reply)
     });
     cx.spawn(async move |cx| {
         let Some((url, reply)) = fetch.await else {
@@ -604,29 +815,17 @@ fn fetch(url: &str, tries: u32, keep: bool, cx: &mut App) -> Option<Arc<Image>> 
                 retry_at: Instant::now() + wait,
             }
         };
-        if let Some((_, _, Some(size))) = &reply {
+        if let Some((_, _, Some(size), _)) = &reply {
             SIZES.lock().unwrap().insert(url.clone(), *size);
         }
         let slot = match reply {
-            Some((status, bytes, _)) if (200..300).contains(&status) => match format_of(&bytes) {
-                Some(format) => {
-                    Slot::Ready(Arc::new(Image::from_bytes(format, bytes)), Instant::now())
-                }
-                None => Slot::Broken,
-            },
-            // web.kick.com sometimes answers a thumbnail 429 with the picture itself in the body: keep it.
-            Some((429, bytes, _))
-                if format_of(&bytes).is_some() && dimensions(&bytes).is_some() =>
+            Some((status, bytes, _, Some(format)))
+                if (200..300).contains(&status) || status == 429 =>
             {
-                Slot::Ready(
-                    Arc::new(Image::from_bytes(
-                        format_of(&bytes).expect("checked"),
-                        bytes,
-                    )),
-                    Instant::now(),
-                )
+                Slot::Ready(Arc::new(Image::from_bytes(format, bytes)), Instant::now())
             }
-            Some((status, _, _)) if status == 429 || status >= 500 => retry(tries),
+            Some((status, ..)) if (200..300).contains(&status) => Slot::Broken,
+            Some((status, ..)) if status == 429 || status >= 500 => retry(tries),
             Some(_) => Slot::Broken,
             None => retry(tries),
         };
@@ -736,6 +935,81 @@ mod kept {
 #[cfg(test)]
 mod shrink_tests {
     use super::*;
+
+    #[test]
+    fn remote_svgs_are_refused_unless_ours_and_self_contained() {
+        let plain = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><defs><linearGradient id="g"/></defs><rect fill="url(#g)" width="16" height="16"/><use href="#g"/></svg>"##;
+        let kick = "https://static.kick.com/gamification/streaks/a.svg";
+        assert_eq!(accept(kick, plain, false), Some(ImageFormat::Svg));
+        assert_eq!(
+            accept("https://cdn.blerp.com/x/beet.svg", plain, false),
+            Some(ImageFormat::Svg)
+        );
+        // A stranger's page, any other host, or a look-alike host.
+        assert_eq!(accept(kick, plain, true), None);
+        assert_eq!(accept("https://evil.com/a.svg", plain, false), None);
+        assert_eq!(accept("https://kick.com.evil.com/a.svg", plain, false), None);
+        assert_eq!(accept("http://static.kick.com/a.svg", plain, false), None);
+        for bad in [
+            r#"<svg xmlns="http://www.w3.org/2000/svg"><image href="\\host\share\x.png"/></svg>"#,
+            r#"<svg xmlns:x="http://www.w3.org/1999/xlink"><use x:href = 'file:///C:/a.svg#x'/></svg>"#,
+            r#"<svg><use xlink:href="&#92;&#92;host\a#x"/></svg>"#,
+            r#"<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x SYSTEM "file:///C:/x">]><svg>&x;</svg>"#,
+            r#"<svg><foreignObject><div/></foreignObject></svg>"#,
+            r#"<svg><filter><feImage href="https://evil.com/x.png"/></filter></svg>"#,
+            r#"<svg><rect fill="url( 'https://evil.com/x' )"/></svg>"#,
+            r#"<svg><style>@import url(x.css);</style></svg>"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="100000" height="100000"></svg>"#,
+        ] {
+            assert_eq!(accept(kick, bad.as_bytes(), false), None, "{bad}");
+        }
+    }
+
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        image::RgbaImage::new(w, h)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        bytes
+    }
+
+    /// A GIF of `frames` 1×1 frames on a `w`×`h` canvas (its blocks only, written by hand).
+    fn gif(w: u16, h: u16, frames: usize) -> Vec<u8> {
+        let mut b = b"GIF89a".to_vec();
+        b.extend_from_slice(&w.to_le_bytes());
+        b.extend_from_slice(&h.to_le_bytes());
+        b.extend_from_slice(&[0, 0, 0]);
+        for _ in 0..frames {
+            b.extend_from_slice(&[0x21, 0xf9, 4, 0, 0, 0, 0, 0]);
+            b.extend_from_slice(&[0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0]);
+            b.extend_from_slice(&[2, 2, 0x4c, 0x01, 0]);
+        }
+        b.push(0x3b);
+        b
+    }
+
+    #[test]
+    fn huge_pictures_are_refused() {
+        let url = "https://files.kick.com/emotes/1/fullsize";
+        assert_eq!(accept(url, &png(64, 64), false), Some(ImageFormat::Png));
+        assert_eq!(accept(url, &png(4097, 1), false), None);
+        assert_eq!(gif_pixels(&gif(100, 100, 3)), Some(30_000));
+        assert_eq!(accept(url, &gif(100, 100, 3), false), Some(ImageFormat::Gif));
+        // A 4096² canvas × 5 frames is 80 M px.
+        assert_eq!(gif_pixels(&gif(4096, 4096, 5)), None);
+        assert_eq!(accept(url, &gif(4096, 4096, 5), false), None);
+        assert_eq!(accept(url, &gif(5000, 10, 1), false), None);
+        let mut bmp = vec![0u8; 54];
+        bmp[..2].copy_from_slice(b"BM");
+        bmp[18..22].copy_from_slice(&5000i32.to_le_bytes());
+        bmp[22..26].copy_from_slice(&(-10i32).to_le_bytes());
+        assert_eq!(accept(url, &bmp, false), None);
+        bmp[18..22].copy_from_slice(&50i32.to_le_bytes());
+        assert_eq!(accept(url, &bmp, false), Some(ImageFormat::Bmp));
+    }
 
     #[test]
     fn a_big_badge_is_shrunk_without_dark_edges() {

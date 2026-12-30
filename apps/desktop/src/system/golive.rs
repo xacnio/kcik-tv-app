@@ -242,7 +242,13 @@ async fn show(slug: &str, name: &str, title: &str, category: &str, avatar_url: O
 
 /// The avatar saved as `<cache>/KCIKTV/avatars/<slug>.png` (notifications show local files only).
 async fn avatar_file(url: &str, slug: &str) -> Option<std::path::PathBuf> {
-    let request = kciktv_core::http::Request::get(url.to_string()).header("Accept", "image/*,*/*");
+    // The slug comes from the live feed and becomes a file name: no `..`, separators or drive letters.
+    if !crate::system::launch::is_slug(slug) {
+        return None;
+    }
+    let request = kciktv_core::http::Request::get(url.to_string())
+        .header("Accept", "image/*,*/*")
+        .max_body(8 * 1024 * 1024);
     let reply = rt::http()
         .send_bytes(request)
         .await

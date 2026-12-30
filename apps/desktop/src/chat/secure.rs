@@ -254,6 +254,31 @@ static WAKE_CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
         .ok()
 });
 
+/// A push address safe to post to: a public host name (no IP literal), never this machine or its network
+/// (the peer chooses it). The messenger filters these too; this is the last check before the request.
+async fn public_push_url(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url) else {
+        return false;
+    };
+    let Some(url::Host::Domain(host)) = parsed.host() else {
+        return false;
+    };
+    if !matches!(parsed.scheme(), "https" | "http") || !kciktv_core::http::is_public_host(host) {
+        return false;
+    }
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    match tokio::net::lookup_host((host, port)).await {
+        Ok(addrs) => {
+            let addrs: Vec<_> = addrs.collect();
+            !addrs.is_empty()
+                && addrs
+                    .iter()
+                    .all(|a| kciktv_core::http::is_public_ip(a.ip()))
+        }
+        Err(_) => false,
+    }
+}
+
 /// Wakes the peer's devices: "1" posted to each push address (fire and forget; addresses never logged).
 fn wake(urls: Vec<String>) {
     let Some(client) = WAKE_CLIENT.clone() else {
@@ -263,6 +288,10 @@ fn wake(urls: Vec<String>) {
     for url in urls {
         let client = client.clone();
         handle.spawn(async move {
+            if !public_push_url(&url).await {
+                log::debug!("secure: a push address was refused");
+                return;
+            }
             let sent = client
                 .post(url.as_str())
                 .header(reqwest::header::CONTENT_TYPE, "text/plain")
@@ -731,7 +760,9 @@ async fn toast_picture(name: String) -> Option<PathBuf> {
         if file.exists() {
             return Some(file);
         }
-        let request = kciktv_core::http::Request::get(url).header("Accept", "image/*,*/*");
+        let request = kciktv_core::http::Request::get(url)
+            .header("Accept", "image/*,*/*")
+            .max_body(8 * 1024 * 1024);
         let reply = rt::http().send_bytes(request).await.ok()?;
         if !(200..300).contains(&reply.status) {
             return None;

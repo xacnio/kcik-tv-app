@@ -237,8 +237,10 @@ pub struct ChatLine {
     pub reply_id: Option<String>,
     pub reply_who: SharedString,
     pub reply_tokens: Arc<[Token]>,
-    /// Mentions the signed-in user, or replies to them.
+    /// Mentions the signed-in user, or replies to a message of theirs received here.
     pub mention: bool,
+    /// What I wrote, when this answers a message of mine received here (see [`ChatLine::settle_reply`]).
+    pub reply_to_me: Option<SharedString>,
     pub deleted: bool,
     /// Removed by Kick's AI moderation, and the rules it broke (shown with the struck-out text).
     pub ai_moderated: bool,
@@ -284,14 +286,10 @@ impl ChatLine {
             .filter(|u| !u.is_empty());
         let sender = m.sender.as_ref();
         let reply = m.reply();
-        let mention = me.as_ref().is_some_and(|me| {
-            m.content.to_lowercase().contains(&format!("@{me}"))
-                || reply
-                    .as_ref()
-                    .and_then(|r| r.sender.as_ref())
-                    .and_then(|s| s.username.as_deref())
-                    .is_some_and(|u| u.to_lowercase() == *me)
-        });
+        // A reply's quoted sender is the replier's own claim: it only counts once settled (`settle_reply`).
+        let mention = me
+            .as_ref()
+            .is_some_and(|me| m.content.to_lowercase().contains(&format!("@{me}")));
         let name = sender
             .map(|s| s.display_name().to_string())
             .unwrap_or_default();
@@ -369,6 +367,19 @@ impl ChatLine {
             combo: 1,
             raw: Some(Arc::new(m.clone())),
             ..Default::default()
+        }
+    }
+
+    /// Kick's reply quote (`original_message`, `original_sender`) is whatever the replier's client sent, so it
+    /// may name anyone and say anything. With the answered message received here, its own sender and text
+    /// replace the quote, and only then may the reply count as one to me.
+    fn settle_reply(&mut self, original: Original) {
+        self.reply = Some(format!("@{}: {}", original.name, original.plain).into());
+        self.reply_who = original.name;
+        self.reply_tokens = original.tokens;
+        if original.mine {
+            self.mention = true;
+            self.reply_to_me = Some(original.plain);
         }
     }
 
@@ -562,6 +573,14 @@ impl Drop for JoinGuard {
 /// Whether a chat panel has `chatroom_id`'s chat open.
 pub(crate) fn joined(chatroom_id: i64) -> bool {
     JOINED.lock().unwrap().contains_key(&chatroom_id)
+}
+
+/// What a reply needs of the message it answers, from the copy received here.
+struct Original {
+    name: SharedString,
+    tokens: Arc<[Token]>,
+    plain: SharedString,
+    mine: bool,
 }
 
 /// What the chats list shows of a message: who, the text, when, and whether it is yours or mentions you.
@@ -2020,12 +2039,13 @@ impl ChatPanel {
                         panel.history_more = true;
                         let known: HashSet<String> =
                             panel.lines.iter().map(|l| l.id.clone()).collect();
-                        let older: Vec<ChatLine> = history
+                        let mut older: Vec<ChatLine> = history
                             .messages()
                             .iter()
                             .filter(|m| !known.contains(&m.id))
                             .map(ChatLine::from_message)
                             .collect();
+                        panel.settle_replies(&mut older);
                         for mut line in older.into_iter().rev() {
                             panel.seq += 1;
                             line.seq = panel.seq;
@@ -2118,7 +2138,7 @@ impl ChatPanel {
                             .find(|l| !l.notice && !l.id.is_empty())
                             .map(|l| l.ms)
                             .unwrap_or(i64::MAX);
-                        let older: Vec<ChatLine> = history
+                        let mut older: Vec<ChatLine> = history
                             .messages()
                             .iter()
                             .filter(|m| {
@@ -2127,6 +2147,7 @@ impl ChatPanel {
                             })
                             .map(ChatLine::from_message)
                             .collect();
+                        panel.settle_replies(&mut older);
                         // Nothing new, or the same cursor again: that was the start.
                         if older.is_empty() || next.is_none() || next == panel.history_cursor {
                             panel.history_more = false;
@@ -2847,6 +2868,31 @@ impl ChatPanel {
         }
     }
 
+    /// The message `line` answers, if received here (in `batch`, or the chat's lines).
+    fn original_of(&self, line: &ChatLine, batch: &[ChatLine]) -> Option<Original> {
+        let id = line.reply_id.as_deref()?;
+        let o = batch
+            .iter()
+            .find(|l| l.id == id)
+            .or_else(|| self.lines.iter().rev().find(|l| l.id == id).map(|l| l.as_ref()))
+            .or_else(|| self.held.iter().find(|(l, _)| l.id == id).map(|(l, _)| l))?;
+        Some(Original {
+            name: o.name.clone(),
+            tokens: o.tokens.clone(),
+            plain: o.plain.clone(),
+            mine: self.is_me(Some(o.sender_id), &o.name),
+        })
+    }
+
+    /// [`ChatLine::settle_reply`] for each reply in a history page, against the page and the chat's lines.
+    fn settle_replies(&self, batch: &mut [ChatLine]) {
+        for i in 0..batch.len() {
+            if let Some(original) = self.original_of(&batch[i], batch) {
+                batch[i].settle_reply(original);
+            }
+        }
+    }
+
     fn is_me(&self, id: Option<i64>, name: &str) -> bool {
         let Some(me) = session::user() else {
             return false;
@@ -2929,6 +2975,9 @@ impl ChatPanel {
                 // The echo of a message you sent: it takes the place of its local line.
                 if mine && self.confirm_local(&line) {
                     return;
+                }
+                if let Some(original) = self.original_of(&line, &[]) {
+                    line.settle_reply(original);
                 }
                 // Your name without "@".
                 if !line.mention && !mine && self.view.nick {
@@ -3670,20 +3719,11 @@ impl ChatPanel {
             }
             self.last_toast = Some(Instant::now());
             if prefs.mention_toast {
-                // A reply to you says so, with what you wrote.
-                let me = session::user().map(|u| u.username).unwrap_or_default();
+                // A reply to you says so, with what you wrote (as received here, not as the replier quoted it).
                 let original = line
-                    .raw
+                    .reply_to_me
                     .as_ref()
-                    .and_then(|m| m.reply())
-                    .filter(|r| {
-                        r.sender
-                            .as_ref()
-                            .and_then(|s| s.username.as_deref())
-                            .is_some_and(|u| !me.is_empty() && u.eq_ignore_ascii_case(&me))
-                    })
-                    .and_then(|r| r.content)
-                    .map(|c| line::plain(&kciktv_core::chat::tokenize_content(&c)))
+                    .map(|c| c.to_string())
                     .filter(|c| !c.trim().is_empty());
                 match original {
                     Some(original) => notify::toast_lines(
@@ -3734,6 +3774,7 @@ impl ChatPanel {
                             })
                             .map(ChatLine::from_message)
                             .collect();
+                        panel.settle_replies(&mut missed);
                         let n = missed.len();
                         for line in missed.iter_mut() {
                             panel.seq += 1;
@@ -4304,15 +4345,19 @@ impl ChatPanel {
 
     /// Opens a chat link: in the app for Kick pages, else in the browser (asking first unless trusted).
     fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
-        if let Some(route) = links::kick_route(url) {
+        // One reading of the link, the browser's: what is routed and trusted is exactly what opens.
+        let Some(url) = crate::ui::link_prompt::web_url(url) else {
+            return;
+        };
+        if let Some(route) = links::kick_route(&url) {
             go(&self.root, route, cx);
             return;
         }
-        if settings::get().chat.trusts(&links::host(url)) {
-            cx.open_url(url);
+        if settings::get().chat.trusts(&links::host(&url)) {
+            cx.open_url(&url);
         } else {
             // The window's prompt (over the page, not squeezed into the chat), with "always trust" for its site.
-            crate::ui::link_prompt::ask_from_chat(url, cx);
+            crate::ui::link_prompt::ask_from_chat(&url, cx);
         }
     }
 

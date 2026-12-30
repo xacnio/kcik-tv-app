@@ -24,6 +24,10 @@ gpui = { version = "=0.2.2", default-features = false }
 gpui-component = "=0.5.1"
 tokio.workspace = true
 urlencoding = "2"
+# Links read the way browsers read them (host checks before opening).
+url = "2"
+# Remote SVGs: their size, read before GPUI draws them (the version GPUI uses).
+usvg = { version = "0.45", default-features = false }
 serde_json.workspace = true
 log.workspace = true
 anyhow = "1"
@@ -92,8 +96,9 @@ windows = { version = "0.61", features = [
     "Media",
     "Win32_System_WinRT",
     "Win32_UI_Input_KeyboardAndMouse",
-    # Single instance: a second launch hands its arguments over a named pipe.
+    # Single instance: a second launch hands its arguments over a named pipe (only this user's, see launch.rs).
     "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
     "Win32_System_Pipes",
