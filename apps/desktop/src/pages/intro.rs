@@ -4,7 +4,7 @@
 use crate::root::Root;
 use gpui::{
     Bounds, BoxShadow, Context, Corners, DispatchPhase, HitboxBehavior, Hsla, MouseDownEvent,
-    Pixels, Render, Subscription, WeakEntity, Window, canvas, div, linear_color_stop,
+    PathBuilder, Pixels, Render, Subscription, WeakEntity, Window, canvas, div, linear_color_stop,
     linear_gradient, point, prelude::*, px, size,
 };
 use std::time::Instant;
@@ -19,41 +19,30 @@ const CLEAR: (f32, f32) = (3300., 4300.);
 const FADE: (f32, f32) = (3500., 4300.);
 const END: f32 = 4300.;
 
-/// The logo's K as rows of cells (columns 0-7, 9 rows), mirrored as in the app's icon.
-const ROWS: [(u8, u8); 9] = [
-    (5, 7),
-    (4, 7),
-    (3, 7),
-    (3, 6),
-    (3, 5),
-    (3, 6),
-    (3, 7),
-    (4, 7),
-    (5, 7),
+/// The logo's K (Black Ops One, mirrored as in the app's icon): its three pieces in units of the K's height,
+/// centred on the origin, y down.
+const K: [&[(f32, f32)]; 3] = [
+    &[(0.1059, 0.3583), (0.1059, -0.1277), (-0.1277, -0.5), (-0.4744, -0.5)],
+    &[(0.4902, 0.5), (0.4902, -0.5), (0.1571, -0.5), (0.1571, 0.5)],
+    &[(-0.13, 0.5), (-0.017, 0.2671), (-0.2144, -0.029), (-0.4902, 0.5)],
 ];
 
-fn filled(col: i32, row: i32) -> bool {
-    if !(0..9).contains(&row) || !(0..8).contains(&col) {
-        return false;
-    }
-    // Unmirrored, the stem is columns 0 to 2 and the arms `ROWS[row]`.
-    let c = 7 - col;
-    let (a, b) = ROWS[row as usize];
-    c <= 2 || (a as i32..=b as i32).contains(&c)
+fn extent(piece: &[(f32, f32)]) -> (f32, f32) {
+    piece.iter().fold((f32::MAX, f32::MIN), |(a, b), &(_, y)| (a.min(y), b.max(y)))
 }
 
-/// One row's runs of cells, mirrored: (first column, last column).
-fn runs(row: usize) -> Vec<(i32, i32)> {
-    let (a, b) = ROWS[row];
-    let unmirrored = if a == 3 {
-        vec![(0, b as i32)]
-    } else {
-        vec![(0, 2), (a as i32, b as i32)]
-    };
-    unmirrored
-        .into_iter()
-        .map(|(c0, c1)| (7 - c1, 7 - c0))
-        .collect()
+/// Where the row at `y` crosses a (convex) piece: its left and right x.
+fn crossing(piece: &[(f32, f32)], y: f32) -> Option<(f32, f32)> {
+    let mut xs = (f32::MAX, f32::MIN);
+    for (i, &(xa, ya)) in piece.iter().enumerate() {
+        let (xb, yb) = piece[(i + 1) % piece.len()];
+        if (ya - y) * (yb - y) > 0. || ya == yb {
+            continue;
+        }
+        let x = xa + (xb - xa) * (y - ya) / (yb - ya);
+        xs = (xs.0.min(x), xs.1.max(x));
+    }
+    (xs.0 <= xs.1).then_some(xs)
 }
 
 /// Whether the welcome is due at this start; marks it seen.
@@ -289,69 +278,69 @@ fn paint(bounds: Bounds<Pixels>, t: f32, window: &mut Window) {
         return;
     }
     let la = (rise * 1.4).min(1.) * on;
-    // Every edge on a device pixel and no overlaps, so nothing seams or shows through as it fades.
     let scale = window.scale_factor();
     let snap = |v: f32| (v * scale).round() / scale;
-    let cell = kh / 9.;
-    let (kx, ky0) = (cx - 4. * cell, ky - 4.5 * cell);
-    let xs: [f32; 9] = std::array::from_fn(|c| snap(kx + c as f32 * cell));
-    let ys: [f32; 10] = std::array::from_fn(|r| snap(ky0 + r as f32 * cell));
     let rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
         Bounds::new(point(px(x0), px(y0)), size(px(x1 - x0), px(y1 - y0)))
     };
-    let run_bounds = |row: usize, (c0, c1): (i32, i32)| {
-        rect(xs[c0 as usize], ys[row], xs[c1 as usize + 1], ys[row + 1])
-    };
-    // A faint glow cell by cell so the notches stay dark; gone before the logo fades so overlaps never show.
-    let glow = kh * (0.04 + 0.03 * flare);
-    let glow_a = 0.18 * la * (1. - ease_in_out(span(t, (FADE.0 - 300., FADE.0 + 100.))));
-    if glow_a > 0.002 {
-        for row in 0..9 {
-            for run in runs(row) {
-                let shadow = BoxShadow {
-                    color: rgba(83, 252, 24, glow_a),
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(glow),
-                    spread_radius: px(0.),
-                };
-                window.paint_shadows(run_bounds(row, run), Corners::default(), &[shadow]);
-            }
-        }
-    }
-    let height = ys[9] - ys[0];
-    for row in 0..9 {
-        let f0 = (ys[row] - ys[0]) / height;
-        let f1 = (ys[row + 1] - ys[0]) / height;
-        for run in runs(row) {
-            let fill = linear_gradient(
-                180.,
-                linear_color_stop(body_color(f0, la), 0.),
-                linear_color_stop(body_color(f1, la), 1.),
+    // A piece as a path, `grow` times larger around its own centre (the glow's layers).
+    let path = |piece: &[(f32, f32)], grow: f32| {
+        let n = piece.len() as f32;
+        let (mx, my) = piece.iter().fold((0., 0.), |(a, b), &(x, y)| (a + x / n, b + y / n));
+        let mut b = PathBuilder::fill();
+        for (i, &(x, y)) in piece.iter().enumerate() {
+            let at = point(
+                px(cx + (x + (x - mx) * grow) * kh),
+                px(ky + (y + (y - my) * grow) * kh),
             );
-            window.paint_quad(gpui::fill(run_bounds(row, run), fill));
-        }
-    }
-    // A bright rim along the top of every uncovered stretch of cells.
-    let rim = (kh * 0.014 * scale).round().max(1.) / scale;
-    for row in 0..9i32 {
-        let mut col = 0;
-        while col < 8 {
-            if filled(col, row) && !filled(col, row - 1) {
-                let first = col;
-                while col < 8 && filled(col, row) && !filled(col, row - 1) {
-                    col += 1;
-                }
-                let y = ys[row as usize];
-                window.paint_quad(gpui::fill(
-                    rect(xs[first as usize], y, xs[col as usize], y + rim),
-                    rgba(230, 255, 215, 0.4 * la),
-                ));
+            if i == 0 {
+                b.move_to(at);
             } else {
-                col += 1;
+                b.line_to(at);
+            }
+        }
+        b.close();
+        b.build().ok()
+    };
+    // A soft glow in a few widening layers; gone before the logo fades so overlaps never show.
+    let glow_a = (0.1 + 0.06 * flare)
+        * la
+        * (1. - ease_in_out(span(t, (FADE.0 - 300., FADE.0 + 100.))));
+    if glow_a > 0.002 {
+        for (grow, a) in [(0.34, 0.35), (0.2, 0.6), (0.1, 1.)] {
+            for piece in K {
+                if let Some(p) = path(piece, grow) {
+                    window.paint_path(p, rgba(83, 252, 24, glow_a * a));
+                }
             }
         }
     }
-    // A slanted light kept inside the logo, drawn one device row at a time so its edge is smooth, not stepped.
+    for piece in K {
+        let (top, bottom) = extent(piece);
+        let fill = linear_gradient(
+            180.,
+            linear_color_stop(body_color(top + 0.5, la), 0.),
+            linear_color_stop(body_color(bottom + 0.5, la), 1.),
+        );
+        if let Some(p) = path(piece, 0.) {
+            window.paint_path(p, fill);
+        }
+    }
+    // A bright rim along the flat tops.
+    let rim = (kh * 0.014 * scale).round().max(1.) / scale;
+    for piece in K {
+        let (top, _) = extent(piece);
+        let flat: Vec<f32> = piece.iter().filter(|p| p.1 == top).map(|p| p.0).collect();
+        if flat.len() == 2 {
+            let (l, r) = (flat[0].min(flat[1]), flat[0].max(flat[1]));
+            let y = snap(ky + top * kh);
+            window.paint_quad(gpui::fill(
+                rect(snap(cx + l * kh), y, snap(cx + r * kh), y + rim),
+                rgba(230, 255, 215, 0.4 * la),
+            ));
+        }
+    }
+    // A slanted light kept inside the logo, drawn one device row at a time so its edge is smooth.
     let sw = span(t, SWEEP);
     if sw > 0. && sw < 1. {
         let x = cx - kh + ease_in_out(sw) * kh * 2.;
@@ -359,27 +348,30 @@ fn paint(bounds: Bounds<Pixels>, t: f32, window: &mut Window) {
         let peak = 0.75 * la;
         let alpha_at = |xc: f32, at: f32| peak * (1. - (at - xc).abs() / half).max(0.);
         let line = 1. / scale;
-        for row in 0..9 {
-            let lines = ((ys[row + 1] - ys[row]) * scale).round() as i32;
-            for i in 0..lines {
-                let y = ys[row] + i as f32 * line;
-                let xc = snap(x - (y + line / 2. - ky) * 1.136);
-                for (c0, c1) in runs(row) {
-                    let (xa, xb) = (xs[c0 as usize], xs[c1 as usize + 1]);
-                    // The rising half, then the falling half, each cut to the run.
-                    for (l, r) in [(xc - half, xc), (xc, xc + half)] {
-                        let (l, r) = (l.max(xa), r.min(xb));
-                        if r - l > 0.01 {
-                            let fill = linear_gradient(
-                                90.,
-                                linear_color_stop(rgba(255, 255, 255, alpha_at(xc, l)), 0.),
-                                linear_color_stop(rgba(255, 255, 255, alpha_at(xc, r)), 1.),
-                            );
-                            window.paint_quad(gpui::fill(rect(l, y, r, y + line), fill));
-                        }
+        let (y_top, y_end) = (snap(ky - kh / 2.), snap(ky + kh / 2.));
+        let mut y = y_top;
+        while y < y_end {
+            let xc = snap(x - (y + line / 2. - ky) * 1.136);
+            let row = (y + line / 2. - ky) / kh;
+            for piece in K {
+                let Some((a, b)) = crossing(piece, row) else {
+                    continue;
+                };
+                let (xa, xb) = (cx + a * kh, cx + b * kh);
+                // The rising half, then the falling half, each cut to the piece.
+                for (l, r) in [(xc - half, xc), (xc, xc + half)] {
+                    let (l, r) = (l.max(xa), r.min(xb));
+                    if r - l > 0.01 {
+                        let fill = linear_gradient(
+                            90.,
+                            linear_color_stop(rgba(255, 255, 255, alpha_at(xc, l)), 0.),
+                            linear_color_stop(rgba(255, 255, 255, alpha_at(xc, r)), 1.),
+                        );
+                        window.paint_quad(gpui::fill(rect(l, y, r, y + line), fill));
                     }
                 }
             }
+            y += line;
         }
     }
 }
