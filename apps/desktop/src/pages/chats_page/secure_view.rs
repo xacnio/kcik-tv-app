@@ -812,6 +812,47 @@ impl ChatsPage {
         cx.notify();
     }
 
+    /// The new chat box's private message: who the name is, then straight to the conversation.
+    pub(super) fn secure_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.adding {
+            return;
+        }
+        let name = super::typed_slug(&self.input.read(cx).value());
+        if name.is_empty() {
+            return;
+        }
+        // Not turned on yet: the encrypted messages page says how.
+        if secure::phase() != Phase::On {
+            self.add_open = false;
+            self.show(Shown::SecureHome, window, cx);
+            return;
+        }
+        self.adding = true;
+        self.add_error = None;
+        cx.notify();
+        let lookup = rt::spawn(secure::find(name));
+        cx.spawn_in(window, async move |this, cx| {
+            let found = lookup.await;
+            let _ = this.update_in(cx, |page, window, cx| {
+                page.adding = false;
+                match found {
+                    Some(Lookup::Found(c)) => {
+                        page.input.update(cx, |i, cx| i.set_value("", window, cx));
+                        page.add_open = false;
+                        page.show(Shown::Secure(c.identity), window, cx);
+                    }
+                    Some(Lookup::NotFound(name)) => {
+                        page.add_error = Some(tf("secure_not_found", &[&name]))
+                    }
+                    Some(Lookup::NoUser) => page.add_error = Some(t("secure_user_not_found")),
+                    Some(Lookup::Off) | None => page.add_error = Some(t("secure_open_failed")),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn secure_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.sec.find_busy {
             return;

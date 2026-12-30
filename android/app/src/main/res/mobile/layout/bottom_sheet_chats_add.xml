@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adds a channel's chat to the Chats list. -->
+<!-- A new chat: a private (encrypted) message to someone, or a channel's public chat for the Chats list. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -39,15 +39,36 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
             android:fontFamily="sans-serif-medium"
-            android:text="@string/chats_add"
+            android:text="@string/chats_new"
             android:textColor="#FFFFFF"
             android:textSize="17sp" />
     </LinearLayout>
 
+    <RadioGroup
+        android:id="@+id/chatsNewKind"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_segment_track"
+        android:checkedButton="@+id/chatsNewPrivate"
+        android:orientation="horizontal"
+        android:padding="4dp">
+
+        <RadioButton
+            android:id="@+id/chatsNewPrivate"
+            style="@style/KCIKTV.SegmentButton"
+            android:text="@string/chats_new_private" />
+
+        <RadioButton
+            android:id="@+id/chatsNewChannel"
+            style="@style/KCIKTV.SegmentButton"
+            android:text="@string/chats_new_channel" />
+    </RadioGroup>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="50dp"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="12dp"
         android:background="@drawable/bg_chats_field"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -60,7 +81,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@null"
-            android:hint="@string/chats_add_hint"
+            android:hint="@string/chats_new_private_hint"
             android:imeOptions="actionDone"
             android:importantForAutofill="no"
             android:inputType="textUri"
@@ -91,11 +112,22 @@
         android:visibility="gone"
         tools:visibility="visible" />
 
+    <!-- What the picked kind is: private and encrypted, or a public chat everyone reads. -->
+    <TextView
+        android:id="@+id/chatsAddDesc"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_marginTop="8dp"
+        android:text="@string/chats_new_private_desc"
+        android:textColor="#8C9099"
+        android:textSize="13sp" />
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/chatsAddConfirm"
         style="@style/Widget.KCIKTV.Button.Primary"
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:layout_marginTop="16dp"
-        android:text="@string/chats_add" />
+        android:text="@string/chats_new_write" />
 </LinearLayout>

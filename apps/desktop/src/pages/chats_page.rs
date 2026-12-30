@@ -61,6 +61,8 @@ pub struct ChatsPage {
     input: Entity<InputState>,
     adding: bool,
     add_error: Option<SharedString>,
+    /// The new chat box writes to someone privately (else it adds a channel's chat).
+    add_private: bool,
     sec: secure_view::SecureUi,
     _subscriptions: Vec<Subscription>,
 }
@@ -69,10 +71,16 @@ impl ChatsPage {
     pub fn new(root: WeakEntity<Root>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         PAGE.with(|p| *p.borrow_mut() = Some(cx.entity().downgrade()));
         let input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(t("chats_add_placeholder")));
+            cx.new(|cx| {
+                InputState::new(window, cx).placeholder(if session::signed_in() {
+                    t("chats_new_private_placeholder")
+                } else {
+                    t("chats_add_placeholder")
+                })
+            });
         let sub = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = event {
-                this.add(window, cx);
+                this.submit_new(window, cx);
             }
         });
         let (sec, mut subscriptions) = secure_view::SecureUi::new(window, cx);
@@ -86,6 +94,7 @@ impl ChatsPage {
             input,
             adding: false,
             add_error: None,
+            add_private: true,
             sec,
             _subscriptions: subscriptions,
         };
@@ -167,19 +176,36 @@ impl ChatsPage {
         cx.notify();
     }
 
+    /// Private messages need a Kick account; signed out the box only adds channels.
+    fn private_new(&self) -> bool {
+        self.add_private && session::signed_in()
+    }
+
+    fn set_new_kind(&mut self, private: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.add_private = private;
+        self.add_error = None;
+        let placeholder = if private { t("chats_new_private_placeholder") } else { t("chats_add_placeholder") };
+        self.input.update(cx, |i, cx| {
+            i.set_placeholder(placeholder, window, cx);
+            i.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    fn submit_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.private_new() {
+            self.secure_new(window, cx)
+        } else {
+            self.add(window, cx)
+        }
+    }
+
     /// Adds the typed channel (a name or a link to it).
     fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.adding {
             return;
         }
-        let typed = self.input.read(cx).value().trim().to_string();
-        let slug = typed
-            .trim_end_matches('/')
-            .rsplit('/')
-            .next()
-            .unwrap_or("")
-            .trim_start_matches('@')
-            .to_ascii_lowercase();
+        let slug = typed_slug(&self.input.read(cx).value());
         if slug.is_empty() {
             return;
         }
@@ -264,7 +290,7 @@ impl ChatsPage {
             )
             .when(session::signed_in(), |d| {
                 d.child(
-                    kit::icon_button("chats-secure", "lock", t("secure_title")).on_click(
+                    kit::icon_button("chats-secure", "settings", t("secure_title")).on_click(
                         cx.listener(|this, _: &ClickEvent, window, cx| {
                             this.show(Shown::SecureHome, window, cx)
                         }),
@@ -275,7 +301,7 @@ impl ChatsPage {
                 kit::icon_button(
                     "chats-add",
                     if self.add_open { "x" } else { "plus" },
-                    t("chats_add"),
+                    t("chats_new"),
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.add_open = !this.add_open;
@@ -286,60 +312,77 @@ impl ChatsPage {
                     cx.notify();
                 })),
             );
-        let add =
-            self.add_open.then(|| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(theme::S2))
-                    .px(px(theme::S4))
-                    .pb(px(theme::S3))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(theme::S2))
+        // A new chat: a private (encrypted) message to someone, or a channel's public chat.
+        let private = self.private_new();
+        let add = self.add_open.then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(theme::S2))
+                .px(px(theme::S4))
+                .pb(px(theme::S3))
+                .when(session::signed_in(), |d| {
+                    d.child(
+                        widgets::segmented()
+                            .w_full()
                             .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .h(px(34.))
-                                    .px(px(theme::S3))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(theme::R_MD))
-                                    .bg(theme::ink(0.05))
-                                    .border_1()
-                                    .border_color(theme::edge())
-                                    .child(Input::new(&self.input).appearance(false)),
+                                widgets::segment("chats-new-private", Some("lock"), t("chats_new_private"), private)
+                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                        this.set_new_kind(true, window, cx)
+                                    })),
                             )
-                            .child(if self.adding {
-                                widgets::busy_button("chats-add-go", t("chats_add_button"))
-                                    .into_any_element()
+                            .child(
+                                widgets::segment("chats-new-channel", Some("hash"), t("chats_new_channel"), !private)
+                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                        this.set_new_kind(false, window, cx)
+                                    })),
+                            ),
+                    )
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(theme::S2))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .h(px(34.))
+                                .px(px(theme::S3))
+                                .flex()
+                                .items_center()
+                                .rounded(px(theme::R_MD))
+                                .bg(theme::ink(0.05))
+                                .border_1()
+                                .border_color(theme::edge())
+                                .child(Input::new(&self.input).appearance(false)),
+                        )
+                        .child({
+                            let label = if private { t("chats_new_write") } else { t("chats_add_button") };
+                            if self.adding {
+                                widgets::busy_button("chats-add-go", label).into_any_element()
                             } else {
-                                widgets::primary_button_icon(
-                                    "chats-add-go",
-                                    None,
-                                    t("chats_add_button"),
-                                )
-                                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.add(window, cx)
-                                }))
-                                .into_any_element()
-                            }),
-                    )
-                    .children(
-                        self.add_error
-                            .clone()
-                            .map(|e| div().text_xs().text_color(theme::danger()).child(e)),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme::dim())
-                            .child(t("chats_add_hint")),
-                    )
-            });
+                                widgets::primary_button_icon("chats-add-go", None, label)
+                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                        this.submit_new(window, cx)
+                                    }))
+                                    .into_any_element()
+                            }
+                        }),
+                )
+                .children(
+                    self.add_error
+                        .clone()
+                        .map(|e| div().text_xs().text_color(theme::danger()).child(e)),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme::dim())
+                        .child(if private { t("chats_new_private_hint") } else { t("chats_add_hint") }),
+                )
+        });
         let mut items = div().flex().flex_col().px(px(theme::S2)).pb(px(theme::S3));
         items = items.child(
             self.row_frame(
@@ -380,7 +423,12 @@ impl ChatsPage {
         );
         // Encrypted messages: requests, then the conversations (or the way to turn them on).
         let conversations = secure::conversations();
-        for row in self.secure_rows(&conversations, cx) {
+        let secure_rows = self.secure_rows(&conversations, cx);
+        // Private (encrypted) and public (a channel's chat) apart, so nobody writes to one meaning the other.
+        if !secure_rows.is_empty() {
+            items = items.child(section_label(t("secure_title")));
+        }
+        for row in secure_rows {
             items = items.child(row);
         }
         if rooms.is_empty() && conversations.is_empty() {
@@ -392,6 +440,9 @@ impl ChatsPage {
                     .text_color(theme::muted())
                     .child(t("chats_empty")),
             );
+        }
+        if !rooms.is_empty() {
+            items = items.child(section_label(t("chats_section_channels")));
         }
         for room in &rooms {
             items = items.child(self.room_row(room, cx));
@@ -722,6 +773,31 @@ impl ChatsPage {
 }
 
 /// An unread count pill (accent for mentions).
+/// The channel in what was typed: a name, `@name` or a link to it.
+fn typed_slug(typed: &str) -> String {
+    typed
+        .trim()
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .trim_start_matches('@')
+        .to_ascii_lowercase()
+}
+
+/// A group's name in the list (encrypted messages, channel chats).
+fn section_label(text: SharedString) -> AnyElement {
+    div()
+        .px(px(theme::S2))
+        .pt(px(theme::S3))
+        .pb(px(theme::S1))
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme::dim())
+        .child(text)
+        .into_any_element()
+}
+
 fn count_badge(n: u32, accent: bool) -> AnyElement {
     let text = if n > 99 {
         "99+".to_string()

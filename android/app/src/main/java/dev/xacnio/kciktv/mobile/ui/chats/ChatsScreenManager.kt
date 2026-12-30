@@ -208,24 +208,75 @@ class ChatsScreenManager(private val activity: MobilePlayerActivity) {
 
         val input = view.findViewById<EditText>(R.id.chatsAddInput)
         val progress = view.findViewById<View>(R.id.chatsAddProgress)
-        val error = view.findViewById<View>(R.id.chatsAddError)
-        val confirm = view.findViewById<View>(R.id.chatsAddConfirm)
+        val error = view.findViewById<TextView>(R.id.chatsAddError)
+        val desc = view.findViewById<TextView>(R.id.chatsAddDesc)
+        val confirm = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.chatsAddConfirm)
+        val kind = view.findViewById<android.widget.RadioGroup>(R.id.chatsNewKind)
         var busy = false
+        // A private (encrypted) message needs a Kick account; signed out only channels are added.
+        val canPrivate = SecureMessaging.canEnable(activity)
+        var private = canPrivate
+
+        fun showKind() {
+            input.setHint(if (private) R.string.chats_new_private_hint else R.string.chats_add_hint)
+            desc.setText(if (private) R.string.chats_new_private_desc else R.string.chats_add_desc)
+            confirm.setText(if (private) R.string.chats_new_write else R.string.chats_add_button)
+            error.visibility = View.GONE
+        }
+        kind.visibility = if (canPrivate) View.VISIBLE else View.GONE
+        kind.check(if (private) R.id.chatsNewPrivate else R.id.chatsNewChannel)
+        kind.setOnCheckedChangeListener { _, id ->
+            private = id == R.id.chatsNewPrivate
+            showKind()
+        }
+        showKind()
+
+        fun fail(text: String) {
+            error.text = text
+            error.visibility = View.VISIBLE
+        }
 
         fun submit() {
             val text = input.text?.toString()?.trim().orEmpty()
             if (text.isEmpty() || busy) return
+            if (private && !SecureMessaging.isEnabled(activity)) {
+                // Not turned on yet: the encrypted messages sheet says how.
+                dialog.dismiss()
+                SecureInbox.show(activity)
+                return
+            }
             busy = true
             error.visibility = View.GONE
             progress.visibility = View.VISIBLE
             confirm.isEnabled = false
             activity.lifecycleScope.launch {
+                if (private) {
+                    // A name or a link to their channel.
+                    val name = text.trimEnd('/').substringAfterLast('/').removePrefix("@")
+                    val r = runCatching { SecureInbox.findUser(activity, name) }.getOrNull()
+                    busy = false
+                    progress.visibility = View.GONE
+                    confirm.isEnabled = true
+                    when (r) {
+                        is SecureInbox.Lookup.Found -> {
+                            dialog.dismiss()
+                            activity.secureChatScreen.open(r.contact)
+                        }
+                        is SecureInbox.Lookup.NoKcik -> fail(activity.getString(R.string.secure_not_found, r.name))
+                        SecureInbox.Lookup.NoUser -> fail(activity.getString(R.string.secure_user_not_found))
+                        SecureInbox.Lookup.Off, null -> {
+                            dialog.dismiss()
+                            SecureInbox.show(activity)
+                        }
+                    }
+                    return@launch
+                }
                 val room = runCatching { ChatsHub.lookup(text) }.getOrNull()
                 busy = false
                 progress.visibility = View.GONE
                 confirm.isEnabled = true
                 if (room == null) {
-                    error.visibility = View.VISIBLE
+                    fail(activity.getString(R.string.chats_add_not_found))
                     return@launch
                 }
                 ChatsHub.add(room)
@@ -344,6 +395,8 @@ class ChatsScreenManager(private val activity: MobilePlayerActivity) {
     }
 
     private sealed class Item {
+        /** A group's name: private (encrypted) apart from public (a channel's chat). */
+        class Header(val text: Int) : Item()
         class Secure(val c: uniffi.kciktv_mobile.SecureConversation) : Item()
         class Room(val room: ChatsHub.Room) : Item()
     }
@@ -352,14 +405,21 @@ class ChatsScreenManager(private val activity: MobilePlayerActivity) {
         SecureChatActions.show(activity, c.contact, inChat = false, changed = { refresh() })
     }
 
-    private inner class RoomsAdapter : RecyclerView.Adapter<RoomsAdapter.Holder>() {
+    private inner class RoomsAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         private var items: List<Item> = emptyList()
 
         @SuppressLint("NotifyDataSetChanged")
         fun submit(secure: List<uniffi.kciktv_mobile.SecureConversation>, rooms: List<ChatsHub.Room>) {
-            items = secure.map { Item.Secure(it) } + rooms.map { Item.Room(it) }
+            items = buildList {
+                if (secure.isNotEmpty()) add(Item.Header(R.string.secure_title))
+                secure.forEach { add(Item.Secure(it)) }
+                if (rooms.isNotEmpty()) add(Item.Header(R.string.chats_section_channels))
+                rooms.forEach { add(Item.Room(it)) }
+            }
             notifyDataSetChanged()
         }
+
+        private inner class HeaderHolder(val text: TextView) : RecyclerView.ViewHolder(text)
 
         inner class Holder(v: View) : RecyclerView.ViewHolder(v) {
             val avatar: ImageView = v.findViewById(R.id.chatRoomAvatar)
@@ -370,8 +430,20 @@ class ChatsScreenManager(private val activity: MobilePlayerActivity) {
             val badge: TextView = v.findViewById(R.id.chatRoomBadge)
         }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_chat_room, parent, false))
+        override fun getItemViewType(position: Int) = if (items[position] is Item.Header) 1 else 0
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
+            if (viewType == 1) {
+                HeaderHolder(TextView(parent.context).apply {
+                    layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    setPadding((16 * density).toInt(), (14 * density).toInt(), (16 * density).toInt(), (4 * density).toInt())
+                    textSize = 13f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(0xFF8C9099.toInt())
+                })
+            } else {
+                Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_chat_room, parent, false))
+            }
 
         override fun getItemCount() = items.size
 
@@ -446,8 +518,10 @@ class ChatsScreenManager(private val activity: MobilePlayerActivity) {
             }
         }
 
-        override fun onBindViewHolder(h: Holder, position: Int) {
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val item = items[position]
+            if (item is Item.Header) { (holder as HeaderHolder).text.setText(item.text); return }
+            val h = holder as Holder
             if (item is Item.Secure) { bindSecure(h, item.c); return }
             val room = (item as Item.Room).room
             val g = ChatsHub.glance(room.chatroomId)

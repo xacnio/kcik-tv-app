@@ -1666,6 +1666,15 @@
     <string name="chats_add_not_found">Chaîne introuvable</string>
     <string name="chats_added">Ajouté aux discussions</string>
     <string name="chats_add_to">Ajouter aux discussions</string>
+    <string name="chats_new">Nouvelle discussion</string>
+    <string name="chats_new_private">Message privé</string>
+    <string name="chats_new_channel">Chat de chaîne</string>
+    <string name="chats_new_write">Écrire</string>
+    <string name="chats_new_private_hint">Nom d’utilisateur Kick</string>
+    <string name="chats_new_private_desc">Chiffré de bout en bout : vous seuls pouvez le lire. L’autre personne doit avoir KCIKTV avec les messages chiffrés activés.</string>
+    <string name="chats_add_desc">Le chat public de la chaîne est suivi dans vos discussions. Ce que vous y écrivez, tout le monde le voit.</string>
+    <string name="chats_add_button">Ajouter</string>
+    <string name="chats_section_channels">Chats de chaînes</string>
     <string name="chats_empty_title">Aucune discussion</string>
     <string name="chats_empty_body">Ajoute des chaînes pour suivre leur chat ici sans ouvrir le live.</string>
     <string name="chats_remove">Retirer des discussions</string>

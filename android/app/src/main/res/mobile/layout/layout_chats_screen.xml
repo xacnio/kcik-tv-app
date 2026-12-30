@@ -62,7 +62,7 @@
                     android:layout_height="40dp"
                     android:background="@drawable/bg_glass_circle"
                     android:clickable="true"
-                    android:contentDescription="@string/chats_add"
+                    android:contentDescription="@string/chats_new"
                     android:focusable="true"
                     android:padding="9dp"
                     android:src="@drawable/ic_plus"

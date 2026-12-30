@@ -1666,6 +1666,15 @@
     <string name="chats_add_not_found">Channel not found</string>
     <string name="chats_added">Added to chats</string>
     <string name="chats_add_to">Add to chats</string>
+    <string name="chats_new">New chat</string>
+    <string name="chats_new_private">Private message</string>
+    <string name="chats_new_channel">Channel chat</string>
+    <string name="chats_new_write">Write</string>
+    <string name="chats_new_private_hint">Kick username</string>
+    <string name="chats_new_private_desc">End-to-end encrypted: only the two of you can read it. They need KCIKTV with encrypted messages on.</string>
+    <string name="chats_add_desc">Its public chat is followed in your chats. What you write there everyone sees.</string>
+    <string name="chats_add_button">Add</string>
+    <string name="chats_section_channels">Channel chats</string>
     <string name="chats_empty_title">No chats yet</string>
     <string name="chats_empty_body">Add channels to follow their chat here without opening the stream.</string>
     <string name="chats_remove">Remove from chats</string>

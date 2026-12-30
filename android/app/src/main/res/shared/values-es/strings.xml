@@ -1666,6 +1666,15 @@
     <string name="chats_add_not_found">Canal no encontrado</string>
     <string name="chats_added">Añadido a chats</string>
     <string name="chats_add_to">Añadir a chats</string>
+    <string name="chats_new">Nuevo chat</string>
+    <string name="chats_new_private">Mensaje privado</string>
+    <string name="chats_new_channel">Chat de canal</string>
+    <string name="chats_new_write">Escribir</string>
+    <string name="chats_new_private_hint">Nombre de usuario de Kick</string>
+    <string name="chats_new_private_desc">Cifrado de extremo a extremo: solo tú y esa persona podéis leerlo. Necesita KCIKTV con los mensajes cifrados activados.</string>
+    <string name="chats_add_desc">El chat público del canal se sigue en tus chats. Lo que escribas ahí lo ve todo el mundo.</string>
+    <string name="chats_add_button">Añadir</string>
+    <string name="chats_section_channels">Chats de canales</string>
     <string name="chats_empty_title">Aún no hay chats</string>
     <string name="chats_empty_body">Añade canales para seguir su chat aquí sin abrir el directo.</string>
     <string name="chats_remove">Quitar de chats</string>

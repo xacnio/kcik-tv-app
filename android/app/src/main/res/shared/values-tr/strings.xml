@@ -1666,6 +1666,15 @@
     <string name="chats_add_not_found">Kanal bulunamadı</string>
     <string name="chats_added">Sohbetlere eklendi</string>
     <string name="chats_add_to">Sohbetlere ekle</string>
+    <string name="chats_new">Yeni sohbet</string>
+    <string name="chats_new_private">Özel mesaj</string>
+    <string name="chats_new_channel">Kanal sohbeti</string>
+    <string name="chats_new_write">Yaz</string>
+    <string name="chats_new_private_hint">Kick kullanıcı adı</string>
+    <string name="chats_new_private_desc">Uçtan uca şifreli: yalnızca ikiniz okuyabilirsiniz. Karşı tarafta da KCIKTV\'de şifreli mesajlar açık olmalı.</string>
+    <string name="chats_add_desc">Kanalın herkese açık sohbeti sohbetlerinizde takip edilir. Oraya yazdığınızı herkes görür.</string>
+    <string name="chats_add_button">Ekle</string>
+    <string name="chats_section_channels">Kanal sohbetleri</string>
     <string name="chats_empty_title">Henüz sohbet yok</string>
     <string name="chats_empty_body">Yayını açmadan sohbetini buradan takip etmek istediğin kanalları ekle.</string>
     <string name="chats_remove">Sohbetlerden kaldır</string>

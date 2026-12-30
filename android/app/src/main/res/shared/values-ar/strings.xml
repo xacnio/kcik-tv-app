@@ -1666,6 +1666,15 @@
     <string name="chats_add_not_found">لم يتم العثور على القناة</string>
     <string name="chats_added">أضيفت إلى الدردشات</string>
     <string name="chats_add_to">أضف إلى الدردشات</string>
+    <string name="chats_new">دردشة جديدة</string>
+    <string name="chats_new_private">رسالة خاصة</string>
+    <string name="chats_new_channel">دردشة قناة</string>
+    <string name="chats_new_write">اكتب</string>
+    <string name="chats_new_private_hint">اسم المستخدم في Kick</string>
+    <string name="chats_new_private_desc">مشفّرة من طرف إلى طرف: لا يقرؤها أحد غيركما. يحتاج الطرف الآخر إلى KCIKTV مع تفعيل الرسائل المشفّرة.</string>
+    <string name="chats_add_desc">تتم متابعة الدردشة العامة للقناة في دردشاتك. ما تكتبه هناك يراه الجميع.</string>
+    <string name="chats_add_button">إضافة</string>
+    <string name="chats_section_channels">دردشات القنوات</string>
     <string name="chats_empty_title">لا توجد دردشات بعد</string>
     <string name="chats_empty_body">أضف قنوات لمتابعة دردشتها هنا دون فتح البث.</string>
     <string name="chats_remove">إزالة من الدردشات</string>
