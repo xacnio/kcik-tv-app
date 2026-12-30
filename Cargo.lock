@@ -4967,7 +4967,7 @@ dependencies = [
  "ndarray",
  "serde_json",
  "telecine 0.0.0 (git+https://github.com/xacnio/telecine?rev=67a804b)",
- "telecine 0.0.0 (git+https://github.com/xacnio/telecine?rev=848043f)",
+ "telecine 0.0.0 (git+https://github.com/xacnio/telecine?rev=9f16cf6)",
  "ureq",
  "windows 0.101.0",
  "windows 0.61.3",
@@ -8979,7 +8979,7 @@ dependencies = [
 [[package]]
 name = "telecine"
 version = "0.0.0"
-source = "git+https://github.com/xacnio/telecine?rev=848043f#848043fcd959445b9e049085447692ed879e2d2e"
+source = "git+https://github.com/xacnio/telecine?rev=9f16cf6#9f16cf60706c4b8e2fe78cfb330cbe9d7e4883d0"
 dependencies = [
  "block2",
  "cc",
