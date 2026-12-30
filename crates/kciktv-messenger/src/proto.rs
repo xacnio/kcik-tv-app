@@ -17,6 +17,14 @@ pub const KEY_TAG: &str = "kciktv-key";
 pub const APP: &str = "kciktv";
 /// At most this many devices in a directory (each costs a wrap per message).
 pub const MAX_DEVICES: usize = 8;
+/// A message longer than this (characters) is dropped (the apps' composers stop at 4000).
+pub const MAX_TEXT_CHARS: usize = 8000;
+/// A directory device's ML-KEM key (base64) longer than this is refused (ML-KEM-768: 1580).
+pub const MAX_KEM_CHARS: usize = 1600;
+/// How far ahead of this clock a signed time may be (directories, the inbox's `since`).
+pub const MAX_SKEW: u64 = 900;
+/// The largest integer JavaScript holds exactly (the extension reads the same directories).
+const MAX_SAFE_INT: i64 = 9_007_199_254_740_991;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProtoError {
@@ -108,10 +116,24 @@ pub fn directory_event(identity: &Keys, dir: &Directory) -> Result<Event> {
     Ok(event)
 }
 
+/// A Kick username as Kick allows them: 2 to 25 ASCII letters, digits or underscores.
+pub fn kick_name_ok(name: &str) -> bool {
+    (2..=25).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 /// A directory event read back, checked: signature, kind, tag, the Kick account in the tag being
 /// the one in the content, the device keys valid.
 pub fn parse_directory(event: &Event) -> Option<Profile> {
+    parse_directory_at(event, Timestamp::now().as_secs())
+}
+
+/// [`parse_directory`] against the clock `now` (UNIX seconds).
+pub fn parse_directory_at(event: &Event, now: u64) -> Option<Profile> {
     if event.kind != Kind::ApplicationSpecificData || event.verify().is_err() {
+        return None;
+    }
+    // Dated far ahead it would outrank every later directory of theirs.
+    if event.created_at.as_secs() > now.saturating_add(MAX_SKEW) {
         return None;
     }
     if event.tags.identifier().as_deref() != Some(DIRECTORY_D) {
@@ -119,6 +141,12 @@ pub fn parse_directory(event: &Event) -> Option<Profile> {
     }
     let dir: Directory = serde_json::from_str(&event.content).ok()?;
     if dir.app != APP || dir.devices.is_empty() || dir.devices.len() > MAX_DEVICES {
+        return None;
+    }
+    if dir.kick_id <= 0 || dir.kick_id > MAX_SAFE_INT || !kick_name_ok(&dir.kick_name) {
+        return None;
+    }
+    if dir.devices.iter().any(|d| d.kem.as_ref().is_some_and(|k| k.len() > MAX_KEM_CHARS)) {
         return None;
     }
     let tagged = kick_tag(dir.kick_id);
@@ -258,6 +286,9 @@ pub fn message_from_rumor(sender: PublicKey, rumor: UnsignedEvent) -> Result<Inc
     if rumor.kind != Kind::PrivateDirectMessage {
         return Err(ProtoError::Invalid("not a message"));
     }
+    if rumor.content.chars().count() > MAX_TEXT_CHARS {
+        return Err(ProtoError::Invalid("message too long"));
+    }
     let (from, to, reply_to) = route(&rumor);
     let key = rumor.tags.iter().find_map(|t| {
         let s = t.as_slice();
@@ -327,9 +358,37 @@ pub enum Control {
     },
 }
 
-/// Whether a push endpoint is one to POST to: https, no spaces, not too long.
+/// Whether a push endpoint is one to POST to: https, no spaces, not too long, and a public host name
+/// (no IP literal, localhost, single label or local-network suffix: a contact can't aim the POST inside
+/// the network).
 pub fn push_url_ok(url: &str) -> bool {
-    url.len() <= 1024 && url.starts_with("https://") && url.len() > 9 && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+    if url.len() > 1024 || !url.starts_with("https://") || url.len() <= 9 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let rest = &url["https://".len()..];
+    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    if authority.contains('@') || authority.starts_with('[') {
+        return false;
+    }
+    let host = match authority.rsplit_once(':') {
+        Some((h, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => h,
+        Some(_) => return false,
+        None => authority,
+    };
+    let host = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
+    if host.is_empty() || !host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.') {
+        return false;
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() < 2 || labels.iter().any(|l| l.is_empty()) {
+        return false;
+    }
+    // A numeric last label is an IPv4 literal in some form (no top-level domain is all digits).
+    if labels.last().is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit())) {
+        return false;
+    }
+    const LOCAL: &[&str] = &["localhost", "local", "lan", "internal", "home.arpa"];
+    !LOCAL.iter().any(|s| host == *s || host.ends_with(&format!(".{s}")))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -732,6 +791,70 @@ mod tests {
         assert_eq!(got.sender_device, dev.public_key());
         assert!(unwrap_ephemeral(&Keys::generate(), &[], &wraps[0].1).is_err());
     }
+
+    #[test]
+    fn push_url_hosts() {
+        for ok in ["https://ntfy.sh/upABC", "https://push.example.com:8443/x?y=1", "https://ntfy.example./a"] {
+            assert!(push_url_ok(ok), "{ok}");
+        }
+        for bad in [
+            "http://ntfy.sh/x",
+            "https://127.0.0.1/x",
+            "https://10.0.0.1:443/x",
+            "https://[::1]/x",
+            "https://[fe80::1]:80/x",
+            "https://localhost/x",
+            "https://api.localhost/x",
+            "https://router/x",
+            "https://printer.local/x",
+            "https://nas.lan/x",
+            "https://svc.internal/x",
+            "https://box.home.arpa/x",
+            "https://user@ntfy.sh/x",
+            "https://ntfy.sh:/x",
+            "https://2130706433/x",
+            "https://0x7f.1/x",
+            "https://a..b/x",
+            "https:// ntfy.sh/x",
+        ] {
+            assert!(!push_url_ok(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn directory_fields_checked() {
+        let id = Keys::generate();
+        let d1 = Keys::generate();
+        let sign = |dir: &Directory| parse_directory(&directory_event(&id, dir).unwrap());
+        assert!(sign(&Directory::new(5, "ok_name1", vec![dev(&d1, "p")])).is_some());
+        assert!(sign(&Directory::new(5, "bad name", vec![dev(&d1, "p")])).is_none());
+        assert!(sign(&Directory::new(5, "x", vec![dev(&d1, "p")])).is_none());
+        assert!(sign(&Directory::new(5, "a".repeat(26), vec![dev(&d1, "p")])).is_none());
+        assert!(sign(&Directory::new(-5, "ok", vec![dev(&d1, "p")])).is_none());
+        assert!(sign(&Directory::new(MAX_SAFE_INT + 1, "ok", vec![dev(&d1, "p")])).is_none());
+        let mut long_kem = dev(&d1, "p");
+        long_kem.kem = Some("A".repeat(MAX_KEM_CHARS + 1));
+        assert!(sign(&Directory::new(5, "ok", vec![long_kem])).is_none());
+        // Dated ahead of the clock: refused.
+        let dir = Directory::new(5, "ok", vec![dev(&d1, "p")]);
+        let ev = EventBuilder::new(Kind::ApplicationSpecificData, serde_json::to_string(&dir).unwrap())
+            .tag(Tag::identifier(DIRECTORY_D))
+            .tag(Tag::parse(["i", &kick_tag(5)]).unwrap())
+            .custom_created_at(Timestamp::from_secs(Timestamp::now().as_secs() + 3600))
+            .finalize(&id)
+            .unwrap();
+        assert!(parse_directory(&ev).is_none());
+        assert!(parse_directory_at(&ev, Timestamp::now().as_secs() + 3600).is_some());
+    }
+
+    #[test]
+    fn oversize_message_dropped() {
+        let (me, dev_k, peer, peer_dev) = (Keys::generate(), Keys::generate(), Keys::generate(), Keys::generate());
+        let ok = seal_message(&dev_k, &me.public_key(), &peer.public_key(), &"ç".repeat(MAX_TEXT_CHARS), None, &[peer_dev.public_key().into()]).unwrap();
+        assert!(open_message(&peer_dev, &[], &ok.wraps[0].1).is_ok());
+        let big = seal_message(&dev_k, &me.public_key(), &peer.public_key(), &"x".repeat(MAX_TEXT_CHARS + 1), None, &[peer_dev.public_key().into()]).unwrap();
+        assert!(open_message(&peer_dev, &[], &big.wraps[0].1).is_err());
+    }
 }
 
 /// The identity key, encrypted with a password (NIP-49: scrypt, XChaCha20-Poly1305), as text or a QR.
@@ -873,11 +996,14 @@ fn nip44_open(key: &ConversationKey, payload: &str) -> Result<String> {
     String::from_utf8(plain).map_err(|_| ProtoError::Invalid("payload"))
 }
 
+/// How far back [`tweaked_now`] may go.
+const TWEAK_MAX: u64 = 2 * 86_400;
+
 /// NIP-59 times: a little in the past, at random (thwarts timing).
 fn tweaked_now() -> Timestamp {
     let mut b = [0u8; 4];
     rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut b);
-    Timestamp::from_secs(Timestamp::now().as_secs().saturating_sub((u32::from_le_bytes(b) % (2 * 86_400)) as u64))
+    Timestamp::from_secs(Timestamp::now().as_secs().saturating_sub((u32::from_le_bytes(b) % TWEAK_MAX as u32) as u64))
 }
 
 /// The rumor sealed by `device` for `to`, wrapped under a one-time key (`kind`: gift wrap or the
@@ -908,8 +1034,9 @@ pub fn wrap(device: &Keys, rumor: &UnsignedEvent, to: &To, kind: Kind, expire: O
     let created_at = tweaked_now();
     let mut builder = EventBuilder::new(kind, content).tag(Tag::public_key(to.pk)).custom_created_at(created_at);
     if let Some(secs) = expire {
-        // Anchored to the tweaked time: the real one doesn't show.
-        builder = builder.tag(Tag::expiration(created_at + secs));
+        // Anchored to the tweaked time so the real one doesn't show; the fixed slack keeps a wrap
+        // from expiring before its full lifetime has passed.
+        builder = builder.tag(Tag::expiration(created_at + secs + TWEAK_MAX));
     }
     Ok(builder.finalize(&one_time)?)
 }

@@ -4,7 +4,7 @@
 
 use crate::proto::{self, Device, Directory, Profile};
 use crate::relay::{DEFAULT_RELAYS, FIRST_RELAYS, Pool, RelayEvent};
-use crate::store::{Contact, MsgStatus, State, Store};
+use crate::store::{Contact, MsgStatus, STRANGERS_CAP, State, Store};
 pub use crate::store::{ChatPrefs, WritePolicy};
 use nostr::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -33,6 +33,15 @@ const MAX_REQUESTS: usize = 50;
 const NEW_REQUESTS_PER_HOUR: usize = 20;
 /// Wrong message keys from one sender before they are ignored.
 const KEY_STRIKES: u8 = 3;
+/// Wrong message keys from everyone together in an hour: past this, strangers' keys aren't even tried
+/// (new identities each get [`KEY_STRIKES`], so only a global limit stops guessing the 4 digits).
+const KEY_FAILURES_PER_HOUR: usize = 20;
+/// "Wrong key" answers sent in an hour at most (the rest are dropped silently).
+const KEY_REPLIES_PER_HOUR: usize = 10;
+/// Relay lookups for strangers' directories in an hour at most.
+const STRANGER_LOOKUPS_PER_HOUR: usize = 60;
+/// How far ahead of this clock a message's time may show.
+const AT_SKEW: u64 = 300;
 const REQUEST_MESSAGES: usize = 20;
 /// Ids in one receipt at most (the newest).
 const RECEIPT_IDS: usize = 60;
@@ -190,6 +199,31 @@ struct Inner {
     receipts_due: AtomicBool,
     /// When new requests came lately (UNIX seconds): at most [`NEW_REQUESTS_PER_HOUR`] an hour.
     new_requests: Mutex<std::collections::VecDeque<u64>>,
+    /// When strangers' message keys were wrong lately (all identities together).
+    key_failures: Mutex<std::collections::VecDeque<u64>>,
+    /// When "wrong key" answers went out lately.
+    key_replies: Mutex<std::collections::VecDeque<u64>>,
+    /// When strangers' directories were looked up lately.
+    lookups: Mutex<std::collections::VecDeque<u64>>,
+}
+
+/// Times in the last hour kept in `q` (older ones dropped): how many.
+fn recent(q: &mut std::collections::VecDeque<u64>, now: u64) -> usize {
+    while q.front().map(|t| now.saturating_sub(*t) > 3600).unwrap_or(false) {
+        q.pop_front();
+    }
+    q.len()
+}
+
+/// One more in the hour when there is room for it.
+fn take_slot(q: &Mutex<std::collections::VecDeque<u64>>, limit: usize) -> bool {
+    let now = Timestamp::now().as_secs();
+    let mut q = q.lock().unwrap();
+    if recent(&mut q, now) >= limit {
+        return false;
+    }
+    q.push_back(now);
+    true
 }
 
 #[derive(Clone)]
@@ -235,6 +269,8 @@ impl Messenger {
             state.relays = DEFAULT_RELAYS.iter().map(|s| s.to_string()).collect();
         }
         rotate_kem(&mut state, Timestamp::now().as_secs());
+        // A time pushed ahead by a forged wrap (before it was checked) would skip every real one.
+        state.inbox_since = state.inbox_since.min(Timestamp::now().as_secs() + proto::MAX_SKEW);
         let (identity, identity_pk) = if state.identity_sk.is_empty() && !state.identity_pk.is_empty() {
             (None, PublicKey::from_hex(&state.identity_pk).map_err(|_| MessengerError::InvalidKey)?)
         } else {
@@ -271,6 +307,9 @@ impl Messenger {
             receipts: Mutex::new(HashMap::new()),
             receipts_due: AtomicBool::new(false),
             new_requests: Mutex::new(std::collections::VecDeque::new()),
+            key_failures: Mutex::new(std::collections::VecDeque::new()),
+            key_replies: Mutex::new(std::collections::VecDeque::new()),
+            lookups: Mutex::new(std::collections::VecDeque::new()),
         });
         // Saves batched changes every few seconds.
         let weak = Arc::downgrade(&inner);
@@ -358,6 +397,7 @@ impl Messenger {
             }
             this.publish_directory_if_due();
             this.tell_push_all();
+            this.refill_strangers().await;
         });
         let weak = Arc::downgrade(&self.inner);
         self.inner.handle.spawn(async move {
@@ -399,8 +439,9 @@ impl Messenger {
         }
     }
 
-    /// The KCIKTV user behind a Kick account, looked up on the relays. The first identity found is pinned
+    /// The KCIKTV user behind a Kick account, looked up on the relays. The identity found is pinned
     /// (trust on first use); a later different one comes back flagged `key_changed` until verified.
+    /// Several identities claiming the account, none proven by the bio nor pinned: none.
     pub async fn find_kick_user(&self, kick_id: i64, bio: Option<String>) -> Option<ContactInfo> {
         let events = self.inner.query(vec![proto::directory_filter_by_kick(kick_id)], Duration::from_secs(6)).await;
         let mut newest: HashMap<PublicKey, Profile> = HashMap::new();
@@ -423,12 +464,15 @@ impl Messenger {
         // The one whose code is in the account's bio is the account's owner, whoever came first.
         let proven = bio.as_deref().and_then(|bio| newest.values().find(|p| proto::bio_has_code(bio, &proto::bio_code(&p.identity, kick_id))).cloned());
         let pinned = self.inner.state.lock().unwrap().kick_pins.get(&kick_id).cloned();
-        let chosen = proven
-            .clone()
-            .or_else(|| pinned.as_ref().and_then(|pin| newest.values().find(|p| &p.identity.to_hex() == pin).cloned()))
-            .unwrap_or_else(|| newest.values().max_by_key(|p| p.created_at).cloned().unwrap());
+        let chosen = match proven.clone().or_else(|| pinned.as_ref().and_then(|pin| newest.values().find(|p| &p.identity.to_hex() == pin).cloned())) {
+            Some(p) => p,
+            None if newest.len() == 1 => newest.values().next().cloned()?,
+            // Several claim the account and none is proven or trusted: anyone can sign a claim, so none.
+            None => return None,
+        };
         let changed = pinned.as_ref().map(|pin| pin != &chosen.identity.to_hex()).unwrap_or(false);
-        let mut info = self.inner.apply_profile(&chosen, changed);
+        // The user looked them up: trusted first for the account.
+        let mut info = self.inner.apply_profile(&chosen, changed, true);
         if proven.is_some() {
             info = self.inner.mark_kick_verified(&info.identity).unwrap_or(info);
             self.inner.release(&info.identity);
@@ -446,7 +490,7 @@ impl Messenger {
     /// A contact's Kick bio, as Kick shows it now: proven when it carries their code.
     pub fn check_kick_bio(&self, peer: &str, bio: &str) -> bool {
         let Ok(pk) = PublicKey::from_hex(peer) else { return false };
-        let kick_id = match self.inner.state.lock().unwrap().contacts.get(peer) {
+        let kick_id = match self.inner.state.lock().unwrap().contact_or_stranger(peer) {
             Some(c) if c.kick_id > 0 => c.kick_id,
             _ => return false,
         };
@@ -467,7 +511,11 @@ impl Messenger {
             .requests
             .iter()
             .filter(|(_, m)| !m.is_empty())
-            .filter_map(|(peer, m)| Some(RequestInfo { contact: contact_info(peer, s.contacts.get(peer)?), messages: m.clone() }))
+            .map(|(peer, m)| RequestInfo {
+                // A stranger's profile lives in memory only: until it is looked up again, the identity alone.
+                contact: s.contact_or_stranger(peer).map(|c| contact_info(peer, c)).unwrap_or_else(|| contact_info(peer, &Contact::default())),
+                messages: m.clone(),
+            })
             .collect();
         out.sort_by_key(|r| std::cmp::Reverse(r.messages.last().map(|m| m.at).unwrap_or(0)));
         out
@@ -475,17 +523,34 @@ impl Messenger {
 
     /// Lets someone's messages in (now and from now on).
     pub fn accept_request(&self, peer: &str) {
-        if let Some(c) = self.inner.state.lock().unwrap().contacts.get_mut(peer) {
-            c.accepted = true;
-        }
+        let kept = {
+            let mut s = self.inner.state.lock().unwrap();
+            let kept = s.keep_stranger(peer);
+            if let Some(c) = s.contacts.get_mut(peer) {
+                c.accepted = true;
+            }
+            if kept {
+                pin_if_free(&mut s, peer);
+            }
+            kept
+        };
         self.inner.dirty.store(true, Ordering::Relaxed);
+        if !kept {
+            // Their profile was only in memory (gone with a restart): looked up again.
+            self.inner.accept_unknown(peer);
+            return;
+        }
+        self.inner.subscribe_contacts();
         self.inner.release(peer);
         self.inner.tell_push_if_due(peer);
     }
 
     /// Drops someone's held messages (they can write again: another request).
     pub fn delete_request(&self, peer: &str) {
-        self.inner.state.lock().unwrap().requests.remove(peer);
+        let mut s = self.inner.state.lock().unwrap();
+        if let Some(list) = s.requests.remove(peer) {
+            s.tombstone(list.iter().map(|m| m.id.as_str()));
+        }
         self.inner.dirty.store(true, Ordering::Relaxed);
     }
 
@@ -633,16 +698,22 @@ impl Messenger {
     pub fn send(&self, peer: &str, text: &str, reply_to: Option<String>) -> Result<Message, MessengerError> {
         let peer_pk = PublicKey::from_hex(peer).map_err(|_| MessengerError::UnknownContact)?;
         // Writing to them lets their answers in.
-        let held = {
+        let (held, was_stranger) = {
             let mut s = self.inner.state.lock().unwrap();
-            match s.contacts.get_mut(peer) {
+            let was_stranger = !s.contacts.contains_key(peer) && s.keep_stranger(peer);
+            pin_if_free(&mut s, peer);
+            let held = match s.contacts.get_mut(peer) {
                 Some(c) if !c.accepted => {
                     c.accepted = true;
                     true
                 }
                 _ => false,
-            }
+            };
+            (held, was_stranger)
         };
+        if was_stranger {
+            self.inner.subscribe_contacts();
+        }
         if held {
             self.inner.release(peer);
         }
@@ -712,7 +783,7 @@ impl Messenger {
 
     pub fn contact(&self, peer: &str) -> Option<ContactInfo> {
         let s = self.inner.state.lock().unwrap();
-        s.contacts.get(peer).map(|c| contact_info(peer, c))
+        s.contact_or_stranger(peer).map(|c| contact_info(peer, c))
     }
 
     /// Conversations, the latest first.
@@ -825,9 +896,8 @@ impl Messenger {
     /// Empties a conversation here (it stays in the list).
     pub fn clear_conversation(&self, peer: &str) {
         let mut s = self.inner.state.lock().unwrap();
-        if let Some(list) = s.conversations.get_mut(peer) {
-            list.clear();
-        }
+        let gone: Vec<String> = s.conversations.get_mut(peer).map(|l| l.drain(..).map(|m| m.id).collect()).unwrap_or_default();
+        s.tombstone(gone.iter().map(String::as_str));
         s.unread.remove(peer);
         self.inner.dirty.store(true, Ordering::Relaxed);
     }
@@ -840,6 +910,7 @@ impl Messenger {
         list.retain(|m| m.id != id);
         let gone = list.len() != before;
         if gone {
+            s.tombstone([id]);
             self.inner.dirty.store(true, Ordering::Relaxed);
         }
         gone
@@ -910,9 +981,9 @@ impl Messenger {
     /// request (or dropped, as the settings say), not straight in. Blocking stops them for good.
     pub fn delete_conversation(&self, peer: &str) {
         let mut s = self.inner.state.lock().unwrap();
-        s.conversations.remove(peer);
+        let gone: Vec<String> = s.conversations.remove(peer).unwrap_or_default().into_iter().chain(s.requests.remove(peer).unwrap_or_default()).map(|m| m.id).collect();
+        s.tombstone(gone.iter().map(String::as_str));
         s.unread.remove(peer);
-        s.requests.remove(peer);
         s.push_told.remove(peer);
         if let Some(c) = s.contacts.get_mut(peer) {
             c.accepted = false;
@@ -935,20 +1006,26 @@ impl Messenger {
 
     /// Marks a contact verified (the safety code compared, or the Kick check passed).
     pub fn set_verified(&self, peer: &str, verified: bool) {
-        let info = {
+        let (info, was_stranger) = {
             let mut s = self.inner.state.lock().unwrap();
+            let was_stranger = verified && !s.contacts.contains_key(peer) && s.keep_stranger(peer);
             let Some(c) = s.contacts.get_mut(peer) else { return };
             c.verified = verified;
             if verified {
                 c.key_changed = false;
                 let kid = c.kick_id;
-                s.kick_pins.insert(kid, peer.to_string());
+                if kid > 0 {
+                    s.kick_pins.insert(kid, peer.to_string());
+                }
             }
-            s.contacts.get(peer).map(|c| contact_info(peer, c))
+            (s.contacts.get(peer).map(|c| contact_info(peer, c)), was_stranger)
         };
         self.inner.dirty.store(true, Ordering::Relaxed);
         if let Some(i) = info {
             self.inner.listener.on_contact(i);
+        }
+        if was_stranger {
+            self.inner.subscribe_contacts();
         }
         if verified {
             self.inner.release(peer);
@@ -1153,8 +1230,40 @@ impl Messenger {
 
 /// A contact's devices as wrap targets (with their ML-KEM keys).
 fn contact_targets(s: &State, peer: &str) -> Vec<proto::To> {
-    let Some(c) = s.contacts.get(peer) else { return Vec::new() };
+    let Some(c) = s.contact_or_stranger(peer) else { return Vec::new() };
     c.devices.iter().filter_map(|d| Some(proto::To { pk: PublicKey::from_hex(d).ok()?, kem: c.kems.get(d).cloned() })).collect()
+}
+
+/// A contact's fields from their directory (when it is not older than the one held). `flag`: another
+/// identity is trusted for the account, so this one is marked changed and unproven.
+fn fill_contact(c: &mut Contact, p: &Profile, flag: bool) {
+    if p.created_at >= c.directory_at {
+        // Another Kick account or name under the same key: the bio proof was for what it said before.
+        let moved = c.kick_id != 0 && (c.kick_id != p.directory.kick_id || !c.kick_name.eq_ignore_ascii_case(&p.directory.kick_name));
+        if moved {
+            if c.kick_verified {
+                c.key_changed = true;
+            }
+            c.kick_verified = false;
+        }
+        c.kick_id = p.directory.kick_id;
+        c.kick_name = p.directory.kick_name.clone();
+        c.devices = p.directory.devices.iter().map(|d| d.pk.clone()).collect();
+        c.kems = p.directory.devices.iter().filter_map(|d| d.kem.clone().map(|k| (d.pk.clone(), k))).collect();
+        c.directory_at = p.created_at;
+        c.key_required = p.directory.key;
+    }
+    if flag {
+        c.key_changed = true;
+        c.verified = false;
+        c.kick_verified = false;
+    }
+}
+
+/// A contact the user chose (wrote to, let in) is trusted for their Kick account, unless someone is already.
+fn pin_if_free(s: &mut State, peer: &str) {
+    let Some(kid) = s.contacts.get(peer).map(|c| c.kick_id).filter(|k| *k > 0) else { return };
+    s.kick_pins.entry(kid).or_insert_with(|| peer.to_string());
 }
 
 /// A link grant's contacts and history taken in (what is here already stays).
@@ -1171,7 +1280,10 @@ fn merge_grant(s: &mut State, g: &proto::LinkGrant) {
         x.kick_verified |= c.kick_verified;
         // Someone talked to there is let in here too.
         x.accepted |= talked;
-        s.kick_pins.entry(c.kick_id).or_insert_with(|| c.identity.clone());
+        // Pinned only for someone the user chose there (not a stranger who merely wrote).
+        if c.kick_id > 0 && (c.verified || c.kick_verified || talked) {
+            s.kick_pins.entry(c.kick_id).or_insert_with(|| c.identity.clone());
+        }
     }
     for conv in &g.history {
         let list = s.conversations.entry(conv.peer.clone()).or_default();
@@ -1402,12 +1514,13 @@ impl Inner {
                         }
                         let known = self.state.lock().unwrap().contacts.contains_key(&p.identity.to_hex());
                         if known {
-                            let info = self.apply_profile(&p, false);
+                            let info = self.apply_profile(&p, false, false);
                             self.listener.on_contact(info);
                         }
                     }
                 } else if let Some(q) = self.queries.lock().unwrap().get_mut(&sub) {
-                    if !q.events.iter().any(|e| e.id == event.id) {
+                    // Checked before the id dedupes: junk under a real event's id can't push it out.
+                    if !q.events.iter().any(|e| e.id == event.id) && event.verify().is_ok() {
                         q.events.push(*event);
                     }
                 }
@@ -1468,51 +1581,65 @@ impl Inner {
         }
     }
 
-    /// A directory taken in: the contact's devices and name, pinned for their Kick account the first time.
-    fn apply_profile(&self, p: &Profile, changed: bool) -> ContactInfo {
+    /// A directory taken in: the contact's devices and name (a stranger held in memory becomes a
+    /// kept contact). `pin`: the user chose them (looked them up, let them in), so they are trusted
+    /// for their Kick account when no one is yet.
+    fn apply_profile(&self, p: &Profile, changed: bool, pin: bool) -> ContactInfo {
         let key = p.identity.to_hex();
         let mut s = self.state.lock().unwrap();
         let pinned_other = s.kick_pins.get(&p.directory.kick_id).map(|pin| pin != &key).unwrap_or(false);
-        if !s.kick_pins.contains_key(&p.directory.kick_id) {
+        if pin && !s.kick_pins.contains_key(&p.directory.kick_id) {
             s.kick_pins.insert(p.directory.kick_id, key.clone());
         }
-        let c = s.contacts.entry(key.clone()).or_default();
-        if p.created_at >= c.directory_at {
-            if c.kick_id != 0 && c.kick_id != p.directory.kick_id {
-                c.kick_verified = false;
-            }
-            c.kick_id = p.directory.kick_id;
-            c.kick_name = p.directory.kick_name.clone();
-            c.devices = p.directory.devices.iter().map(|d| d.pk.clone()).collect();
-            c.kems = p.directory.devices.iter().filter_map(|d| d.kem.clone().map(|k| (d.pk.clone(), k))).collect();
-            c.directory_at = p.created_at;
-            c.key_required = p.directory.key;
+        if !s.contacts.contains_key(&key) {
+            // What was held of them as a stranger (strikes, a bio proof) comes along.
+            let c = s.strangers.remove(&key).unwrap_or_default();
+            s.contacts.insert(key.clone(), c);
         }
-        if changed || pinned_other {
-            c.key_changed = true;
-            c.verified = false;
-            c.kick_verified = false;
-        }
+        let c = s.contacts.get_mut(&key).expect("just inserted");
+        fill_contact(c, p, changed || pinned_other);
         let info = contact_info(&key, c);
         drop(s);
         self.dirty.store(true, Ordering::Relaxed);
         info
     }
 
+    /// The directory of someone who wrote: a contact's is taken in; a stranger's is held in memory
+    /// only (no pin, no subscription, nothing written). Whether they are a contact.
+    fn apply_sender(&self, p: &Profile) -> (ContactInfo, bool) {
+        let key = p.identity.to_hex();
+        let mut s = self.state.lock().unwrap();
+        if s.contacts.contains_key(&key) {
+            drop(s);
+            return (self.apply_profile(p, false, false), true);
+        }
+        let pinned_other = s.kick_pins.get(&p.directory.kick_id).map(|pin| pin != &key).unwrap_or(false);
+        let c = s.strangers.entry(&key);
+        fill_contact(c, p, pinned_other);
+        (contact_info(&key, c), false)
+    }
+
+    /// The inbox is asked from here next time: only a wrap that opened and passed the checks moves
+    /// it, and never past this clock (a forged far-future time would skip every real wrap after).
+    fn advance_inbox(&self, at: u64) {
+        let at = at.min(Timestamp::now().as_secs() + proto::MAX_SKEW);
+        let mut s = self.state.lock().unwrap();
+        if at > s.inbox_since {
+            s.inbox_since = at;
+            self.dirty.store(true, Ordering::Relaxed);
+        }
+    }
+
     fn on_wrap(self: &Arc<Self>, wrap: Event) {
-        let fresh = {
-            let mut s = self.state.lock().unwrap();
-            let fresh = s.mark_seen(&wrap.id.to_hex());
-            let t = wrap.created_at.as_secs();
-            if fresh && t > s.inbox_since {
-                s.inbox_since = t;
-            }
-            fresh
-        };
-        if !fresh {
+        // Checked before it counts as seen: junk under a real wrap's id can't shadow the real one.
+        if wrap.verify().is_err() {
+            return;
+        }
+        if !self.state.lock().unwrap().mark_seen(&wrap.id.to_hex()) {
             return;
         }
         self.dirty.store(true, Ordering::Relaxed);
+        let at = wrap.created_at.as_secs();
         let kems = self.state.lock().unwrap().kem_keys.clone();
         let (sender, rumor) = match proto::unwrap(&self.device, &kems, &wrap) {
             Ok(x) => x,
@@ -1521,17 +1648,34 @@ impl Inner {
                 return;
             }
         };
+        // A wrap meant to expire: a rumor older than relays keep its kind is a replay. (Not the wrap's own
+        // expiration: wraps are back-dated up to two days, so a link grant's may have passed already.)
+        if wrap.tags.expiration().is_some() {
+            let keep = if rumor.kind == Kind::Custom(proto::KIND_LINK) {
+                proto::EXPIRE_LINK
+            } else if rumor.kind == Kind::Custom(proto::KIND_CONTROL) {
+                proto::EXPIRE_CONTROL
+            } else {
+                proto::EXPIRE_MESSAGE
+            };
+            if rumor.created_at.as_secs().saturating_add(keep) < Timestamp::now().as_secs() {
+                return;
+            }
+        }
         if rumor.kind == Kind::Custom(proto::KIND_LINK) {
-            return self.on_link_grant(sender, rumor);
+            return self.on_link_grant(sender, rumor, at);
         }
         if rumor.kind == Kind::Custom(proto::KIND_CONTROL) {
             if let Ok(c) = proto::control_from_rumor(sender, rumor) {
-                match c.control {
+                let taken = match c.control {
                     proto::Control::DeviceKem { .. } => self.on_device_kem(c),
                     proto::Control::Push { .. } => self.on_push(c),
                     proto::Control::Privacy { .. } => self.on_privacy(c),
                     proto::Control::KeyRejected { .. } => self.on_key_rejected(c),
                     _ => self.on_receipt(c),
+                };
+                if taken {
+                    self.advance_inbox(at);
                 }
             }
             return;
@@ -1547,18 +1691,19 @@ impl Inner {
             if !mine {
                 return;
             }
+            self.advance_inbox(at);
             let peer = msg.to.to_hex();
             if self.state.lock().unwrap().contacts.contains_key(&peer) {
                 self.deliver(&peer, &msg, true);
                 return;
             }
-            // Started on my other device: who they are comes from their directory.
+            // Started on my other device: who they are comes from their directory (the user chose them).
             let this = self.clone();
             self.handle.spawn(async move {
                 let events = this.query(vec![proto::directory_filter_by_identity([msg.to])], Duration::from_secs(6)).await;
                 let best = events.iter().filter_map(proto::parse_directory).filter(|p| p.identity == msg.to).max_by_key(|p| p.created_at);
                 if let Some(p) = best {
-                    let info = this.apply_profile(&p, false);
+                    let info = this.apply_profile(&p, false, true);
                     this.listener.on_contact(info);
                     this.subscribe_contacts();
                     this.deliver(&peer, &msg, true);
@@ -1570,44 +1715,121 @@ impl Inner {
             return;
         }
         let peer = msg.sender_identity.to_hex();
-        let known_device = {
+        let device = msg.sender_device.to_hex();
+        let (known_device, contact) = {
             let s = self.state.lock().unwrap();
-            s.contacts.get(&peer).map(|c| c.devices.contains(&msg.sender_device.to_hex())).unwrap_or(false)
+            (s.contact_or_stranger(&peer).map(|c| c.devices.contains(&device)).unwrap_or(false), s.contacts.contains_key(&peer))
         };
         if known_device {
+            self.advance_inbox(at);
             self.deliver(&peer, &msg, false);
             return;
+        }
+        if !contact {
+            // A stranger: no lookup for one who would be dropped anyway, and only so many an hour.
+            {
+                let s = self.state.lock().unwrap();
+                if s.is_blocked(&peer) || s.policy() == WritePolicy::Nobody {
+                    return;
+                }
+                if s.write_key.is_some() && recent(&mut self.key_failures.lock().unwrap(), Timestamp::now().as_secs()) >= KEY_FAILURES_PER_HOUR {
+                    return;
+                }
+            }
+            if !take_slot(&self.lookups, STRANGER_LOOKUPS_PER_HOUR) {
+                return;
+            }
         }
         // A new contact or a new device of theirs: their directory decides.
         let this = self.clone();
         self.handle.spawn(async move {
             let events = this.query(vec![proto::directory_filter_by_identity([msg.sender_identity])], Duration::from_secs(6)).await;
             let best = events.iter().filter_map(proto::parse_directory).filter(|p| p.identity == msg.sender_identity).max_by_key(|p| p.created_at);
-            match best {
-                Some(p) if p.directory.has_device(&msg.sender_device) => {
-                    let info = this.apply_profile(&p, false);
-                    this.listener.on_contact(info);
-                    this.subscribe_contacts();
-                    this.deliver(&peer, &msg, false);
-                }
-                _ => log::debug!("messenger: a message from a device not in its sender's directory was dropped"),
+            let Some(p) = best.filter(|p| p.directory.has_device(&msg.sender_device)) else {
+                log::debug!("messenger: a message from a device not in its sender's directory was dropped");
+                return;
+            };
+            // Not an older directory than the one held (a relay replaying one that still lists a removed device).
+            let held_at = this.state.lock().unwrap().contact_or_stranger(&peer).map(|c| c.directory_at).unwrap_or(0);
+            if p.created_at < held_at {
+                log::debug!("messenger: a message vouched for by an outdated directory was dropped");
+                return;
             }
+            let (info, contact) = this.apply_sender(&p);
+            if contact {
+                this.listener.on_contact(info);
+                this.subscribe_contacts();
+            }
+            this.advance_inbox(at);
+            this.deliver(&peer, &msg, false);
         });
     }
 
-    /// A contact proved their Kick account: marked, and pinned for it.
+    /// A request let in whose profile was only in memory (gone with a restart): their directory is
+    /// looked up again, then they are a contact.
+    fn accept_unknown(self: &Arc<Self>, peer: &str) {
+        let Ok(pk) = PublicKey::from_hex(peer) else { return };
+        if !self.state.lock().unwrap().requests.contains_key(peer) {
+            return;
+        }
+        let this = self.clone();
+        let peer = peer.to_string();
+        self.handle.spawn(async move {
+            let events = this.query(vec![proto::directory_filter_by_identity([pk])], Duration::from_secs(6)).await;
+            let Some(p) = events.iter().filter_map(proto::parse_directory).filter(|p| p.identity == pk).max_by_key(|p| p.created_at) else { return };
+            this.apply_profile(&p, false, true);
+            let info = {
+                let mut s = this.state.lock().unwrap();
+                let Some(c) = s.contacts.get_mut(&peer) else { return };
+                c.accepted = true;
+                contact_info(&peer, c)
+            };
+            this.dirty.store(true, Ordering::Relaxed);
+            this.listener.on_contact(info);
+            this.subscribe_contacts();
+            this.release(&peer);
+            this.tell_push_if_due(&peer);
+        });
+    }
+
+    /// Held requests whose senders' profiles were only in memory: looked up again (for display).
+    async fn refill_strangers(self: &Arc<Self>) {
+        let missing: Vec<PublicKey> = {
+            let s = self.state.lock().unwrap();
+            s.requests.keys().filter(|p| s.contact_or_stranger(p).is_none()).filter_map(|p| PublicKey::from_hex(p).ok()).take(STRANGERS_CAP).collect()
+        };
+        if missing.is_empty() {
+            return;
+        }
+        let events = self.query(vec![proto::directory_filter_by_identity(missing.clone())], Duration::from_secs(6)).await;
+        let mut best: HashMap<PublicKey, Profile> = HashMap::new();
+        for p in events.iter().filter_map(proto::parse_directory) {
+            if missing.contains(&p.identity) && best.get(&p.identity).is_none_or(|old| old.created_at < p.created_at) {
+                best.insert(p.identity, p);
+            }
+        }
+        for p in best.values() {
+            let (info, _) = self.apply_sender(p);
+            self.listener.on_contact(info);
+        }
+    }
+
+    /// Someone proved their Kick account: marked, and pinned for it.
     fn mark_kick_verified(&self, peer: &str) -> Option<ContactInfo> {
         let info = {
             let mut s = self.state.lock().unwrap();
-            let c = s.contacts.get_mut(peer)?;
+            let c = s.contact_or_stranger_mut(peer)?;
             c.kick_verified = true;
             c.kick_verified_at = Timestamp::now().as_secs();
             let kid = c.kick_id;
-            s.kick_pins.insert(kid, peer.to_string());
-            s.contacts.get(peer).map(|c| contact_info(peer, c))
+            let info = contact_info(peer, c);
+            if kid > 0 {
+                s.kick_pins.insert(kid, peer.to_string());
+            }
+            info
         };
         self.dirty.store(true, Ordering::Relaxed);
-        info
+        Some(info)
     }
 
     fn online(&self, peer: &str, now: u64) -> bool {
@@ -1676,6 +1898,10 @@ impl Inner {
     }
 
     fn on_ephemeral(self: &Arc<Self>, wrap: Event) {
+        // Checked before it counts as seen: junk under a real wrap's id can't shadow the real one.
+        if wrap.verify().is_err() {
+            return;
+        }
         {
             let mut seen = self.eph_seen.lock().unwrap();
             if seen.contains(&wrap.id) {
@@ -1848,7 +2074,7 @@ impl Inner {
 
     /// A grant for the code this device showed: the first makes it the other's (a new state, the
     /// messenger opened again); the rest bring more history.
-    fn on_link_grant(self: &Arc<Self>, sender: PublicKey, rumor: UnsignedEvent) {
+    fn on_link_grant(self: &Arc<Self>, sender: PublicKey, rumor: UnsignedEvent, at: u64) {
         let Some(secret) = self.state.lock().unwrap().link.as_ref().map(|l| l.secret.clone()) else { return };
         let g = match proto::link_grant_from_rumor(&rumor, &secret) {
             Ok(g) => g,
@@ -1857,6 +2083,7 @@ impl Inner {
                 return;
             }
         };
+        self.advance_inbox(at);
         if self.identity.is_some() {
             let now = Timestamp::now().as_secs();
             let me = self.device.public_key().to_hex();
@@ -1948,19 +2175,23 @@ impl Inner {
     }
 
     /// My message to them was turned down for its key: it failed, and the contact says so.
-    fn on_key_rejected(&self, c: proto::IncomingControl) {
-        let proto::Control::KeyRejected { id, left } = c.control else { return };
+    fn on_key_rejected(&self, c: proto::IncomingControl) -> bool {
+        let proto::Control::KeyRejected { id, left } = c.control else { return false };
         let peer = c.sender_identity.to_hex();
         let (info, failed) = {
             let mut s = self.state.lock().unwrap();
             let device = c.sender_device.to_hex();
-            let Some(contact) = s.contacts.get_mut(&peer) else { return };
-            if !contact.devices.contains(&device) {
-                return;
+            if !s.contacts.get(&peer).is_some_and(|x| x.devices.contains(&device)) {
+                return false;
             }
-            // Tries only go down (the answers may come in any order); a new key starts again.
-            let left = left.min(KEY_STRIKES);
-            contact.key_rejected = Some(contact.key_rejected.map_or(left, |old| old.min(left)));
+            // An older answer replayed doesn't count tries again (the message still counts failed).
+            let fresh = s.fresh_control(&device, "key_rejected", c.created_at);
+            let Some(contact) = s.contacts.get_mut(&peer) else { return false };
+            if fresh {
+                // Tries only go down (the answers may come in any order); a new key starts again.
+                let left = left.min(KEY_STRIKES);
+                contact.key_rejected = Some(contact.key_rejected.map_or(left, |old| old.min(left)));
+            }
             let info = contact_info(&peer, contact);
             let mut failed = false;
             if let Some(m) = s.conversations.get_mut(&peer).and_then(|l| l.iter_mut().find(|m| m.id == id && m.mine)) {
@@ -1976,21 +2207,26 @@ impl Inner {
             self.listener.on_status(peer.clone(), id, MsgStatus::Failed);
         }
         self.listener.on_contact(info);
+        true
     }
 
     /// My other device changed who may write or my key: taken here when newer.
-    fn on_privacy(self: &Arc<Self>, c: proto::IncomingControl) {
-        let proto::Control::Privacy { policy, key, blocked, at } = c.control else { return };
+    fn on_privacy(self: &Arc<Self>, c: proto::IncomingControl) -> bool {
+        let proto::Control::Privacy { policy, key, blocked, at } = c.control else { return false };
         if c.sender_identity != self.identity_pk {
-            return;
+            return false;
         }
-        let Some(policy) = WritePolicy::parse(&policy) else { return };
+        let Some(policy) = WritePolicy::parse(&policy) else { return false };
         let key = key.filter(|k| k.len() == 4 && k.bytes().all(|b| b.is_ascii_digit()));
         let key_changed = {
             let mut s = self.state.lock().unwrap();
             let device = c.sender_device.to_hex();
-            if !s.devices.iter().any(|d| d.pk == device) || at <= s.privacy_at {
-                return;
+            if !s.devices.iter().any(|d| d.pk == device) {
+                return false;
+            }
+            if at <= s.privacy_at {
+                // From my device, only not newer: the wrap still counts as read.
+                return true;
             }
             s.privacy_at = at;
             // The same blocked people as there.
@@ -2015,17 +2251,25 @@ impl Inner {
             *self.directory.lock().unwrap() = None;
             self.publish_directory_if_due();
         }
+        true
     }
 
     /// A linked device of mine (one that can't sign the directory) sends its ML-KEM key: it goes in.
-    fn on_device_kem(&self, c: proto::IncomingControl) {
-        let proto::Control::DeviceKem { kem } = c.control else { return };
-        if c.sender_identity != self.identity_pk || kem.len() > 2048 {
-            return;
+    fn on_device_kem(&self, c: proto::IncomingControl) -> bool {
+        let proto::Control::DeviceKem { kem } = c.control else { return false };
+        if c.sender_identity != self.identity_pk || kem.len() > proto::MAX_KEM_CHARS {
+            return false;
         }
         let device = c.sender_device.to_hex();
         let changed = {
             let mut s = self.state.lock().unwrap();
+            if !s.devices.iter().any(|d| d.pk == device) {
+                return false;
+            }
+            // An older key replayed would replace the newer one.
+            if !s.fresh_control(&device, "device_kem", c.created_at) {
+                return true;
+            }
             match s.devices.iter_mut().find(|d| d.pk == device) {
                 Some(d) if d.kem.as_deref() != Some(kem.as_str()) => {
                     d.kem = Some(kem);
@@ -2040,22 +2284,27 @@ impl Inner {
             *self.directory.lock().unwrap() = None;
             self.publish_directory_if_due();
         }
+        true
     }
 
     /// A contact's device tells where to wake it (or stops).
-    fn on_push(&self, c: proto::IncomingControl) {
-        let proto::Control::Push { url } = c.control else { return };
+    fn on_push(&self, c: proto::IncomingControl) -> bool {
+        let proto::Control::Push { url } = c.control else { return false };
         let me = self.identity_pk;
         if c.to != me || c.sender_identity == me {
-            return;
+            return false;
         }
         let (peer, device) = (c.sender_identity.to_hex(), c.sender_device.to_hex());
         {
             let mut s = self.state.lock().unwrap();
-            let Some(ct) = s.contacts.get_mut(&peer) else { return };
-            if !ct.devices.contains(&device) {
-                return;
+            if !s.contacts.get(&peer).is_some_and(|x| x.devices.contains(&device)) {
+                return false;
             }
+            // An older endpoint (or "stop") replayed would undo the newer one.
+            if !s.fresh_control(&device, "push", c.created_at) {
+                return true;
+            }
+            let Some(ct) = s.contacts.get_mut(&peer) else { return false };
             match url {
                 Some(u) if proto::push_url_ok(&u) => {
                     ct.push.insert(device, u);
@@ -2066,6 +2315,7 @@ impl Inner {
             }
         }
         self.dirty.store(true, Ordering::Relaxed);
+        true
     }
 
     /// My push endpoint to someone who may write (once a week at most, or after it changed).
@@ -2104,7 +2354,8 @@ impl Inner {
     /// The device a message wrap is for gets woken, unless it is on screen or was woken just now.
     fn wake_for(&self, peer: &str, wrap: &Event) {
         let Some(device) = wrap.tags.public_keys().next().map(|p| p.to_hex()) else { return };
-        let Some(url) = self.state.lock().unwrap().contacts.get(peer).and_then(|c| c.push.get(&device).cloned()) else { return };
+        // Checked again: one stored before the host rules came in may point inside the network.
+        let Some(url) = self.state.lock().unwrap().contacts.get(peer).and_then(|c| c.push.get(&device).cloned()).filter(|u| proto::push_url_ok(u)) else { return };
         // Woken even when it looked online: it may have closed a moment ago (an open app ignores it).
         let now = Timestamp::now().as_secs();
         {
@@ -2150,8 +2401,8 @@ impl Inner {
     }
 
     /// A receipt control: theirs moves my messages on; mine (from my other device) reads theirs here.
-    fn on_receipt(self: &Arc<Self>, c: proto::IncomingControl) {
-        let proto::Control::Receipt { read, ids } = c.control else { return };
+    fn on_receipt(self: &Arc<Self>, c: proto::IncomingControl) -> bool {
+        let proto::Control::Receipt { read, ids } = c.control else { return false };
         let me = self.identity_pk;
         let device = c.sender_device.to_hex();
         if c.sender_identity == me {
@@ -2159,7 +2410,7 @@ impl Inner {
             let peer = c.to.to_hex();
             let mut s = self.state.lock().unwrap();
             if !read || !s.devices.iter().any(|d| d.pk == device) {
-                return;
+                return false;
             }
             let mut changed = Vec::new();
             if let Some(list) = s.conversations.get_mut(&peer) {
@@ -2179,10 +2430,10 @@ impl Inner {
             for id in changed {
                 self.listener.on_status(peer.clone(), id, MsgStatus::Read);
             }
-            return;
+            return true;
         }
         if c.to != me {
-            return;
+            return false;
         }
         let peer = c.sender_identity.to_hex();
         let (known, hide) = {
@@ -2190,13 +2441,14 @@ impl Inner {
             (s.contacts.get(&peer).map(|x| x.devices.contains(&device)).unwrap_or(false), s.hide_read_receipts)
         };
         if !known {
-            return;
+            return false;
         }
         // Read receipts off here: theirs show as "delivered".
         let status = if read && !hide { MsgStatus::Read } else { MsgStatus::Delivered };
         for id in ids.iter().take(RECEIPT_IDS) {
             self.set_status(&peer, id, status);
         }
+        true
     }
 
     /// A receipt to the peer's devices (when `to_peer`) and my other devices (read ones only).
@@ -2273,21 +2525,16 @@ impl Inner {
 
     /// Room for one more new request this hour (counted when there is).
     fn take_new_request(&self) -> bool {
-        let now = Timestamp::now().as_secs();
-        let mut q = self.new_requests.lock().unwrap();
-        while q.front().map(|t| now.saturating_sub(*t) > 3600).unwrap_or(false) {
-            q.pop_front();
-        }
-        if q.len() >= NEW_REQUESTS_PER_HOUR {
-            return false;
-        }
-        q.push_back(now);
-        true
+        take_slot(&self.new_requests, NEW_REQUESTS_PER_HOUR)
     }
 
     fn deliver(self: &Arc<Self>, peer: &str, m: &proto::Incoming, mine: bool) {
         // Blocked here: theirs are dropped (nothing told back).
         if !mine && self.state.lock().unwrap().is_blocked(peer) {
+            return;
+        }
+        // Deleted here: a relay handing it over again doesn't bring it back.
+        if self.state.lock().unwrap().is_deleted(&m.id) {
             return;
         }
         // A stranger, when I ask for a message key: theirs must match (else dropped; three wrong
@@ -2296,12 +2543,19 @@ impl Inner {
             let mut s = self.state.lock().unwrap();
             if !s.knows(peer) {
                 if let Some(k) = s.write_key.clone() {
-                    let strikes = s.contacts.get(peer).map(|c| c.key_strikes).unwrap_or(KEY_STRIKES);
+                    let strikes = s.contact_or_stranger(peer).map(|c| c.key_strikes).unwrap_or(KEY_STRIKES);
                     if strikes >= KEY_STRIKES {
                         return;
                     }
+                    let now = Timestamp::now().as_secs();
+                    // Too many wrong keys lately, from anyone: none is tried, right or wrong (a new
+                    // identity per three guesses would get through the 4 digits otherwise).
+                    if recent(&mut self.key_failures.lock().unwrap(), now) >= KEY_FAILURES_PER_HOUR {
+                        return;
+                    }
                     if m.key.as_deref() != Some(k.as_str()) {
-                        let strikes = match s.contacts.get_mut(peer) {
+                        self.key_failures.lock().unwrap().push_back(now);
+                        let strikes = match s.contact_or_stranger_mut(peer) {
                             Some(c) => {
                                 c.key_strikes = c.key_strikes.saturating_add(1);
                                 c.key_strikes
@@ -2311,9 +2565,12 @@ impl Inner {
                         self.dirty.store(true, Ordering::Relaxed);
                         drop(s);
                         // They hear it was turned down (and how many tries are left); after the
-                        // last one, nothing more (guessing gets them nowhere).
+                        // last one, nothing more (guessing gets them nowhere). Only so many answers
+                        // an hour: past that, silence.
                         let left = KEY_STRIKES.saturating_sub(strikes);
-                        self.send_peer_control(peer, proto::Control::KeyRejected { id: m.id.clone(), left });
+                        if take_slot(&self.key_replies, KEY_REPLIES_PER_HOUR) {
+                            self.send_peer_control(peer, proto::Control::KeyRejected { id: m.id.clone(), left });
+                        }
                         return;
                     }
                 }
@@ -2323,7 +2580,8 @@ impl Inner {
             id: m.id.clone(),
             mine,
             text: m.text.clone(),
-            at: m.created_at,
+            // Their clock, but never far ahead of ours (it would sort above everything to come).
+            at: m.created_at.min(Timestamp::now().as_secs() + AT_SKEW),
             status: if mine { MsgStatus::Sent } else { MsgStatus::Received },
             reply_to: m.reply_to.clone(),
         };
@@ -2357,7 +2615,7 @@ impl Inner {
                             let extra = list.len() - REQUEST_MESSAGES;
                             list.drain(0..extra);
                         }
-                        Some(s.contacts.get(peer).map(|c| contact_info(peer, c)))
+                        Some(s.contact_or_stranger(peer).map(|c| contact_info(peer, c)))
                     }
                 }
             };
@@ -2434,8 +2692,8 @@ mod tests {
         let ali_dir = ali.inner.directory.lock().unwrap().clone().unwrap();
         let berk_dir = berk.inner.directory.lock().unwrap().clone().unwrap();
         // Each finds the other (as the lookup would).
-        let ali_seen = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false);
-        let berk_seen = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false);
+        let ali_seen = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true);
+        let berk_seen = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false, true);
         assert_eq!(ali_seen.kick_name, "ali");
 
         let sent = ali.send(&berk_seen.identity, "selam berk", None).unwrap();
@@ -2499,8 +2757,8 @@ mod tests {
         berk.set_kick_account(2, "berk".into());
         let ali_dir = ali.inner.directory.lock().unwrap().clone().unwrap();
         let berk_dir = berk.inner.directory.lock().unwrap().clone().unwrap();
-        let ali_seen = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false);
-        let berk_seen = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false);
+        let ali_seen = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true);
+        let berk_seen = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false, true);
         let drain = |m: &Messenger| -> Vec<(String, Event)> { m.inner.outbox.lock().unwrap().drain().map(|(_, (p, _, w))| (p, w)).collect() };
         // A relay takes all that waits.
         let flush = |m: &Messenger| -> Vec<Event> {
@@ -2576,8 +2834,8 @@ mod tests {
         let ali_dir = ali.inner.directory.lock().unwrap().clone().unwrap();
         assert!(!ali_dir.content.contains("1234"));
         let berk_dir = berk.inner.directory.lock().unwrap().clone().unwrap();
-        let ali_id = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false).identity;
-        let berk_id = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false).identity;
+        let ali_id = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true).identity;
+        let berk_id = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false, true).identity;
         assert!(berk.contact(&ali_id).unwrap().key_required);
         let pass = |from: &Messenger, to: &Messenger| {
             let out: Vec<Event> = from.inner.outbox.lock().unwrap().drain().map(|(_, (_, _, w))| w).collect();
@@ -2625,8 +2883,8 @@ mod tests {
         cem.set_kick_account(3, "cem".into());
         ali.set_write_policy(WritePolicy::Everyone);
         let cem_dir = cem.inner.directory.lock().unwrap().clone().unwrap();
-        let ali_for_cem = cem.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false).identity;
-        let cem_id = ali.inner.apply_profile(&proto::parse_directory(&cem_dir).unwrap(), false).identity;
+        let ali_for_cem = cem.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true).identity;
+        let cem_id = ali.inner.apply_profile(&proto::parse_directory(&cem_dir).unwrap(), false, true).identity;
         // (Everyone counts as requests: no stranger writes straight in.)
         assert_eq!(ali.write_policy(), WritePolicy::Contacts);
         for k in ["0000", "1111", "2222", "1234"] {
@@ -2753,8 +3011,8 @@ mod tests {
         berk.set_kick_account(2, "berk".into());
         let ali_dir = ali.inner.directory.lock().unwrap().clone().unwrap();
         let berk_dir = berk.inner.directory.lock().unwrap().clone().unwrap();
-        let ali_id = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false).identity;
-        let berk_id = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false).identity;
+        let ali_id = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true).identity;
+        let berk_id = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false, true).identity;
 
         // Berk's bio: Ali sees the account is his.
         let code = berk.my_kick_code().unwrap();
@@ -2806,6 +3064,205 @@ mod tests {
         // Off: none shown.
         ali.set_share_presence(false);
         assert!(!ali.presence(&berk_id).online);
+        ali.reset();
+        berk.reset();
+    }
+
+    fn sign_dir(id: &Keys, dir: &Directory, at: u64) -> Event {
+        EventBuilder::new(Kind::ApplicationSpecificData, serde_json::to_string(dir).unwrap())
+            .tag(Tag::identifier(proto::DIRECTORY_D))
+            .tag(Tag::parse(["i", &proto::kick_tag(dir.kick_id)]).unwrap())
+            .tag(Tag::hashtag(proto::APP))
+            .custom_created_at(Timestamp::from_secs(at))
+            .finalize(id)
+            .unwrap()
+    }
+
+    /// Two users who looked each other up (contacts on both sides, nothing let in yet).
+    fn pair(a: &str, b: &str, rt: &tokio::runtime::Runtime) -> (Messenger, Messenger, String, String) {
+        let (x, _) = open(a, rt);
+        let (y, _) = open(b, rt);
+        x.set_kick_account(1, a.replace('-', "_"));
+        y.set_kick_account(2, b.replace('-', "_"));
+        let x_dir = x.inner.directory.lock().unwrap().clone().unwrap();
+        let y_dir = y.inner.directory.lock().unwrap().clone().unwrap();
+        let x_id = y.inner.apply_profile(&proto::parse_directory(&x_dir).unwrap(), false, true).identity;
+        let y_id = x.inner.apply_profile(&proto::parse_directory(&y_dir).unwrap(), false, true).identity;
+        (x, y, x_id, y_id)
+    }
+
+    fn pass(from: &Messenger, to: &Messenger) {
+        let out: Vec<Event> = from.inner.outbox.lock().unwrap().drain().map(|(_, (_, _, w))| w).collect();
+        for w in out {
+            to.inner.on_relay_event(RelayEvent::Event { relay: 0, sub: SUB_INBOX.into(), event: Box::new(w) });
+        }
+    }
+
+    #[test]
+    fn forged_wraps_dont_move_the_inbox() {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let (ali, berk, ali_id, berk_id) = pair("inb-ali", "inb-berk", &rt);
+        berk.accept_request(&ali_id);
+        let to_berk = |ev: Event| berk.inner.on_relay_event(RelayEvent::Event { relay: 0, sub: SUB_INBOX.into(), event: Box::new(ev) });
+        let now = Timestamp::now().as_secs();
+        let before = berk.inner.state.lock().unwrap().inbox_since;
+        // Signed junk dated a year ahead: it doesn't open, the inbox time stays.
+        let junk = EventBuilder::new(Kind::GiftWrap, "junk")
+            .tag(Tag::public_key(berk.inner.device.public_key()))
+            .custom_created_at(Timestamp::from_secs(now + 365 * 86_400))
+            .finalize(&Keys::generate())
+            .unwrap();
+        to_berk(junk);
+        assert_eq!(berk.inner.state.lock().unwrap().inbox_since, before);
+        // A copy of a real wrap with other content (its id, no valid signature) first: the real one still comes in.
+        ali.send(&berk_id, "selam", None).unwrap();
+        let wrap = ali.inner.outbox.lock().unwrap().drain().map(|(_, (_, _, w))| w).next().unwrap();
+        let mut forged = wrap.clone();
+        forged.content = "junk".into();
+        forged.created_at = Timestamp::from_secs(now + 365 * 86_400);
+        to_berk(forged);
+        assert_eq!(berk.inner.state.lock().unwrap().inbox_since, before);
+        to_berk(wrap.clone());
+        assert_eq!(berk.messages(&ali_id, None, 5).len(), 1);
+        assert_eq!(berk.inner.state.lock().unwrap().inbox_since, wrap.created_at.as_secs());
+        // Never past the clock (plus skew), whoever sends it.
+        berk.inner.advance_inbox(now + 365 * 86_400);
+        assert!(berk.inner.state.lock().unwrap().inbox_since <= Timestamp::now().as_secs() + proto::MAX_SKEW);
+        ali.reset();
+        berk.reset();
+    }
+
+    #[test]
+    fn strangers_are_not_pinned_or_kept() {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let (ali, _) = open("pin-ali", &rt);
+        let (cem, _) = open("pin-cem", &rt);
+        ali.set_kick_account(1, "ali".into());
+        cem.set_kick_account(3, "cem".into());
+        let ali_dir = ali.inner.directory.lock().unwrap().clone().unwrap();
+        let cem_dir = cem.inner.directory.lock().unwrap().clone().unwrap();
+        let cem_p = proto::parse_directory(&cem_dir).unwrap();
+        let cem_id = cem_p.identity.to_hex();
+        // Cem writes: his directory comes from the lookup the message made.
+        let (_, contact) = ali.inner.apply_sender(&cem_p);
+        assert!(!contact);
+        let ali_for_cem = cem.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true).identity;
+        cem.send(&ali_for_cem, "merhaba", None).unwrap();
+        pass(&cem, &ali);
+        let req = ali.requests();
+        assert_eq!(req.len(), 1);
+        assert_eq!(req[0].contact.kick_name, "cem");
+        {
+            let s = ali.inner.state.lock().unwrap();
+            assert!(!s.contacts.contains_key(&cem_id), "a stranger is not written");
+            assert!(!s.kick_pins.contains_key(&3), "nor trusted for the account");
+        }
+        // Someone else claiming Cem's account: held as a stranger too, nothing pinned.
+        let fake = Keys::generate();
+        let fake_dir = Directory::new(3, "cem", vec![Device { pk: Keys::generate().public_key().to_hex(), name: "x".into(), added: 1, kem: None }]);
+        ali.inner.apply_sender(&proto::parse_directory(&proto::directory_event(&fake, &fake_dir).unwrap()).unwrap());
+        assert!(!ali.inner.state.lock().unwrap().kick_pins.contains_key(&3));
+        // Let in: a contact now, trusted for the account.
+        ali.accept_request(&cem_id);
+        {
+            let s = ali.inner.state.lock().unwrap();
+            assert!(s.contacts[&cem_id].accepted);
+            assert_eq!(s.kick_pins.get(&3), Some(&cem_id));
+        }
+        assert_eq!(ali.messages(&cem_id, None, 5).len(), 1);
+        // The impostor's next directory is flagged now.
+        let (info, _) = ali.inner.apply_sender(&proto::parse_directory(&proto::directory_event(&fake, &fake_dir).unwrap()).unwrap());
+        assert!(info.key_changed);
+        ali.reset();
+        cem.reset();
+    }
+
+    #[test]
+    fn kick_name_change_drops_the_proof() {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let (ali, _) = open("name-ali", &rt);
+        let (berk_id, berk_dev) = (Keys::generate(), Keys::generate());
+        let now = Timestamp::now().as_secs();
+        let dir_at = |name: &str, at: u64| {
+            let d = Directory::new(2, name, vec![Device { pk: berk_dev.public_key().to_hex(), name: "p".into(), added: 1, kem: None }]);
+            proto::parse_directory(&sign_dir(&berk_id, &d, at)).unwrap()
+        };
+        let peer = ali.inner.apply_profile(&dir_at("berk", now - 100), false, true).identity;
+        assert!(ali.inner.mark_kick_verified(&peer).unwrap().kick_verified);
+        // Only the case changed: still proven.
+        assert!(ali.inner.apply_profile(&dir_at("Berk", now - 50), false, false).kick_verified);
+        // Another name: the proof is gone, and it shows.
+        let info = ali.inner.apply_profile(&dir_at("someone_else", now - 10), false, false);
+        assert!(!info.kick_verified);
+        assert!(info.key_changed);
+        ali.reset();
+    }
+
+    #[test]
+    fn deleted_stay_deleted_and_times_are_clamped() {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let (ali, berk, ali_id, berk_id) = pair("del-ali", "del-berk", &rt);
+        berk.accept_request(&ali_id);
+        ali.send(&berk_id, "sil beni", None).unwrap();
+        let wrap = ali.inner.outbox.lock().unwrap().drain().map(|(_, (_, _, w))| w).next().unwrap();
+        let to_berk = |ev: Event| berk.inner.on_relay_event(RelayEvent::Event { relay: 0, sub: SUB_INBOX.into(), event: Box::new(ev) });
+        to_berk(wrap.clone());
+        let id = berk.messages(&ali_id, None, 5)[0].id.clone();
+        assert!(berk.delete_message(&ali_id, &id));
+        // The wrap's id has left the seen list: still not back.
+        berk.inner.state.lock().unwrap().seen.clear();
+        to_berk(wrap);
+        assert!(berk.messages(&ali_id, None, 5).is_empty());
+
+        // Dated a day ahead: shown at most a little ahead of this clock.
+        let now = Timestamp::now().as_secs();
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "gelecek")
+            .tag(Tag::public_key(PublicKey::from_hex(&berk_id).unwrap()))
+            .tag(Tag::parse([proto::FROM_TAG, &ali_id]).unwrap())
+            .custom_created_at(Timestamp::from_secs(now + 86_400))
+            .finalize_unsigned(ali.inner.device.public_key());
+        to_berk(proto::wrap(&ali.inner.device, &rumor, &berk.inner.device.public_key().into(), Kind::GiftWrap, Some(proto::EXPIRE_MESSAGE)).unwrap());
+        let got = berk.messages(&ali_id, None, 5);
+        assert_eq!(got.len(), 1);
+        assert!(got[0].at <= Timestamp::now().as_secs() + AT_SKEW);
+
+        // Older than messages are kept on relays: a replay, dropped.
+        let old = EventBuilder::new(Kind::PrivateDirectMessage, "eski")
+            .tag(Tag::public_key(PublicKey::from_hex(&berk_id).unwrap()))
+            .tag(Tag::parse([proto::FROM_TAG, &ali_id]).unwrap())
+            .custom_created_at(Timestamp::from_secs(now - proto::EXPIRE_MESSAGE - 3600))
+            .finalize_unsigned(ali.inner.device.public_key());
+        to_berk(proto::wrap(&ali.inner.device, &old, &berk.inner.device.public_key().into(), Kind::GiftWrap, Some(proto::EXPIRE_MESSAGE)).unwrap());
+        assert_eq!(berk.messages(&ali_id, None, 5).len(), 1);
+        ali.reset();
+        berk.reset();
+    }
+
+    #[test]
+    fn global_key_limits() {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let (ali, berk, ali_id, _) = pair("lim-ali", "lim-berk", &rt);
+        assert!(ali.set_write_key(Some("1234".into())));
+        ali.inner.outbox.lock().unwrap().clear();
+        let held = |m: &Messenger| m.requests().iter().map(|r| r.messages.len()).sum::<usize>();
+        let now = Timestamp::now().as_secs();
+        // Wrong keys from everyone together hit the hour's limit: even the right one isn't tried.
+        ali.inner.key_failures.lock().unwrap().extend(std::iter::repeat_n(now, KEY_FAILURES_PER_HOUR));
+        berk.set_contact_key(&ali_id, Some("1234".into()));
+        berk.send(&ali_id, "dogru", None).unwrap();
+        pass(&berk, &ali);
+        assert_eq!(held(&ali), 0);
+        ali.inner.key_failures.lock().unwrap().clear();
+        berk.send(&ali_id, "dogru yine", None).unwrap();
+        pass(&berk, &ali);
+        assert_eq!(held(&ali), 1);
+        // "Wrong key" answers past the hour's limit: none sent.
+        ali.inner.key_replies.lock().unwrap().extend(std::iter::repeat_n(now, KEY_REPLIES_PER_HOUR));
+        berk.set_contact_key(&ali_id, Some("0000".into()));
+        berk.send(&ali_id, "yanlis", None).unwrap();
+        pass(&berk, &ali);
+        assert!(ali.inner.outbox.lock().unwrap().is_empty());
+        assert_eq!(ali.inner.key_failures.lock().unwrap().len(), 1);
         ali.reset();
         berk.reset();
     }

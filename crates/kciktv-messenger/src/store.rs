@@ -15,6 +15,12 @@ const AAD: &[u8] = b"kciktv/messenger-state";
 pub const SEEN_CAP: usize = 4000;
 /// Messages kept per conversation.
 pub const HISTORY_CAP: usize = 2000;
+/// Ids of messages deleted here, kept so a relay sending them again doesn't bring them back.
+pub const DELETED_CAP: usize = 5000;
+/// Strangers' directories held in memory (never written) until they are let in.
+pub const STRANGERS_CAP: usize = 64;
+/// (device, control type) → newest control time, at most this many.
+const CONTROL_AT_CAP: usize = 2000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MsgStatus {
@@ -238,6 +244,67 @@ pub struct State {
     /// The link code shown, waiting for its grants (the history may come in several).
     #[serde(default)]
     pub link: Option<PendingLink>,
+    /// The newest control of each kind from each device ("device:kind" → rumor time): an older one
+    /// a relay replays is dropped.
+    #[serde(default)]
+    pub control_at: HashMap<String, u64>,
+    /// Message ids deleted here (oldest first, at most [`DELETED_CAP`]).
+    #[serde(default)]
+    pub deleted: VecDeque<String>,
+    /// People who wrote without being contacts: in memory only, at most [`STRANGERS_CAP`].
+    #[serde(skip)]
+    pub strangers: Strangers,
+}
+
+/// Strangers' profiles, the least recently used dropped first.
+#[derive(Debug, Clone, Default)]
+pub struct Strangers {
+    map: HashMap<String, Contact>,
+    order: VecDeque<String>,
+}
+
+impl Strangers {
+    pub fn get(&self, peer: &str) -> Option<&Contact> {
+        self.map.get(peer)
+    }
+
+    pub fn get_mut(&mut self, peer: &str) -> Option<&mut Contact> {
+        self.touch(peer);
+        self.map.get_mut(peer)
+    }
+
+    /// Their entry, made when missing (the oldest goes past the cap).
+    pub fn entry(&mut self, peer: &str) -> &mut Contact {
+        if !self.map.contains_key(peer) {
+            while self.map.len() >= STRANGERS_CAP {
+                let Some(old) = self.order.pop_front() else { break };
+                self.map.remove(&old);
+            }
+            self.map.insert(peer.to_string(), Contact::default());
+        }
+        self.touch(peer);
+        self.map.get_mut(peer).expect("just inserted")
+    }
+
+    pub fn remove(&mut self, peer: &str) -> Option<Contact> {
+        self.order.retain(|p| p != peer);
+        self.map.remove(peer)
+    }
+
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
+    fn touch(&mut self, peer: &str) {
+        if self.map.contains_key(peer) {
+            self.order.retain(|p| p != peer);
+            self.order.push_back(peer.to_string());
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -301,8 +368,73 @@ impl State {
         true
     }
 
-    /// Adds a message to a conversation (once; by id), oldest first.
+    /// A contact, or a stranger held in memory.
+    pub fn contact_or_stranger(&self, peer: &str) -> Option<&Contact> {
+        self.contacts.get(peer).or_else(|| self.strangers.get(peer))
+    }
+
+    pub fn contact_or_stranger_mut(&mut self, peer: &str) -> Option<&mut Contact> {
+        match self.contacts.get_mut(peer) {
+            Some(c) => Some(c),
+            None => self.strangers.get_mut(peer),
+        }
+    }
+
+    /// A stranger the user let in (wrote to, accepted, verified) becomes a kept contact. Whether
+    /// they are one now.
+    pub fn keep_stranger(&mut self, peer: &str) -> bool {
+        if self.contacts.contains_key(peer) {
+            return true;
+        }
+        match self.strangers.remove(peer) {
+            Some(c) => {
+                self.contacts.insert(peer.to_string(), c);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Whether a control of `kind` from `device` sent at `at` is not older than the newest taken
+    /// (it becomes the newest when so).
+    pub fn fresh_control(&mut self, device: &str, kind: &str, at: u64) -> bool {
+        let key = format!("{device}:{kind}");
+        match self.control_at.get(&key) {
+            Some(last) if at < *last => return false,
+            Some(last) if at == *last => return true,
+            _ => {}
+        }
+        if !self.control_at.contains_key(&key) && self.control_at.len() >= CONTROL_AT_CAP {
+            let oldest = self.control_at.iter().min_by_key(|(_, t)| **t).map(|(k, _)| k.clone());
+            if let Some(oldest) = oldest {
+                self.control_at.remove(&oldest);
+            }
+        }
+        self.control_at.insert(key, at);
+        true
+    }
+
+    /// Remembers deleted message ids (so they don't come back).
+    pub fn tombstone<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
+        for id in ids {
+            if !self.deleted.iter().any(|d| d == id) {
+                self.deleted.push_back(id.to_string());
+            }
+        }
+        while self.deleted.len() > DELETED_CAP {
+            self.deleted.pop_front();
+        }
+    }
+
+    pub fn is_deleted(&self, id: &str) -> bool {
+        self.deleted.iter().any(|d| d == id)
+    }
+
+    /// Adds a message to a conversation (once; by id, never one deleted here), oldest first.
     pub fn push_message(&mut self, peer: &str, msg: StoredMessage) -> bool {
+        if self.is_deleted(&msg.id) {
+            return false;
+        }
         let list = self.conversations.entry(peer.to_string()).or_default();
         if list.iter().any(|m| m.id == msg.id) {
             return false;
@@ -398,5 +530,30 @@ mod tests {
         assert!(matches!(Store::new(&dir, &[8u8; 32]).load(), Err(StoreError::Key)));
         store.wipe();
         let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn strangers_capped_and_not_written() {
+        let mut st = State::default();
+        for i in 0..STRANGERS_CAP + 10 {
+            st.strangers.entry(&format!("p{i}")).kick_id = i as i64;
+        }
+        assert_eq!(st.strangers.len(), STRANGERS_CAP);
+        assert!(st.strangers.get("p0").is_none(), "the oldest went first");
+        assert!(serde_json::to_string(&st).unwrap().find("p70").is_none());
+        assert!(st.keep_stranger("p70"));
+        assert!(st.contacts.contains_key("p70") && st.strangers.get("p70").is_none());
+    }
+
+    #[test]
+    fn older_controls_dropped() {
+        let mut st = State::default();
+        assert!(st.fresh_control("d", "push", 100));
+        assert!(st.fresh_control("d", "push", 100));
+        assert!(!st.fresh_control("d", "push", 99));
+        assert!(st.fresh_control("d", "device_kem", 50));
+        assert!(st.fresh_control("d", "push", 101));
+        st.tombstone(["m1"]);
+        assert!(!st.push_message("p", StoredMessage { id: "m1".into(), mine: false, text: "x".into(), at: 1, status: MsgStatus::Received, reply_to: None }));
     }
 }
