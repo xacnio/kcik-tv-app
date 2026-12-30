@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AndroidLogo, WindowsLogo, GoogleChromeLogo, GithubLogo, DownloadSimple, ArrowRight,
-  ArrowUpRight, CaretDown, List, X, Heart,
+  AndroidLogo, WindowsLogo, AppleLogo, LinuxLogo, Desktop, GoogleChromeLogo, GithubLogo, DownloadSimple, ArrowRight,
+  ArrowUpRight, CaretDown, List, X, Heart, Lightning, ChatsCircle, Subtitles, Scissors, ShieldCheck, UsersThree,
+  LockKey, Gift,
 } from '@phosphor-icons/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -115,7 +116,7 @@ const Lightbox = ({ src, onClose }) => {
 
 const NAV_LINKS = [
   { href: '#android', label: 'Android' },
-  { href: '#windows', label: 'Windows' },
+  { href: '#desktop', label: 'Desktop' },
   { href: '#extension', label: 'Extension' },
   { href: '#download', label: 'Download' },
 ];
@@ -191,12 +192,12 @@ const PLATFORMS = [
     meta: 'APK · Android 6.0+',
   },
   {
-    id: 'windows',
-    icon: WindowsLogo,
-    name: 'Windows',
-    where: 'Desktop, new',
-    line: 'A native Rust app with GPU video decoding and local captions.',
-    meta: 'Portable zip · x64',
+    id: 'desktop',
+    icon: Desktop,
+    name: 'Desktop',
+    where: 'Windows, macOS, Linux · new',
+    line: 'A native Rust app: GPU video, every chat at once, live captions on your machine.',
+    meta: 'Windows x64 now · macOS and Linux next',
   },
   {
     id: 'extension',
@@ -214,10 +215,10 @@ const Hero = () => (
       <Reveal>
         <span className="tag border border-line bg-surface text-muted">Unofficial · open source · MIT</span>
         <h1 className="text-balance mt-5 font-display text-[36px] font-normal leading-[1.08] sm:text-[50px]">
-          A Kick client for Android, Windows and Chrome.
+          A Kick client for Android, desktop and Chrome.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-relaxed text-soft sm:text-[17px]">
-          KCIKTV is free and has no ads. The Android and Windows apps share one Rust core for the Kick API,
+          KCIKTV is free and has no ads. The Android and desktop apps share one Rust core for the Kick API,
           chat and sessions. The Chrome extension adds features to kick.com itself.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
@@ -549,13 +550,57 @@ const AndroidSection = () => {
   );
 };
 
-/* ---------- windows ---------- */
+/* ---------- desktop ---------- */
+
+const DESKTOP_OS = [
+  { icon: WindowsLogo, name: 'Windows', state: 'Available', ready: true },
+  { icon: AppleLogo, name: 'macOS', state: 'In progress' },
+  { icon: LinuxLogo, name: 'Linux', state: 'In progress' },
+];
+
+const DESKTOP_HIGHLIGHTS = [
+  { icon: Lightning, title: 'Low-latency player', text: 'Live video decoded on the GPU, no FFmpeg. Rewind live, pop the player out, or keep it as sound in the tray.' },
+  { icon: ChatsCircle, title: 'Every chat at once', text: 'Follow several chats like a messenger, with mentions from all of them. Any chat in a window of its own.' },
+  { icon: Subtitles, title: 'Live captions', text: 'Speech to text on your own machine with Whisper. Translate locally, or with DeepL, Google or your own server.' },
+  { icon: Scissors, title: 'Clips and past broadcasts', text: 'Clip the last three minutes. Past broadcasts replay their chat beside the video and resume where you left off.' },
+  { icon: ShieldCheck, title: 'Moderation', text: 'Bans, timeouts, chat modes, mod log, cross-ban over your channels, unban requests and stream info.' },
+  { icon: UsersThree, title: 'Several accounts', text: 'Switch Kick accounts in place. Tokens sealed on disk, an optional app lock.' },
+  { icon: LockKey, title: 'Encrypted messages', text: 'End-to-end encrypted chats with other KCIKTV users, linked to the app on your phone.' },
+  { icon: Gift, title: 'Rewards and drops', text: 'Daily reward, streaks and drops progress. Watch time counts toward your level.' },
+];
+
+const OsRow = () => (
+  <div className="mt-6 flex flex-wrap gap-2">
+    {DESKTOP_OS.map(({ icon: Icon, name, state, ready }) => (
+      <span key={name} className="inline-flex h-9 items-center gap-2 rounded-full border border-line bg-surface pl-3 pr-3.5 text-[13px]">
+        <Icon size={16} weight="fill" className="text-white" />
+        <span className="font-semibold">{name}</span>
+        <span className={ready ? 'text-brand' : 'text-muted'}>{state}</span>
+      </span>
+    ))}
+  </div>
+);
+
+const DesktopHighlights = () => (
+  <Reveal className="panel mt-14 grid overflow-hidden sm:grid-cols-2 lg:grid-cols-4">
+    {DESKTOP_HIGHLIGHTS.map(({ icon: Icon, title, text }, i) => (
+      <div
+        key={title}
+        className={`p-5 sm:p-6 ${i > 0 ? 'border-t border-line' : ''} ${i === 1 ? 'sm:border-t-0' : ''} ${i % 2 ? 'sm:border-l' : ''} ${i < 4 ? 'lg:border-t-0' : ''} ${i % 4 ? 'lg:border-l' : 'lg:border-l-0'}`}
+      >
+        <Icon size={22} className="text-brand" />
+        <h3 className="mt-4 text-[15px] font-semibold">{title}</h3>
+        <p className="mt-1.5 text-[14px] leading-relaxed text-soft">{text}</p>
+      </div>
+    ))}
+  </Reveal>
+);
 
 const DESKTOP_FEATURES = [
   {
     title: 'Watching',
     items: [
-      'Low-latency live player, no FFmpeg: HLS read by kciktv-hls, decoded on the GPU with Direct3D 11',
+      'Low-latency live player, no FFmpeg: HLS read by kciktv-hls, decoded on the GPU (Direct3D 11 on Windows)',
       'Past broadcasts with the chat replayed beside them, resumed where you left off',
       'Preview pictures over the seek bar',
       'Clip maker: up to the last three minutes, trimmed from 10 s to 3 min',
@@ -609,13 +654,13 @@ const DESKTOP_FEATURES = [
       'Several Kick accounts, switched in place',
       'Sign in by email, TV QR code, a browser window or a token',
       'Approve a TV sign-in from the PC',
-      'Saved secrets sealed with XChaCha20-Poly1305; Windows keeps the key',
-      'App lock with Windows Hello or a password',
+      'Saved secrets sealed with XChaCha20-Poly1305; the system keeps the key (DPAPI on Windows)',
+      'App lock with a password, or Windows Hello on Windows',
       'Built-in WireGuard for the app only, no admin rights',
     ],
   },
   {
-    title: 'On Windows',
+    title: 'On your system',
     items: [
       'System media controls and media keys',
       'Go-live notifications, opt-in',
@@ -689,7 +734,7 @@ const WindowSketch = () => {
           </div>
         </div>
       </div>
-      <figcaption className="mt-3 text-[12px] text-muted">Sketch of the watch page layout, not a screenshot.</figcaption>
+      <figcaption className="mt-3 text-[12px] text-muted">The watch page layout (sketch).</figcaption>
     </figure>
   );
 };
@@ -701,7 +746,7 @@ const DesktopShots = () => {
       {DESKTOP_SHOTS.map((s, i) => (
         <button key={s.src} onClick={() => setLightbox(getAssetPath(s.src))} className={`group text-left ${i === 0 ? 'sm:col-span-2' : ''}`}>
           <div className="overflow-hidden rounded-xl border border-line bg-surface group-hover:border-line-hi">
-            <img src={getAssetPath(s.src)} alt={`Windows app: ${s.caption}`} loading="lazy" className="block w-full" />
+            <img src={getAssetPath(s.src)} alt={`Desktop app: ${s.caption}`} loading="lazy" className="block w-full" />
           </div>
           <div className="mt-2 text-[13px] text-muted">{s.caption}</div>
         </button>
@@ -712,29 +757,40 @@ const DesktopShots = () => {
 };
 
 const DesktopSection = () => (
-  <section id="windows" className="scroll-mt-14 border-t border-line py-20 sm:py-24">
+  <section id="desktop" className="scroll-mt-14 border-t border-line py-20 sm:py-24">
     <div className="mx-auto max-w-6xl px-5 sm:px-6">
-      <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-end lg:gap-14">
-        <SectionHead eyebrow="Windows · new" icon={WindowsLogo} title="A native desktop app">
-          <p>
-            Written in Rust with GPUI, on the same core as the Android app. It draws on the GPU and has its own title
-            bar, tray icon and keyboard shortcuts.
-          </p>
-          <p>
-            Captions are made on your PC. Translation can run locally too, or through a service you pick.
-          </p>
-        </SectionHead>
+      <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-14">
+        <div>
+          <SectionHead eyebrow="Desktop · new" icon={Desktop} title="One desktop app for Windows, macOS and Linux">
+            <p>
+              Written in Rust with GPUI, the UI framework of the Zed editor, on the same core as the Android app. It
+              draws on the GPU and has its own title bar, tray icon and keyboard shortcuts.
+            </p>
+            <p>The Windows build is out. macOS and Linux builds come from the same code and are on the way.</p>
+          </SectionHead>
+          <Reveal>
+            <OsRow />
+          </Reveal>
+        </div>
         <Reveal>{DESKTOP_SHOTS.length ? <DesktopShots /> : <WindowSketch />}</Reveal>
       </div>
 
-      <Reveal className="mt-14 columns-1 gap-10 sm:columns-2 lg:columns-3">
-        {DESKTOP_FEATURES.map((g) => (
-          <div key={g.title} className="mb-10 break-inside-avoid">
-            <h3 className="border-b border-line pb-2.5 text-[15px] font-semibold">{g.title}</h3>
-            <Bullets items={g.items} className="mt-4" />
-          </div>
-        ))}
-      </Reveal>
+      <DesktopHighlights />
+
+      <details className="group mt-6 rounded-2xl border border-line">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-[14px] font-semibold sm:px-6 [&::-webkit-details-marker]:hidden">
+          Every desktop feature
+          <CaretDown size={16} className="text-muted transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="columns-1 gap-10 border-t border-line px-5 pt-8 sm:columns-2 sm:px-6 lg:columns-3">
+          {DESKTOP_FEATURES.map((g) => (
+            <div key={g.title} className="mb-8 break-inside-avoid">
+              <h3 className="border-b border-line pb-2.5 text-[15px] font-semibold">{g.title}</h3>
+              <Bullets items={g.items} className="mt-4" />
+            </div>
+          ))}
+        </div>
+      </details>
     </div>
   </section>
 );
@@ -987,13 +1043,19 @@ const DownloadSection = () => {
                 />
                 <DownloadRow
                   icon={WindowsLogo}
-                  name="Windows"
+                  name="Desktop for Windows"
                   req="x64 · portable"
                   found={desktop}
                   buttonLabel="Download zip"
                   fallback="No Windows build is attached to a release yet. Watch the releases page, or build it from the source."
                   note={desktop ? 'Unzip and run kciktv.exe. The app checks GitHub for updates and can install them.' : null}
                 />
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-5 py-4 text-[13px] text-muted sm:px-6">
+                  <AppleLogo size={18} weight="fill" className="text-white" />
+                  <LinuxLogo size={18} weight="fill" className="text-white" />
+                  <span className="font-semibold text-white">Desktop for macOS and Linux</span>
+                  <span>In progress. Builds will show up here when they are ready.</span>
+                </div>
                 <DownloadRow
                   icon={GoogleChromeLogo}
                   name="Chrome extension"
@@ -1060,7 +1122,7 @@ const Footer = () => (
             <Wordmark className="text-[17px]" />
           </div>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted">
-            An unofficial, open-source Kick client for Android, Windows and Chrome. MIT licensed.
+            An unofficial, open-source Kick client for Android, desktop and Chrome. MIT licensed.
           </p>
           <a href={SPONSOR_URL} target="_blank" rel="noreferrer" className="btn btn-quiet mt-5 h-9 px-4">
             <Heart size={16} /> Sponsor on GitHub
@@ -1070,7 +1132,7 @@ const Footer = () => (
           <h4 className="text-[13px] font-semibold">Apps</h4>
           <ul className="mt-4 space-y-2.5 text-sm">
             <li><FooterLink href="#android">Android</FooterLink></li>
-            <li><FooterLink href="#windows">Windows</FooterLink></li>
+            <li><FooterLink href="#desktop">Desktop</FooterLink></li>
             <li><FooterLink href="#extension">Chrome extension</FooterLink></li>
             <li><FooterLink href="#download">Download</FooterLink></li>
           </ul>
@@ -1120,7 +1182,7 @@ function App() {
       document.title = 'Privacy policy · KCIKTV';
       window.scrollTo(0, 0);
     } else {
-      document.title = 'KCIKTV: unofficial Kick client for Android, Windows and Chrome';
+      document.title = 'KCIKTV: unofficial Kick client for Android, desktop and Chrome';
       // Coming back from the privacy view: the target section only exists now.
       if (wasPrivacy.current) {
         const target = hash.length > 1 && document.getElementById(hash.slice(1));
