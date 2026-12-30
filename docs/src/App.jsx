@@ -1,16 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  DownloadSimple, ShieldCheck, ShieldSlash, GithubLogo, AndroidLogo,
-  Television, DeviceMobile, DeviceTablet, AppWindow, ChatCircleText,
-  PlayCircle, Medal, Gift, Compass, UserCircle, Gauge,
-  Code, Translate, Check, Eye, CaretDown, File, Clock, Tag,
-  List, X, SignIn, GearSix, Heart
+  AndroidLogo, WindowsLogo, GoogleChromeLogo, GithubLogo, DownloadSimple, ArrowRight,
+  ArrowUpRight, CaretDown, List, X, Heart,
 } from '@phosphor-icons/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import FeatureMock from './FeatureMocks';
+import ExtensionMock from './ExtensionMock';
+import Privacy from './Privacy';
 
 const getAssetPath = (path) => {
   const base = import.meta.env.BASE_URL;
@@ -18,690 +16,825 @@ const getAssetPath = (path) => {
 };
 
 const GITHUB_REPO = 'https://github.com/xacnio/kcik-tv-app';
+const RELEASES_URL = `${GITHUB_REPO}/releases`;
+const SPONSOR_URL = 'https://github.com/sponsors/xacnio';
+const POLICY_SOURCE = `${GITHUB_REPO}/blob/master/docs/privacy_policy.md`;
 
-const SectionHeading = ({ eyebrow, title, subtitle }) => (
-  <div className="mb-12 max-w-2xl">
-    {eyebrow && (
-      <span className="mb-3 block font-mono text-xs uppercase tracking-[0.2em] text-brand-500">
-        {eyebrow}
-      </span>
-    )}
-    <h2 className="text-3xl font-semibold tracking-tight md:text-[2.5rem] md:leading-[1.1]">{title}</h2>
-    {subtitle && <p className="mt-3 text-[15px] leading-relaxed text-gray-400">{subtitle}</p>}
-  </div>
+// Desktop screenshots: add files to public/screenshots and list them here to replace the sketch.
+// e.g. { src: 'screenshots/desktop-watch.png', caption: 'Watch page' }
+const DESKTOP_SHOTS = [];
+
+/* ---------- small pieces ---------- */
+
+const Reveal = ({ as: Tag = 'div', className = '', children, ...rest }) => {
+  const ref = useRef(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setShown(true);
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShown(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '0px 0px -8% 0px' },
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <Tag ref={ref} className={`reveal ${shown ? 'is-in' : ''} ${className}`} {...rest}>
+      {children}
+    </Tag>
+  );
+};
+
+/** The name in the brand font, its first K mirrored like the logo's. */
+const Wordmark = ({ className = '' }) => (
+  <span className={`font-display leading-none text-brand ${className}`} aria-label="KCIKTV">
+    <span className="inline-block -scale-x-100" aria-hidden="true">K</span>
+    <span aria-hidden="true">CIKTV</span>
+  </span>
 );
 
+const SectionHead = ({ eyebrow, icon: Icon, title, children }) => (
+  <Reveal className="max-w-2xl">
+    <div className="flex items-center gap-2 text-muted">
+      {Icon && <Icon size={18} />}
+      <span className="eyebrow">{eyebrow}</span>
+    </div>
+    <h2 className="text-balance mt-3 font-display text-[27px] font-normal leading-[1.15] sm:text-[34px]">{title}</h2>
+    {children && <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-soft sm:text-base">{children}</div>}
+  </Reveal>
+);
+
+const Bullets = ({ items, className = '' }) => (
+  <ul className={`space-y-2 ${className}`}>
+    {items.map((t) => (
+      <li key={t} className="flex gap-3 text-[14px] leading-snug text-soft">
+        <span className="mt-[7px] h-[5px] w-[5px] shrink-0 rounded-full bg-brand" />
+        <span>{t}</span>
+      </li>
+    ))}
+  </ul>
+);
+
+const Lightbox = ({ src, onClose }) => {
+  useEffect(() => {
+    if (!src) return undefined;
+    const key = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [src, onClose]);
+  if (!src) return null;
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex cursor-zoom-out items-center justify-center bg-black/90 p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-label="Screenshot"
+    >
+      <img src={src} alt="" className="max-h-[90vh] max-w-full rounded-xl border border-line object-contain" />
+      <button
+        onClick={onClose}
+        aria-label="Close"
+        className="floating absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full border border-line text-white/80 hover:text-white"
+      >
+        <X size={20} />
+      </button>
+    </div>
+  );
+};
+
+/* ---------- nav ---------- */
+
 const NAV_LINKS = [
-  { href: '#features', label: 'Features' },
-  { href: '#screenshots', label: 'Screenshots' },
+  { href: '#android', label: 'Android' },
+  { href: '#windows', label: 'Windows' },
+  { href: '#extension', label: 'Extension' },
   { href: '#download', label: 'Download' },
 ];
 
 const Navbar = () => {
   const [open, setOpen] = useState(false);
-
   return (
-    <nav className="fixed top-0 z-50 w-full glass">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header className="floating sticky top-0 z-50 border-b border-line">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 sm:px-6">
         <a href="#top" onClick={() => setOpen(false)} className="flex items-center gap-2.5">
-          <img src={getAssetPath('logo.svg')} alt="KCIKTV" className="h-8 w-8 rounded-full" />
-          <span className="text-xl font-extrabold tracking-tight">KCIKTV</span>
+          <img src={getAssetPath('logo.svg')} alt="" className="h-7 w-7" />
+          <Wordmark className="text-[17px]" />
         </a>
 
-        <div className="hidden items-center gap-8 md:flex">
+        <nav className="hidden items-center gap-7 md:flex" aria-label="Sections">
           {NAV_LINKS.map((l) => (
-            <a key={l.href} href={l.href} className="text-sm font-medium text-gray-300 transition-colors hover:text-brand-500">
+            <a key={l.href} href={l.href} className="text-sm text-muted transition-colors hover:text-white">
               {l.label}
             </a>
           ))}
-        </div>
+        </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <a
             href={GITHUB_REPO}
             target="_blank"
             rel="noreferrer"
-            aria-label="GitHub"
-            className="hidden h-10 w-10 items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-white/5 hover:text-white sm:flex"
+            aria-label="Source on GitHub"
+            className="hidden h-9 w-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface-hi hover:text-white sm:grid"
           >
-            <GithubLogo weight="fill" size={22} />
+            <GithubLogo size={20} />
           </a>
-          <a
-            href="#download"
-            className="hidden rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-black transition-all hover:bg-brand-400 active:scale-95 sm:block"
-          >
-            Download
-          </a>
+          <a href="#download" className="btn btn-brand hidden h-9 px-4 sm:inline-flex">Download</a>
           <button
             onClick={() => setOpen(!open)}
-            aria-label="Toggle menu"
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-white/5 md:hidden"
+            aria-label="Menu"
+            aria-expanded={open}
+            className="grid h-9 w-9 place-items-center rounded-full text-soft hover:bg-surface-hi md:hidden"
           >
-            {open ? <X size={22} /> : <List size={22} />}
+            {open ? <X size={20} /> : <List size={20} />}
           </button>
         </div>
       </div>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden border-t border-white/[0.06] md:hidden"
-          >
-            <div className="flex flex-col gap-1 px-4 py-3">
-              {NAV_LINKS.map((l) => (
-                <a
-                  key={l.href}
-                  href={l.href}
-                  onClick={() => setOpen(false)}
-                  className="rounded-lg px-3 py-2.5 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-brand-500"
-                >
-                  {l.label}
-                </a>
-              ))}
-              <a
-                href={GITHUB_REPO}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => setOpen(false)}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-brand-500"
-              >
-                GitHub
-              </a>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </nav>
+      {open && (
+        <nav className="border-t border-line px-3 py-2 md:hidden" aria-label="Sections">
+          {[...NAV_LINKS, { href: GITHUB_REPO, label: 'GitHub', external: true }].map((l) => (
+            <a
+              key={l.href}
+              href={l.href}
+              onClick={() => setOpen(false)}
+              {...(l.external ? { target: '_blank', rel: 'noreferrer' } : {})}
+              className="block rounded-xl px-3 py-2.5 text-[15px] text-soft hover:bg-surface hover:text-white"
+            >
+              {l.label}
+            </a>
+          ))}
+        </nav>
+      )}
+    </header>
   );
 };
 
-const heroBadges = [
-  { icon: ShieldSlash, label: 'Zero Ads' },
-  { icon: ShieldCheck, label: 'No Tracking' },
-  { icon: Code, label: 'Open Source' },
-  { icon: Translate, label: '6 Languages' },
+/* ---------- hero ---------- */
+
+const PLATFORMS = [
+  {
+    id: 'android',
+    icon: AndroidLogo,
+    name: 'Android',
+    where: 'Phone, tablet, Android TV',
+    line: 'TV and mobile interfaces in one app, with the Amazon IVS player.',
+    meta: 'APK · Android 6.0+',
+  },
+  {
+    id: 'windows',
+    icon: WindowsLogo,
+    name: 'Windows',
+    where: 'Desktop, new',
+    line: 'A native Rust app with GPU video decoding and local captions.',
+    meta: 'Portable zip · x64',
+  },
+  {
+    id: 'extension',
+    icon: GoogleChromeLogo,
+    name: 'Chrome extension',
+    where: 'kick.com, new',
+    line: 'Adds features to kick.com. First: encrypted messages.',
+    meta: 'Chrome 116+',
+  },
 ];
-
-const HeroShowcase = () => (
-  <motion.div
-    initial={{ opacity: 0, y: 40 }}
-    animate={{ opacity: 1, y: 0 }}
-    transition={{ delay: 0.7, duration: 0.8, ease: 'easeOut' }}
-    className="relative mx-auto mt-20 w-full max-w-4xl px-4"
-  >
-    {/* TV / desktop frame */}
-    <div className="relative overflow-hidden rounded-xl border border-white/10 bg-dark-card shadow-xl shadow-black/40">
-      <div className="flex items-center gap-1.5 border-b border-white/10 bg-black/30 px-4 py-2.5">
-        <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
-        <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
-        <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
-      </div>
-      <img src={getAssetPath('screenshots/tv-home.png')} alt="KCIKTV on Android TV" className="w-full" loading="eager" />
-    </div>
-
-    {/* Floating phone */}
-    <motion.div
-      initial={{ opacity: 0, x: 20, y: 24 }}
-      animate={{ opacity: 1, x: 0, y: 0 }}
-      transition={{ delay: 1, duration: 0.7, ease: 'easeOut' }}
-      className="absolute -bottom-8 right-2 hidden w-[150px] overflow-hidden rounded-[1.75rem] border-4 border-dark-border bg-dark-card shadow-xl shadow-black/50 md:block lg:right-6 lg:w-[180px]"
-    >
-      <img src={getAssetPath('screenshots/mobile-feed.png')} alt="KCIKTV on mobile" className="w-full" loading="eager" />
-    </motion.div>
-  </motion.div>
-);
 
 const Hero = () => (
-  <section id="top" className="relative overflow-hidden pb-28 pt-36">
-    <div className="mx-auto flex max-w-3xl flex-col items-center px-4 text-center sm:px-6">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-      >
-        <img
-          src={getAssetPath('logo.svg')}
-          alt="KCIKTV"
-          className="mx-auto mb-8 h-20 w-20 rounded-2xl border border-white/10"
-        />
-      </motion.div>
-
-      <motion.span
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15, duration: 0.5 }}
-        className="mb-5 block font-mono text-xs uppercase tracking-[0.2em] text-gray-500"
-      >
-        Unofficial Kick client · TV · Mobile · Tablet
-      </motion.span>
-
-      <motion.h1
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.25, duration: 0.6 }}
-        className="text-5xl font-bold tracking-tight md:text-7xl"
-      >
-        KCIK<span className="text-brand-500">TV</span>
-      </motion.h1>
-
-      <motion.p
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.35, duration: 0.6 }}
-        className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-gray-400"
-      >
-        An open-source Kick client for Android. No ads, low latency, and no tracking.
-      </motion.p>
-
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.45, duration: 0.6 }}
-        className="mt-9 flex w-full flex-col justify-center gap-3 sm:flex-row"
-      >
-        <a
-          href="#download"
-          className="flex items-center justify-center gap-2 rounded-md bg-brand-500 px-7 py-3 text-base font-semibold text-black transition-colors hover:bg-brand-400"
-        >
-          <AndroidLogo weight="bold" size={20} />
-          Install on Android
-        </a>
-        <a
-          href={GITHUB_REPO}
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-center justify-center gap-2 rounded-md border border-white/15 px-7 py-3 text-base font-semibold text-white transition-colors hover:bg-white/5"
-        >
-          <GithubLogo weight="bold" size={20} />
-          View Source
-        </a>
-      </motion.div>
-
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.6, duration: 0.6 }}
-        className="mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-3"
-      >
-        {heroBadges.map(({ icon: Icon, label }) => (
-          <span key={label} className="flex items-center gap-2 text-sm text-gray-400">
-            <Icon weight="regular" size={18} className="text-brand-500" />
-            {label}
-          </span>
-        ))}
-      </motion.div>
-    </div>
-
-    <HeroShowcase />
-  </section>
-);
-
-const platforms = [
-  { icon: DeviceMobile, label: 'Phone' },
-  { icon: Television, label: 'Android TV' },
-  { icon: DeviceTablet, label: 'Tablet' },
-];
-
-const Platforms = () => (
-  <section className="border-y border-white/[0.06] bg-black/20 py-10">
-    <div className="mx-auto max-w-5xl px-4">
-      <div className="flex flex-col items-center gap-6 md:flex-row md:justify-between">
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-gray-500">
-          Supported devices
+  <section id="top" className="scroll-mt-20">
+    <div className="mx-auto grid max-w-6xl gap-12 px-5 pb-16 pt-14 sm:px-6 sm:pt-20 lg:grid-cols-[1fr_1.05fr] lg:items-center lg:gap-14 lg:pb-20">
+      <Reveal>
+        <span className="tag border border-line bg-surface text-muted">Unofficial · open source · MIT</span>
+        <h1 className="text-balance mt-5 font-display text-[36px] font-normal leading-[1.08] sm:text-[50px]">
+          A Kick client for Android, Windows and Chrome.
+        </h1>
+        <p className="mt-5 max-w-xl text-base leading-relaxed text-soft sm:text-[17px]">
+          KCIKTV is free and has no ads. The Android and Windows apps share one Rust core for the Kick API,
+          chat and sessions. The Chrome extension adds features to kick.com itself.
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-8">
-          {platforms.map(({ icon: Icon, label }) => (
-            <div key={label} className="flex items-center gap-2.5 text-gray-300">
-              <Icon weight="regular" size={24} className="text-brand-500" />
-              <span className="text-sm font-semibold">{label}</span>
-            </div>
-          ))}
+        <div className="mt-8 flex flex-wrap gap-3">
+          <a href="#download" className="btn btn-brand h-11 px-6">
+            <DownloadSimple size={18} weight="bold" /> Download
+          </a>
+          <a href={GITHUB_REPO} target="_blank" rel="noreferrer" className="btn btn-quiet h-11 px-6">
+            <GithubLogo size={18} /> Source code
+          </a>
         </div>
-      </div>
+      </Reveal>
+
+      <Reveal className="relative pb-10 sm:pb-14">
+        <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+          <img
+            src={getAssetPath('screenshots/tv-home.png')}
+            alt="KCIKTV home screen on Android TV"
+            className="block w-full"
+            width="1920"
+            height="1080"
+          />
+        </div>
+        <div className="absolute -bottom-1 right-4 w-[26%] min-w-[96px] max-w-[170px] overflow-hidden rounded-[22px] border-[5px] border-[#1A1C20] bg-page sm:right-8">
+          <img
+            src={getAssetPath('screenshots/mobile-feed.png')}
+            alt="KCIKTV feed on a phone"
+            className="block w-full"
+            width="1344"
+            height="2992"
+          />
+        </div>
+      </Reveal>
+    </div>
+
+    <div className="mx-auto max-w-6xl px-5 pb-20 sm:px-6">
+      <Reveal className="panel grid overflow-hidden md:grid-cols-3">
+        {PLATFORMS.map(({ id, icon: Icon, name, where, line, meta }, i) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            className={`group flex flex-col p-5 transition-colors hover:bg-white/[0.025] sm:p-6 ${i > 0 ? 'border-t border-line md:border-l md:border-t-0' : ''}`}
+          >
+            <div className="flex items-center gap-2.5">
+              <Icon size={20} className="text-white" />
+              <span className="text-[15px] font-semibold">{name}</span>
+              <ArrowRight size={15} className="ml-auto text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+            </div>
+            <div className="mt-1 text-[13px] text-muted">{where}</div>
+            <p className="mt-3 text-[14px] leading-snug text-soft">{line}</p>
+            <div className="mt-auto pt-4 font-mono text-[12px] text-muted">{meta}</div>
+          </a>
+        ))}
+      </Reveal>
     </div>
   </section>
 );
 
-const featureCategories = [
+/* ---------- android ---------- */
+
+const ANDROID_SHOTS = {
+  tv: {
+    label: 'TV',
+    items: [
+      { src: 'screenshots/tv-home.png', caption: 'Home' },
+      { src: 'screenshots/tv-player.png', caption: 'Player' },
+      { src: 'screenshots/tv-chat.png', caption: 'Chat overlay' },
+    ],
+  },
+  mobile: {
+    label: 'Phone',
+    items: [
+      { src: 'screenshots/mobile-feed.png', caption: 'Feed' },
+      { src: 'screenshots/mobile-player.png', caption: 'Player' },
+      { src: 'screenshots/mobile-category-view.png', caption: 'Category' },
+      { src: 'screenshots/mobile-settings.png', caption: 'Settings' },
+    ],
+  },
+  tablet: {
+    label: 'Tablet',
+    items: [
+      { src: 'screenshots/tablet-home.png', caption: 'Home' },
+      { src: 'screenshots/tablet-player.png', caption: 'Player' },
+    ],
+  },
+};
+
+const ANDROID_FEATURES = [
   {
-    label: 'Playback & player',
-    icon: PlayCircle,
-    desc: 'A full-featured player tuned for low-latency live streams.',
+    label: 'Player',
     shot: 'screenshots/mobile-player.png',
     items: [
-      { name: 'Completely ad-free' },
-      { name: 'Low-latency playback (Amazon IVS)' },
-      { name: 'Adaptive quality + data limit' },
-      { name: 'Live DVR / rewind' },
-      { name: 'VOD & clip playback' },
-      { name: 'Playback speed 0.5–2×' },
-      { name: 'Theatre mode (vertical)' },
-      { name: 'Fullscreen, rotate & gestures' },
-      { name: 'Picture-in-Picture (auto)' },
-      { name: 'Background audio' },
-      { name: 'Mini player (drag to shrink)' },
-      { name: 'One-tap screenshot capture' },
-      { name: '6-band custom equalizer' },
-      { name: 'Nerd-stats overlay' },
-      { name: 'Notification media controls' },
+      'No ads',
+      'Low-latency playback (Amazon IVS)',
+      'Adaptive quality and a data limit',
+      'Live DVR: rewind the stream',
+      'Past broadcasts and clips',
+      'Playback speed 0.5–2×',
+      'Vertical theatre mode',
+      'Fullscreen, rotate and gestures',
+      'Picture-in-picture, automatic',
+      'Background audio',
+      'Mini player: drag to shrink',
+      'Screenshot in one tap',
+      '6-band equalizer',
+      'Stats overlay',
+      'Media controls in the notification',
     ],
   },
   {
     label: 'Chat',
-    icon: ChatCircleText,
-    desc: 'A native chat client with everything Kick chat can do, and more.',
-    shot: 'screenshots/tv-chat.png',
     mock: 'chat',
     items: [
-      { name: 'Reply threads' },
-      { name: 'Mentions + autocomplete' },
-      { name: 'Vibrate, sound & push on mention' },
-      { name: 'Highlights: own, mod, VIP & OG' },
-      { name: 'Fill-background highlight mode' },
-      { name: 'Message entry animations' },
-      { name: 'Adjustable text & emote size' },
-      { name: 'Timestamps' },
-      { name: 'Floating emotes & combos' },
-      { name: 'Quick emote bar (recents)' },
-      { name: 'Emote panel: Global / Channel / Emoji / Collectibles' },
-      { name: 'Pinned messages' },
-      { name: 'Pinned gift banners' },
-      { name: 'Celebration banners' },
-      { name: 'Background buffering + load-missed' },
-      { name: 'Nick detection (alerts without @)' },
-      { name: 'Slow / sub-only / followers-only' },
+      'Replies and threads',
+      'Mentions with autocomplete',
+      'Vibration, sound and push on mention',
+      'Nick detection: alerts without @',
+      'Highlights for you, mods, VIPs and OGs',
+      'Adjustable text and emote size',
+      'Timestamps and entry animations',
+      'Floating emotes and combos',
+      'Quick emote bar with recents',
+      'Emote panel: global, channel, emoji, collectibles',
+      'Pinned messages and gift banners',
+      'Slow, sub-only and followers-only modes',
+      'End-to-end encrypted messages with other KCIKTV users',
     ],
   },
   {
-    label: 'Identity & levels',
-    icon: Medal,
-    desc: 'Show off your account level, XP and badges across the app.',
-    shot: 'screenshots/mobile-player.png',
+    label: 'Identity',
     mock: 'identity',
     items: [
-      { name: 'Account levels & level badge' },
-      { name: 'Animated XP progress' },
-      { name: 'badges_v2 support' },
-      { name: 'Global vs channel badge split' },
-      { name: 'Pick up to 4 visible badges' },
-      { name: 'Custom profile color' },
-      { name: 'APNG animated badges' },
+      'Account level and level badge',
+      'XP progress',
+      'Global and channel badges, up to 4 shown',
+      'Name colour',
+      'Animated (APNG) badges',
     ],
   },
   {
     label: 'Moderation',
-    icon: ShieldCheck,
-    desc: 'Run your channel without leaving the stream.',
     shot: 'screenshots/mobile-player.png',
     items: [
-      { name: 'Ban, timeout & unban' },
-      { name: 'Pin / unpin messages' },
-      { name: 'Edit stream info (title & category)' },
-      { name: 'Channel chat settings' },
-      { name: 'Reward request queue' },
-      { name: 'Mod emote channels' },
+      'Ban, timeout and unban',
+      'Pin and unpin messages',
+      'Edit stream title and category',
+      'Channel chat settings',
+      'Reward request queue',
     ],
   },
   {
-    label: 'Engagement',
-    icon: Gift,
-    desc: 'Take part in everything happening on stream.',
-    shot: 'screenshots/mobile-player.png',
+    label: 'Rewards',
     mock: 'rewards',
     items: [
-      { name: 'Daily Reward — claim & roulette spin', new: true },
-      { name: 'Collectibles inventory page', new: true },
-      { name: 'Predictions (vote, presets, balance)' },
-      { name: 'Polls (vote & live results)' },
-      { name: 'Gift shop — KICKS, basic & level-up' },
-      { name: 'Loyalty points & rewards' },
-      { name: 'Gifted subs' },
+      'Daily reward claim and roulette',
+      'Collectibles inventory',
+      'Predictions and polls',
+      'Gift shop: KICKS, basic and level-up gifts',
+      'Channel points and rewards',
+      'Gifted subs',
     ],
   },
   {
     label: 'Discovery',
-    icon: Compass,
-    desc: 'Find streams and clips faster than the official app.',
     shot: 'screenshots/mobile-feed.png',
     items: [
-      { name: 'Interactive featured hero' },
-      { name: 'Recently-watched row' },
-      { name: 'Warm-start Following tab' },
-      { name: 'Top categories & popular clips' },
-      { name: 'Search with history' },
-      { name: 'Browse with filter & sort' },
-      { name: 'Vertical feed (streams + clips)' },
-      { name: 'Language filter & hidden categories' },
-      { name: 'Channel profiles, VODs & socials' },
+      'Featured streams on Home',
+      'Recently watched',
+      'Following tab',
+      'Top categories and popular clips',
+      'Search with history',
+      'Browse with filters and sort',
+      'Vertical feed of streams and clips',
+      'Language filter and hidden categories',
+      'Channel pages with past broadcasts and socials',
     ],
   },
   {
-    label: 'Account & access',
-    icon: UserCircle,
-    desc: 'Sign in your way and switch accounts instantly.',
+    label: 'Accounts',
     shot: 'screenshots/mobile-settings.png',
     items: [
-      { name: 'Multi-account + switcher' },
-      { name: 'Seamless switch (no chat reset)' },
-      { name: 'QR code login (TV)' },
-      { name: 'OTP, 2FA & Google login' },
-      { name: 'TV ⇄ Mobile UI switch' },
-      { name: 'Follow channels & categories' },
+      'Several accounts, switch without losing chat',
+      'QR code sign-in on TV',
+      'Email code, 2FA and Google sign-in',
+      'Switch between TV and mobile interface',
+      'Follow channels and categories',
     ],
   },
   {
-    label: 'Performance & more',
-    icon: Gauge,
-    desc: 'Light on resources, with the extras that round it out.',
-    shot: 'screenshots/mobile-settings.png',
+    label: 'Device',
     mock: 'settings',
     items: [
-      { name: 'Battery Saver mode' },
-      { name: 'Per-surface battery controls' },
-      { name: 'Thermal / adaptive performance' },
-      { name: 'In-app updates (stable & beta)' },
-      { name: '6 languages + system detection' },
-      { name: 'Link previews + trusted domains' },
-      { name: 'Built-in browser' },
-      { name: 'Open source, no ad tracking' },
+      'Battery saver, per screen',
+      'Thermal and adaptive performance',
+      'In-app updates, stable and beta',
+      'Six languages, follows the system',
+      'Link previews and trusted domains',
+      'Built-in browser',
     ],
   },
 ];
 
-const NewTag = () => (
-  <span className="rounded bg-brand-500/15 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-brand-500">
-    New
-  </span>
+const PERMISSIONS = [
+  ['INTERNET', 'Stream video and connect to Kick chat.'],
+  ['ACCESS_NETWORK_STATE', 'Notice when you go offline or come back.'],
+  ['POST_NOTIFICATIONS', 'Playback controls and mention alerts.'],
+  ['FOREGROUND_SERVICE (MEDIA)', 'Keep playback running in the background.'],
+  ['WAKE_LOCK', 'Keep the device awake during playback.'],
+  ['REQUEST_INSTALL_PACKAGES', 'Install in-app updates.'],
+  ['QUERY_ALL_PACKAGES', 'Find installed browsers for outside links.'],
+  ['CAMERA', 'Scan QR codes to sign in on a TV.'],
+  ['VIBRATE', 'Haptic feedback and mention alerts.'],
+  ['STORAGE (Android 9 and older)', 'Save update APKs on older devices.'],
+];
+
+const Segmented = ({ options, value, onChange, label }) => (
+  <div role="tablist" aria-label={label} className="inline-flex rounded-full border border-line bg-surface p-1">
+    {options.map(([key, text]) => (
+      <button
+        key={key}
+        role="tab"
+        aria-selected={value === key}
+        onClick={() => onChange(key)}
+        className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
+          value === key ? 'bg-surface-hi text-white' : 'text-muted hover:text-white'
+        }`}
+      >
+        {text}
+      </button>
+    ))}
+  </div>
 );
 
-const Features = () => {
-  const [active, setActive] = useState(0);
-  const cat = featureCategories[active];
-
-  return (
-    <section id="features" className="scroll-mt-20 py-24">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          eyebrow="Features"
-          title="Everything packed in"
-          subtitle="Dozens of features across eight areas. The green New tag marks what the latest betas added."
-        />
-
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(220px,260px)_1fr] md:gap-12">
-          {/* Category rail */}
-          <div className="flex flex-col">
-            {featureCategories.map((c, i) => {
-              const Icon = c.icon;
-              const isActive = i === active;
-              return (
-                <button
-                  key={c.label}
-                  onMouseEnter={() => setActive(i)}
-                  onClick={() => setActive(i)}
-                  className={`flex items-center gap-3 border-l-2 px-4 py-3 text-left transition-colors ${isActive
-                    ? 'border-brand-500 bg-white/[0.03] text-white'
-                    : 'border-white/10 text-gray-400 hover:text-white'
-                    }`}
-                >
-                  <Icon weight="regular" size={20} className={isActive ? 'text-brand-500' : 'text-gray-500'} />
-                  <span className="flex-1 text-sm font-medium">{c.label}</span>
-                  <span className="font-mono text-xs text-gray-600">{c.items.length}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Active category panel */}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={active}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.25, ease: 'easeOut' }}
-              className="lg:grid lg:grid-cols-[1fr_230px] lg:gap-10"
-            >
-              <div>
-                <h3 className="font-mono text-xs uppercase tracking-[0.2em] text-brand-500">{cat.label}</h3>
-                <p className="mt-2 max-w-md text-[15px] leading-relaxed text-gray-400">{cat.desc}</p>
-
-                <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-3 border-t border-white/10 pt-6 sm:grid-cols-2">
-                  {cat.items.map((item) => (
-                    <div key={item.name} className="flex items-center gap-2.5 text-sm text-gray-300">
-                      <Check weight="bold" size={14} className="shrink-0 text-brand-500" />
-                      <span>{item.name}</span>
-                      {item.new && <NewTag />}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-8 hidden justify-center lg:mt-0 lg:flex">
-                <FeatureMock mock={cat.mock} shotSrc={getAssetPath(cat.shot)} />
-              </div>
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </div>
-    </section>
-  );
-};
-
-const ScreenshotTab = ({ active, label, onClick, icon: Icon }) => (
-  <button
-    onClick={onClick}
-    className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-all ${active
-      ? 'bg-brand-500 text-black shadow-lg shadow-brand-500/20'
-      : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white'
-      }`}
-  >
-    <Icon weight="bold" size={18} />
-    {label}
-  </button>
-);
-
-const Screenshots = () => {
-  const [activeTab, setActiveTab] = useState('tv');
+const AndroidSection = () => {
+  const [device, setDevice] = useState('tv');
+  const [cat, setCat] = useState(0);
   const [lightbox, setLightbox] = useState(null);
-
-  const screenshots = {
-    tv: [
-      { src: getAssetPath('screenshots/tv-chat.png'), caption: 'Chat Overlay' },
-      { src: getAssetPath('screenshots/tv-player.png'), caption: 'Player' },
-      { src: getAssetPath('screenshots/tv-home.png'), caption: 'Home Screen' },
-    ],
-    mobile: [
-      { src: getAssetPath('screenshots/mobile-feed.png'), caption: 'Feed' },
-      { src: getAssetPath('screenshots/mobile-player.png'), caption: 'Player' },
-      { src: getAssetPath('screenshots/mobile-settings.png'), caption: 'Settings' },
-      { src: getAssetPath('screenshots/mobile-category-view.png'), caption: 'Category View' },
-    ],
-    tablet: [
-      { src: getAssetPath('screenshots/tablet-home.png'), caption: 'Home Screen' },
-      { src: getAssetPath('screenshots/tablet-player.png'), caption: 'Player' },
-    ],
-  };
-
-  const widthClass = {
-    tv: 'w-full sm:w-[440px] lg:w-[500px]',
-    mobile: 'w-[150px] sm:w-[185px] lg:w-[215px]',
-    tablet: 'w-full sm:w-[440px] lg:w-[500px]',
-  };
+  const shots = ANDROID_SHOTS[device];
+  const isPhone = device === 'mobile';
+  const active = ANDROID_FEATURES[cat];
 
   return (
-    <section id="screenshots" className="scroll-mt-20 border-y border-white/[0.06] bg-black/20 py-24">
-      <div className="mx-auto max-w-6xl px-4">
-        <SectionHeading
-          eyebrow="Screenshots"
-          title="How it looks"
-          subtitle="The same app on your TV, your phone, and tablets."
-        />
+    <section id="android" className="scroll-mt-14 border-t border-line py-20 sm:py-24">
+      <div className="mx-auto max-w-6xl px-5 sm:px-6">
+        <SectionHead eyebrow="Android" icon={AndroidLogo} title="Phone, tablet and Android TV">
+          <p>
+            One Kotlin app with a TV interface for the remote and a mobile interface for touch. The Kick API, chat and
+            sessions now run in the shared Rust core, called through UniFFI. Video plays through the Amazon IVS player.
+          </p>
+        </SectionHead>
 
-        <div className="mb-12 flex flex-wrap justify-start gap-3">
-          <ScreenshotTab label="TV" icon={Television} active={activeTab === 'tv'} onClick={() => setActiveTab('tv')} />
-          <ScreenshotTab label="Mobile" icon={DeviceMobile} active={activeTab === 'mobile'} onClick={() => setActiveTab('mobile')} />
-          <ScreenshotTab label="Tablet" icon={DeviceTablet} active={activeTab === 'tablet'} onClick={() => setActiveTab('tablet')} />
-        </div>
-
-        <div className="flex flex-wrap items-start justify-start gap-5 pb-2 pt-2 sm:gap-6">
-          <AnimatePresence mode="wait">
-            {screenshots[activeTab].map((item, idx) => {
-              const isMobile = activeTab === 'mobile';
-              return (
-                <motion.button
-                  key={`${activeTab}-${idx}`}
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ duration: 0.3, delay: idx * 0.05 }}
-                  onClick={() => setLightbox(item.src)}
-                  className={`group relative text-left transition-transform duration-300 hover:-translate-y-1 ${widthClass[activeTab]}`}
-                >
-                  <div
-                    className={`relative overflow-hidden bg-dark-card shadow-md shadow-black/30 transition-all duration-300 ${isMobile
-                      ? 'rounded-[1.75rem] ring-[5px] ring-dark-border group-hover:ring-white/25'
-                      : 'rounded-xl ring-1 ring-white/10 group-hover:ring-white/25'
-                      }`}
-                  >
-                    {!isMobile && (
-                      <div className="flex items-center gap-1.5 border-b border-white/10 bg-black/40 px-3 py-2">
-                        <span className="h-2 w-2 rounded-full bg-white/15" />
-                        <span className="h-2 w-2 rounded-full bg-white/15" />
-                        <span className="h-2 w-2 rounded-full bg-white/15" />
-                      </div>
-                    )}
-                    <img src={item.src} alt={item.caption} className="w-full" loading="lazy" />
-                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/85 via-black/20 to-transparent px-4 pb-3 pt-12">
-                      <span className="text-sm font-semibold text-white">{item.caption}</span>
-                      <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-white/15 text-white opacity-0 backdrop-blur-sm transition-opacity duration-300 group-hover:opacity-100">
-                        <Eye weight="bold" size={14} />
-                      </span>
-                    </div>
-                  </div>
-                </motion.button>
-              );
-            })}
-          </AnimatePresence>
-        </div>
-        <p className="mt-3 text-xs text-gray-500">Click any screenshot to view it full size.</p>
-      </div>
-
-      {/* Lightbox */}
-      <AnimatePresence>
-        {lightbox && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-[100] flex cursor-pointer items-center justify-center bg-black/90 p-4 backdrop-blur-md"
-            onClick={() => setLightbox(null)}
+        <Reveal className="mt-10">
+          <Segmented
+            label="Device"
+            value={device}
+            onChange={setDevice}
+            options={Object.entries(ANDROID_SHOTS).map(([k, v]) => [k, v.label])}
+          />
+          <div
+            className={`hide-scrollbar -mx-5 mt-6 flex snap-x gap-4 overflow-x-auto px-5 pb-2 sm:mx-0 sm:px-0 ${isPhone ? '' : 'sm:grid sm:overflow-visible'} ${
+              device === 'tv' ? 'sm:grid-cols-3' : device === 'tablet' ? 'sm:grid-cols-2' : ''
+            }`}
           >
-            <motion.img
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              src={lightbox}
-              alt="Screenshot preview"
-              className="max-h-[90vh] max-w-full rounded-xl object-contain shadow-2xl"
-            />
-            <button
-              onClick={() => setLightbox(null)}
-              aria-label="Close"
-              className="absolute right-6 top-6 rounded-full bg-white/10 p-2 text-white/60 backdrop-blur-sm transition-colors hover:bg-white/20 hover:text-white"
-            >
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            {shots.items.map((s) => (
+              <button
+                key={s.src}
+                onClick={() => setLightbox(getAssetPath(s.src))}
+                className={`group shrink-0 snap-start text-left ${isPhone ? 'w-[46%] max-w-[210px] sm:w-[200px]' : 'w-[85%] sm:w-auto'}`}
+              >
+                <div
+                  className={`overflow-hidden border bg-surface transition-colors group-hover:border-line-hi ${
+                    isPhone ? 'rounded-[22px] border-[5px] border-[#1A1C20]' : 'rounded-xl border-line'
+                  }`}
+                >
+                  <img src={getAssetPath(s.src)} alt={`${shots.label}: ${s.caption}`} loading="lazy" className="block w-full" />
+                </div>
+                <div className="mt-2 text-[13px] text-muted group-hover:text-white">{s.caption}</div>
+              </button>
+            ))}
+          </div>
+        </Reveal>
+
+        <Reveal className="mt-16 grid gap-8 lg:grid-cols-[200px_1fr_230px] lg:gap-10">
+          <div className="hide-scrollbar -mx-5 flex gap-1 overflow-x-auto px-5 lg:mx-0 lg:flex-col lg:px-0" role="tablist" aria-label="Feature groups">
+            {ANDROID_FEATURES.map((c, i) => (
+              <button
+                key={c.label}
+                role="tab"
+                aria-selected={i === cat}
+                onClick={() => setCat(i)}
+                className={`flex shrink-0 items-center justify-between gap-4 rounded-xl px-3.5 py-2 text-left text-sm transition-colors ${
+                  i === cat ? 'bg-surface-hi text-white' : 'text-muted hover:text-white'
+                }`}
+              >
+                <span>{c.label}</span>
+                <span className="hidden font-mono text-[12px] text-muted lg:inline">{c.items.length}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="panel p-5 sm:p-6">
+            <h3 className="text-[15px] font-semibold">{active.label}</h3>
+            <Bullets items={active.items} className="mt-4 grid gap-x-8 sm:grid-cols-2 sm:space-y-0 sm:gap-y-2.5" />
+          </div>
+
+          <div className="hidden justify-center lg:flex">
+            <FeatureMock mock={active.mock} shotSrc={active.shot ? getAssetPath(active.shot) : undefined} />
+          </div>
+        </Reveal>
+
+        <Reveal className="mt-8">
+          <details className="group panel overflow-hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-medium sm:px-6 [&::-webkit-details-marker]:hidden">
+              Android permissions and why the app asks for them
+              <CaretDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
+            </summary>
+            <dl className="grid gap-x-10 gap-y-4 border-t border-line px-5 py-5 sm:grid-cols-2 sm:px-6">
+              {PERMISSIONS.map(([name, desc]) => (
+                <div key={name}>
+                  <dt className="break-words font-mono text-[12px] text-white">{name}</dt>
+                  <dd className="mt-1 text-[13px] text-muted">{desc}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </Reveal>
+      </div>
+      <Lightbox src={lightbox} onClose={() => setLightbox(null)} />
     </section>
   );
 };
 
-const permissions = [
-  { name: 'INTERNET', desc: 'Stream video and connect to Kick chat servers.' },
-  { name: 'ACCESS NETWORK STATE', desc: 'Detect when you go offline or come back online.' },
-  { name: 'POST NOTIFICATIONS', desc: 'Playback controls in the notification shade.' },
-  { name: 'FOREGROUND SERVICE', desc: 'Keep playback running in the background.' },
-  { name: 'FOREGROUND SERVICE (MEDIA)', desc: 'Media playback service type on Android 14+.' },
-  { name: 'WAKE LOCK', desc: 'Prevent the device from sleeping during playback.' },
-  { name: 'REQUEST INSTALL PACKAGES', desc: 'Install downloaded in-app update APKs.' },
-  { name: 'QUERY ALL PACKAGES', desc: 'Detect installed browsers for external links.' },
-  { name: 'CAMERA', desc: 'Scan QR codes to log in on TV.' },
-  { name: 'VIBRATE', desc: 'Haptic feedback for interactions and mentions.' },
-  { name: 'STORAGE (Android 9 and older)', desc: 'Temporarily save update APKs on older devices.' },
+/* ---------- windows ---------- */
+
+const DESKTOP_FEATURES = [
+  {
+    title: 'Watching',
+    items: [
+      'Low-latency live player, no FFmpeg: HLS read by kciktv-hls, decoded on the GPU with Direct3D 11',
+      'Past broadcasts with the chat replayed beside them, resumed where you left off',
+      'Preview pictures over the seek bar',
+      'Clip maker: up to the last three minutes, trimmed from 10 s to 3 min',
+      'Clip feed and stream feed, one after another',
+      'Pop-out player that stays on top; mini player on other pages',
+      'Keeps playing as sound only from the tray',
+      'Ctrl+Up / Ctrl+Down to step through live channels',
+    ],
+  },
+  {
+    title: 'Captions and translation',
+    items: [
+      'Automatic captions from a local Whisper model with Silero VAD, CUDA first, CPU as fallback',
+      'Translation by a local model (llama.cpp), an OpenAI-compatible server, DeepL or Google',
+      'Models download only when you ask, in Settings',
+      'Caption size, colours, edge and position; drag the captions where you want them',
+      'Game mode: captions leave the GPU while a fullscreen game runs',
+    ],
+  },
+  {
+    title: 'Chat',
+    items: [
+      'Chats page: follow several chats at once, like a messenger, with mentions from all of them',
+      'Any chat in a window of its own',
+      'Polls, predictions, channel points, Kicks and the gifter leaderboard',
+      'Ctrl+F search, slash commands, floating emotes',
+      'End-to-end encrypted messages with other KCIKTV users',
+    ],
+  },
+  {
+    title: 'Moderation',
+    items: [
+      'Delete, timeout, ban, pin, chat modes, ban list and mod log',
+      'Cross-ban: one user banned in every channel you moderate',
+      'Unban requests, blocked words, AI moderation levels and raids',
+      'Edit the stream title, category, language and mature flag',
+    ],
+  },
+  {
+    title: 'Discovery and rewards',
+    items: [
+      'Home, Browse, Following, Events, Search, category and channel pages',
+      'Live preview when you hover a channel',
+      'Daily reward, streak, drops progress and collectibles',
+      'Watch time counts toward your level, rewards and drops',
+    ],
+  },
+  {
+    title: 'Accounts and security',
+    items: [
+      'Several Kick accounts, switched in place',
+      'Sign in by email, TV QR code, a browser window or a token',
+      'Approve a TV sign-in from the PC',
+      'Saved secrets sealed with XChaCha20-Poly1305; Windows keeps the key',
+      'App lock with Windows Hello or a password',
+      'Built-in WireGuard for the app only, no admin rights',
+    ],
+  },
+  {
+    title: 'On Windows',
+    items: [
+      'System media controls and media keys',
+      'Go-live notifications, opt-in',
+      'Discord Rich Presence, opt-in',
+      'Updates from GitHub releases, checked by size and SHA-256',
+      'English, Turkish, Spanish, French, German and Arabic',
+    ],
+  },
 ];
 
-const Permissions = () => (
-  <section className="py-24">
-    <div className="mx-auto max-w-4xl px-4">
-      <SectionHeading
-        eyebrow="Permissions"
-        title="What the app can access"
-        subtitle="Every Android permission KCIKTV requests, and why it needs it."
-      />
-      <dl className="mt-2 grid grid-cols-1 gap-x-10 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-        {permissions.map(({ name, desc }) => (
-          <div key={name}>
-            <dt className="font-mono text-[11px] uppercase tracking-wider text-white/90">{name}</dt>
-            <dd className="mt-1 text-xs leading-relaxed text-gray-500">{desc}</dd>
+// A labelled layout sketch of the watch page, not a screenshot.
+const WindowSketch = () => {
+  const Label = ({ children }) => <span className="font-mono text-[10.5px] text-muted sm:text-[11px]">{children}</span>;
+  const Bar = ({ w, className = '' }) => <span className={`block h-[6px] rounded-full bg-white/[0.08] ${className}`} style={{ width: w }} />;
+  return (
+    <figure>
+      <div className="overflow-hidden rounded-2xl border border-line bg-[#0E0F12]" aria-hidden="true">
+        <div className="flex h-10 items-center gap-3 border-b border-line px-3 sm:px-4">
+          <img src={getAssetPath('logo.svg')} alt="" className="h-5 w-5" />
+          <div className="mx-auto flex h-6 w-[38%] items-center rounded-full border border-line bg-surface px-3">
+            <Label>Search</Label>
+          </div>
+          <span className="hidden h-6 items-center rounded-full border border-line px-2.5 sm:flex"><Label>Daily reward</Label></span>
+          <span className="h-6 w-6 rounded-full bg-surface-hi" />
+          <span className="hidden gap-2 pl-1 sm:flex">
+            <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
+            <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
+            <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
+          </span>
+        </div>
+        <div className="grid grid-cols-[52px_1fr] sm:grid-cols-[150px_1fr_190px]">
+          <div className="space-y-3 border-r border-line p-2.5 sm:p-3">
+            <span className="hidden sm:block"><Label>Followed</Label></span>
+            {[70, 55, 80, 60, 45, 65, 50].map((w, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className={`h-6 w-6 shrink-0 rounded-full ${i < 3 ? 'ring-2 ring-brand ring-offset-2 ring-offset-[#0E0F12]' : ''} bg-white/10`} />
+                <span className="hidden flex-1 sm:block"><Bar w={`${w}%`} /></span>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-col p-2.5 sm:p-3">
+            <div className="relative grid aspect-video place-items-center rounded-xl border border-line bg-black">
+              <Label>Player</Label>
+              <span className="tag absolute left-2.5 top-2.5 h-5 bg-brand px-2 text-[10px] font-bold text-brand-ink">LIVE</span>
+              <span className="absolute inset-x-3 bottom-3 h-[3px] rounded-full bg-white/10">
+                <span className="block h-full w-[94%] rounded-full bg-white/40" />
+              </span>
+            </div>
+            <div className="mt-3 flex items-center gap-2.5">
+              <span className="h-8 w-8 shrink-0 rounded-full bg-white/10" />
+              <div className="flex-1 space-y-1.5">
+                <Bar w="40%" className="bg-white/20" />
+                <Bar w="62%" />
+              </div>
+              <span className="hidden h-7 items-center rounded-full px-3 sm:flex" style={{ background: 'var(--brand-soft)' }}>
+                <span className="font-mono text-[10.5px] text-brand">Follow</span>
+              </span>
+            </div>
+          </div>
+          <div className="col-span-2 border-t border-line p-2.5 sm:col-span-1 sm:border-l sm:border-t-0 sm:p-3">
+            <Label>Chat</Label>
+            <div className="mt-3 space-y-2.5">
+              {[85, 60, 72, 50, 90, 66, 40, 78].map((w, i) => (
+                <div key={i} className="flex items-center gap-1.5">
+                  <span className="h-[6px] w-6 shrink-0 rounded-full" style={{ background: ['#60a5fa', '#f472b6', '#fbbf24', 'var(--brand)', '#a78bfa'][i % 5] }} />
+                  <Bar w={`${w}%`} />
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 h-7 rounded-full border border-line bg-surface" />
+          </div>
+        </div>
+      </div>
+      <figcaption className="mt-3 text-[12px] text-muted">Sketch of the watch page layout, not a screenshot.</figcaption>
+    </figure>
+  );
+};
+
+const DesktopShots = () => {
+  const [lightbox, setLightbox] = useState(null);
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      {DESKTOP_SHOTS.map((s, i) => (
+        <button key={s.src} onClick={() => setLightbox(getAssetPath(s.src))} className={`group text-left ${i === 0 ? 'sm:col-span-2' : ''}`}>
+          <div className="overflow-hidden rounded-xl border border-line bg-surface group-hover:border-line-hi">
+            <img src={getAssetPath(s.src)} alt={`Windows app: ${s.caption}`} loading="lazy" className="block w-full" />
+          </div>
+          <div className="mt-2 text-[13px] text-muted">{s.caption}</div>
+        </button>
+      ))}
+      <Lightbox src={lightbox} onClose={() => setLightbox(null)} />
+    </div>
+  );
+};
+
+const DesktopSection = () => (
+  <section id="windows" className="scroll-mt-14 border-t border-line py-20 sm:py-24">
+    <div className="mx-auto max-w-6xl px-5 sm:px-6">
+      <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-end lg:gap-14">
+        <SectionHead eyebrow="Windows · new" icon={WindowsLogo} title="A native desktop app">
+          <p>
+            Written in Rust with GPUI, on the same core as the Android app. It draws on the GPU and has its own title
+            bar, tray icon and keyboard shortcuts.
+          </p>
+          <p>
+            Captions are made on your PC. Translation can run locally too, or through a service you pick.
+          </p>
+        </SectionHead>
+        <Reveal>{DESKTOP_SHOTS.length ? <DesktopShots /> : <WindowSketch />}</Reveal>
+      </div>
+
+      <Reveal className="mt-14 columns-1 gap-10 sm:columns-2 lg:columns-3">
+        {DESKTOP_FEATURES.map((g) => (
+          <div key={g.title} className="mb-10 break-inside-avoid">
+            <h3 className="border-b border-line pb-2.5 text-[15px] font-semibold">{g.title}</h3>
+            <Bullets items={g.items} className="mt-4" />
           </div>
         ))}
-      </dl>
+      </Reveal>
     </div>
   </section>
 );
 
-const steps = [
-  { icon: DownloadSimple, title: 'Download the APK', desc: 'Get the latest release from GitHub. No store account needed.' },
-  { icon: GearSix, title: 'Allow the install', desc: 'When prompted, enable “Install unknown apps” for your browser or files app.' },
-  { icon: SignIn, title: 'Open and sign in', desc: 'Open KCIKTV, log in (or scan the QR code on TV), and start watching.' },
+/* ---------- extension ---------- */
+
+const LINK_STEPS = [
+  'Open kick.com and click the lock button in the top bar. A QR code shows.',
+  'On your phone, open KCIKTV › Chats › Encrypted messages › Devices › Link a device.',
+  'Scan the code. Your contacts and history come over to the browser.',
 ];
 
-const GetStarted = () => (
-  <section className="border-y border-white/10 bg-black/20 py-24">
-    <div className="mx-auto max-w-5xl px-4">
-      <SectionHeading
-        eyebrow="Install"
-        title="How to install"
-        subtitle="It's a normal APK. Download it from GitHub and install it like any other app."
-      />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {steps.map(({ icon: Icon, title, desc }, i) => (
-          <div key={title} className="bento h-full p-7">
-            <div className="mb-5 flex items-center justify-between">
-              <Icon weight="regular" size={24} className="text-brand-500" />
-              <span className="font-mono text-3xl font-semibold leading-none text-white/15">{String(i + 1).padStart(2, '0')}</span>
-            </div>
-            <h3 className="text-lg font-semibold">{title}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-gray-400">{desc}</p>
+const ExtensionSection = () => (
+  <section id="extension" className="scroll-mt-14 border-t border-line py-20 sm:py-24">
+    <div className="mx-auto max-w-6xl px-5 sm:px-6">
+      <SectionHead eyebrow="Chrome extension · new" icon={GoogleChromeLogo} title="KCIKTV on kick.com">
+        <p>
+          The extension adds features to kick.com in your browser. Each feature is a module with its own switch and
+          settings, and one switch pauses them all. Settings are in the toolbar popup and in a menu on kick.com.
+        </p>
+      </SectionHead>
+
+      <div className="mt-12 grid gap-12 xl:grid-cols-[1fr_auto] xl:gap-14">
+        <Reveal className="max-w-xl">
+          <div className="flex items-center gap-3">
+            <span className="tag tag-brand">Module 1</span>
+            <h3 className="text-lg font-semibold">Encrypted messages</h3>
           </div>
-        ))}
+          <p className="mt-4 text-[15px] leading-relaxed text-soft">
+            Write to other KCIKTV users from kick.com, end to end encrypted. The browser is a linked device of your
+            account in the Android app: the phone keeps the identity key, the browser gets a device key of its own.
+          </p>
+
+          <dl className="mt-6 divide-y divide-line border-y border-line text-[14px]">
+            {[
+              ['Protocol', 'The same as the apps: NIP-17 messages in NIP-59 gift wraps, encrypted with NIP-44.'],
+              ['Transport', 'Public Nostr relays (damus, nos.lol, primal). The relays cannot read the messages.'],
+              ['Storage', 'Sealed in the browser with a non-extractable AES-GCM key.'],
+              ['Privacy', 'Presence, read receipts and who may write to you are your choice.'],
+            ].map(([k, v]) => (
+              <div key={k} className="grid gap-1 py-3 sm:grid-cols-[110px_1fr] sm:gap-4">
+                <dt className="text-muted">{k}</dt>
+                <dd className="text-soft">{v}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <h4 className="mt-8 text-[14px] font-semibold">Link the browser</h4>
+          <ol className="mt-3 space-y-3">
+            {LINK_STEPS.map((s, i) => (
+              <li key={s} className="flex gap-3 text-[14px] leading-snug text-soft">
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line bg-surface font-mono text-[12px] text-white">
+                  {i + 1}
+                </span>
+                <span className="pt-0.5">{s}</span>
+              </li>
+            ))}
+          </ol>
+
+        </Reveal>
+
+        <Reveal>
+          <ExtensionMock logo={getAssetPath('logo.svg')} />
+        </Reveal>
       </div>
     </div>
   </section>
 );
+
+/* ---------- download ---------- */
 
 const formatBytes = (bytes) => {
-  if (bytes === 0) return '0 B';
+  if (!bytes) return null;
   const k = 1024;
   const sizes = ['B', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+  return `${parseFloat((bytes / k ** i).toFixed(1))} ${sizes[i]}`;
 };
 
-const formatDate = (dateStr) => {
-  const d = new Date(dateStr);
-  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
+const formatDate = (dateStr) =>
+  new Date(dateStr).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+
+// Asset matchers. Desktop follows the app's updater: a KCIKTV_…x64….zip.
+const isApk = (a) => a.name.toLowerCase().endsWith('.apk');
+const isDesktop = (a) => {
+  const n = a.name.toLowerCase();
+  return n.endsWith('.zip') && a.name.includes('KCIKTV_') && n.includes('x64');
+};
+const isExtension = (a) => {
+  const n = a.name.toLowerCase();
+  return n.endsWith('.crx') || (n.endsWith('.zip') && /(extension|chrome)/.test(n));
+};
+
+// The newest release that carries a matching asset.
+const findAsset = (releases, match) => {
+  for (const r of releases) {
+    const asset = r.assets?.find(match);
+    if (asset) return { release: r, asset };
+  }
+  return null;
 };
 
 const MarkdownBody = ({ children }) => (
@@ -709,24 +842,17 @@ const MarkdownBody = ({ children }) => (
     remarkPlugins={[remarkGfm]}
     rehypePlugins={[rehypeRaw]}
     components={{
-      a: ({ node, ...props }) => (
-        <a {...props} target="_blank" rel="noreferrer" className="text-brand-500 underline underline-offset-2 transition-colors hover:text-brand-400" />
-      ),
-      img: ({ node, ...props }) => (
-        <img {...props} loading="lazy" className="my-3 h-auto max-w-full rounded-lg border border-white/10" />
-      ),
-      p: ({ node, ...props }) => <p {...props} className="mb-2 text-sm leading-relaxed text-gray-300 last:mb-0" />,
-      h3: ({ node, ...props }) => <h3 {...props} className="mb-2 mt-4 text-base font-semibold text-white" />,
-      h2: ({ node, ...props }) => <h2 {...props} className="mb-2 mt-4 text-lg font-bold text-white" />,
-      ul: ({ node, ...props }) => <ul {...props} className="ml-2 list-inside list-disc space-y-1 text-sm text-gray-300" />,
-      ol: ({ node, ...props }) => <ol {...props} className="ml-2 list-inside list-decimal space-y-1 text-sm text-gray-300" />,
-      li: ({ node, ...props }) => <li {...props} className="text-sm leading-relaxed text-gray-300" />,
-      strong: ({ node, ...props }) => <strong {...props} className="font-semibold text-white" />,
-      code: ({ node, inline, ...props }) =>
-        inline
-          ? <code {...props} className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs text-brand-400" />
-          : <code {...props} className="block overflow-x-auto rounded-lg bg-black/40 p-3 font-mono text-xs text-gray-300" />,
-      hr: () => <hr className="my-4 border-white/10" />,
+      a: ({ node, ...p }) => <a {...p} target="_blank" rel="noreferrer" className="link break-words" />,
+      img: ({ node, ...p }) => <img {...p} alt={p.alt || ''} loading="lazy" className="my-3 h-auto max-w-full rounded-lg border border-line" />,
+      p: ({ node, ...p }) => <p {...p} className="mb-2 text-sm leading-relaxed text-soft last:mb-0" />,
+      h2: ({ node, ...p }) => <h2 {...p} className="mb-2 mt-4 text-[15px] font-semibold text-white first:mt-0" />,
+      h3: ({ node, ...p }) => <h3 {...p} className="mb-2 mt-4 text-sm font-semibold text-white first:mt-0" />,
+      ul: ({ node, ...p }) => <ul {...p} className="mb-2 list-disc space-y-1 pl-5 text-sm text-soft marker:text-muted" />,
+      ol: ({ node, ...p }) => <ol {...p} className="mb-2 list-decimal space-y-1 pl-5 text-sm text-soft marker:text-muted" />,
+      li: ({ node, ...p }) => <li {...p} className="break-words text-sm leading-relaxed" />,
+      strong: ({ node, ...p }) => <strong {...p} className="font-semibold text-white" />,
+      code: ({ node, ...p }) => <code {...p} className="rounded bg-surface-hi px-1.5 py-0.5 font-mono text-xs" />,
+      hr: () => <hr className="my-4 border-line" />,
     }}
   >
     {children}
@@ -734,88 +860,86 @@ const MarkdownBody = ({ children }) => (
 );
 
 const PastVersionItem = ({ release }) => {
-  const [open, setOpen] = useState(false);
-  const apk = release.assets?.find((a) => a.name.endsWith('.apk'));
-
+  const apk = release.assets?.find(isApk);
   return (
-    <div className="overflow-hidden rounded-lg border border-white/10 bg-dark-card transition-colors hover:border-white/20">
-      <button onClick={() => setOpen(!open)} className="group flex w-full items-center justify-between px-5 py-4 text-left">
-        <div className="flex min-w-0 items-center gap-3">
-          <Tag weight="regular" size={18} className="flex-shrink-0 text-brand-500" />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-white">{release.tag_name}</span>
-              {release.prerelease && (
-                <span className="rounded-full bg-yellow-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-yellow-400">Beta</span>
-              )}
-            </div>
-            <div className="mt-0.5 flex items-center gap-3 text-xs text-gray-500">
-              <span className="flex items-center gap-1"><Clock size={12} /> {formatDate(release.published_at)}</span>
-              {apk && <span className="flex items-center gap-1"><File size={12} /> {formatBytes(apk.size)}</span>}
-            </div>
+    <details className="group border-t border-line first:border-t-0">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-3.5 [&::-webkit-details-marker]:hidden">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="break-all font-mono text-[13px] text-white">{release.tag_name}</span>
+            {release.prerelease && <span className="tag h-5 bg-surface-hi px-2 text-[10.5px] text-muted">Beta</span>}
+          </div>
+          <div className="mt-0.5 text-[12px] text-muted">
+            {formatDate(release.published_at)}
+            {apk && ` · ${formatBytes(apk.size)}`}
           </div>
         </div>
-        <div className="flex flex-shrink-0 items-center gap-3">
-          {apk && (
-            <a
-              href={apk.browser_download_url}
-              onClick={(e) => e.stopPropagation()}
-              className="hidden items-center gap-1.5 rounded-lg bg-brand-500/10 px-3 py-1.5 text-xs font-semibold text-brand-400 transition-colors hover:bg-brand-500/20 sm:flex"
-            >
-              <DownloadSimple weight="bold" size={14} /> APK
-            </a>
-          )}
-          <motion.div animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.2 }}>
-            <CaretDown size={18} className="text-gray-500 transition-colors group-hover:text-gray-300" />
-          </motion.div>
-        </div>
-      </button>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.25, ease: 'easeInOut' }}
-            className="overflow-hidden"
+        {apk && (
+          <a
+            href={apk.browser_download_url}
+            onClick={(e) => e.stopPropagation()}
+            className="btn btn-quiet hidden h-8 px-3 text-[12px] sm:inline-flex"
           >
-            <div className="border-t border-white/5 px-5 pb-4 pt-4">
-              {apk && (
-                <div className="mb-4 flex items-center gap-3 rounded-lg border border-white/5 bg-black/30 px-4 py-3">
-                  <AndroidLogo weight="regular" size={20} className="flex-shrink-0 text-brand-500" />
-                  <p className="min-w-0 flex-1 truncate font-mono text-xs text-gray-400">{apk.name}</p>
-                  <a
-                    href={apk.browser_download_url}
-                    className="flex flex-shrink-0 items-center gap-1.5 rounded-lg bg-brand-500 px-4 py-1.5 text-xs font-bold text-black transition-colors hover:bg-brand-400"
-                  >
-                    <DownloadSimple weight="bold" size={14} /> Download
-                  </a>
-                </div>
-              )}
-              {release.body ? (
-                <MarkdownBody>{release.body}</MarkdownBody>
-              ) : (
-                <p className="text-sm italic text-gray-500">No release notes.</p>
-              )}
-            </div>
-          </motion.div>
+            <DownloadSimple size={14} /> APK
+          </a>
         )}
-      </AnimatePresence>
-    </div>
+        <CaretDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="border-t border-line px-5 py-4">
+        {apk && (
+          <a href={apk.browser_download_url} className="btn btn-quiet mb-4 h-8 px-3 text-[12px] sm:hidden">
+            <DownloadSimple size={14} /> {apk.name}
+          </a>
+        )}
+        {release.body ? <MarkdownBody>{release.body}</MarkdownBody> : <p className="text-sm text-muted">No release notes.</p>}
+      </div>
+    </details>
   );
 };
+
+const DownloadRow = ({ icon: Icon, name, req, found, buttonLabel, fallback, note }) => (
+  <div className="grid gap-4 border-t border-line p-5 first:border-t-0 sm:p-6 md:grid-cols-[1fr_auto] md:items-center md:gap-8">
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Icon size={20} />
+        <span className="text-[16px] font-semibold">{name}</span>
+        <span className="text-[13px] text-muted">{req}</span>
+      </div>
+      {found ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+          <span className="break-all font-mono text-white">{found.release.tag_name}</span>
+          {found.release.prerelease && <span className="tag h-5 bg-surface-hi px-2 text-[10.5px]">Beta</span>}
+          <span>{formatDate(found.release.published_at)}</span>
+          {formatBytes(found.asset.size) && <span>{formatBytes(found.asset.size)}</span>}
+        </div>
+      ) : (
+        fallback && <p className="mt-2 text-[13px] text-muted">{fallback}</p>
+      )}
+      {note && <p className="mt-2 text-[13px] leading-relaxed text-muted">{note}</p>}
+    </div>
+    <div className="flex flex-wrap gap-2 md:justify-end">
+      {found ? (
+        <a href={found.asset.browser_download_url} className="btn btn-brand">
+          <DownloadSimple size={17} weight="bold" /> {buttonLabel}
+        </a>
+      ) : (
+        <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="btn btn-quiet">
+          Releases page <ArrowUpRight size={15} />
+        </a>
+      )}
+    </div>
+  </div>
+);
 
 const DownloadSection = () => {
   const [releases, setReleases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [showPast, setShowPast] = useState(false);
 
   useEffect(() => {
     fetch('https://api.github.com/repos/xacnio/kcik-tv-app/releases')
       .then((res) => {
-        if (!res.ok) throw new Error('Could not reach GitHub. Please try again later.');
+        if (!res.ok) throw new Error('Could not reach GitHub. Try again later, or use the releases page.');
         return res.json();
       })
       .then((data) => {
@@ -831,189 +955,196 @@ const DownloadSection = () => {
 
   const latestRelease = releases[0];
   const pastReleases = releases.slice(1);
-  const latestApk = latestRelease?.assets?.find((a) => a.name.endsWith('.apk'));
+  const android = findAsset(releases, isApk);
+  const desktop = findAsset(releases, isDesktop);
+  const extension = findAsset(releases, isExtension);
 
   return (
-    <section id="download" className="scroll-mt-20 border-t border-white/10 py-24">
-      <div className="mx-auto max-w-4xl px-4">
-        <SectionHeading
-          eyebrow="Download"
-          title="Get the app"
-          subtitle="Install the latest APK below, or grab an older build from previous versions."
-        />
+    <section id="download" className="scroll-mt-14 border-t border-line py-20 sm:py-24">
+      <div className="mx-auto max-w-4xl px-5 sm:px-6">
+        <SectionHead eyebrow="Download" icon={DownloadSimple} title="Get KCIKTV">
+          <p>Every build comes from the project&apos;s GitHub releases.</p>
+        </SectionHead>
 
-        {loading ? (
-          <div className="flex items-center gap-3 text-sm text-gray-400">
-            <div className="h-5 w-5 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
-            Loading releases…
-          </div>
-        ) : error ? (
-          <div>
-            <p className="mb-4 text-sm text-red-400">{error}</p>
-            <a
-              href={`${GITHUB_REPO}/releases/latest`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-md bg-brand-500 px-6 py-3 text-base font-semibold text-black transition-colors hover:bg-brand-400"
-            >
-              <GithubLogo weight="bold" size={20} /> Download from GitHub
-            </a>
-          </div>
-        ) : latestRelease ? (
-          <>
-            <div className="bento flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-semibold text-white">{latestRelease.name || latestRelease.tag_name}</span>
-                  <span className="rounded bg-brand-500/15 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-brand-500">Latest</span>
-                  {latestRelease.prerelease && (
-                    <span className="rounded bg-yellow-500/15 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-yellow-400">Beta</span>
-                  )}
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
-                  <span className="flex items-center gap-1"><Clock size={13} /> {formatDate(latestRelease.published_at)}</span>
-                  {latestApk && <span className="flex items-center gap-1"><File size={13} /> {formatBytes(latestApk.size)}</span>}
-                  <span>Android 7.0+</span>
-                </div>
-              </div>
-              {latestApk && (
-                <a
-                  href={latestApk.browser_download_url}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-brand-500 px-6 py-3 text-base font-semibold text-black transition-colors hover:bg-brand-400"
-                >
-                  <DownloadSimple weight="bold" size={20} /> Download APK
-                </a>
-              )}
+        <Reveal className="mt-10">
+          {loading ? (
+            <div className="panel flex items-center gap-3 p-6 text-sm text-muted">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-white" />
+              Loading releases…
             </div>
-
-            {latestRelease.body && (
-              <div className="mt-4">
-                <h3 className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-gray-500">What's new</h3>
-                <div className="hide-scrollbar max-h-72 overflow-y-auto rounded-lg border border-white/10 bg-dark-card p-5">
-                  <MarkdownBody>{latestRelease.body}</MarkdownBody>
-                </div>
+          ) : (
+            <>
+              {error && <p className="mb-4 text-sm text-[#FF8A80]">{error}</p>}
+              <div className="panel overflow-hidden">
+                <DownloadRow
+                  icon={AndroidLogo}
+                  name="Android"
+                  req="Phone, tablet, TV · Android 6.0+"
+                  found={android}
+                  buttonLabel="Download APK"
+                  fallback="No APK found in the releases."
+                  note="Allow installs from your browser or file manager when Android asks. Later updates install from inside the app."
+                />
+                <DownloadRow
+                  icon={WindowsLogo}
+                  name="Windows"
+                  req="x64 · portable"
+                  found={desktop}
+                  buttonLabel="Download zip"
+                  fallback="No Windows build is attached to a release yet. Watch the releases page, or build it from the source."
+                  note={desktop ? 'Unzip and run kciktv.exe. The app checks GitHub for updates and can install them.' : null}
+                />
+                <DownloadRow
+                  icon={GoogleChromeLogo}
+                  name="Chrome extension"
+                  req="Chrome 116+"
+                  found={extension}
+                  buttonLabel="Download zip"
+                  fallback="No extension build is attached to a release yet. Build it from extension/chrome in the source."
+                  note="Load it in chrome://extensions with Developer mode on: Load unpacked, then pick the folder."
+                />
               </div>
-            )}
-          </>
-        ) : null}
+            </>
+          )}
+        </Reveal>
+
+        {latestRelease?.body && (
+          <Reveal className="mt-10">
+            <div className="flex items-baseline justify-between gap-4">
+              <h3 className="text-[15px] font-semibold">What&apos;s new</h3>
+              <span className="truncate font-mono text-[12px] text-muted">{latestRelease.tag_name}</span>
+            </div>
+            <div className="panel mt-3 max-h-80 overflow-y-auto p-5">
+              <MarkdownBody>{latestRelease.body}</MarkdownBody>
+            </div>
+          </Reveal>
+        )}
 
         {pastReleases.length > 0 && (
-          <div className="mt-10">
-            <button
-              onClick={() => setShowPast(!showPast)}
-              className="group mb-5 flex items-center gap-2 text-gray-400 transition-colors hover:text-white"
-            >
-              <span className="text-sm font-semibold">Previous versions ({pastReleases.length})</span>
-              <motion.div animate={{ rotate: showPast ? 180 : 0 }} transition={{ duration: 0.2 }}>
-                <CaretDown size={16} className="transition-colors group-hover:text-brand-500" />
-              </motion.div>
-            </button>
-
-            <AnimatePresence>
-              {showPast && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.3, ease: 'easeInOut' }}
-                  className="overflow-hidden"
-                >
-                  <div className="space-y-3">
-                    {pastReleases.map((release) => (
-                      <PastVersionItem key={release.id} release={release} />
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          <Reveal className="mt-8">
+            <details className="group/past">
+              <summary className="flex cursor-pointer list-none items-center gap-2 text-sm text-muted transition-colors hover:text-white [&::-webkit-details-marker]:hidden">
+                Previous versions ({pastReleases.length})
+                <CaretDown size={15} className="transition-transform group-open/past:rotate-180" />
+              </summary>
+              <div className="panel mt-4 overflow-hidden">
+                {pastReleases.map((r) => <PastVersionItem key={r.id} release={r} />)}
+              </div>
+            </details>
+          </Reveal>
         )}
       </div>
     </section>
   );
 };
 
+/* ---------- footer ---------- */
+
 const FooterLink = ({ href, children, external }) => (
   <a
     href={href}
     {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
-    className="text-gray-400 transition-colors hover:text-brand-500"
+    className="text-muted transition-colors hover:text-white"
   >
     {children}
   </a>
 );
 
 const Footer = () => (
-  <footer className="border-t border-white/[0.06] bg-black/20 pb-10 pt-16">
-    <div className="mx-auto max-w-6xl px-4">
-      <div className="grid grid-cols-2 gap-10 md:grid-cols-4">
-        <div className="col-span-2">
+  <footer className="border-t border-line">
+    <div className="mx-auto max-w-6xl px-5 py-14 sm:px-6">
+      <div className="grid grid-cols-2 gap-10 sm:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="col-span-2 sm:col-span-1">
           <div className="flex items-center gap-2.5">
-            <img src={getAssetPath('logo.svg')} alt="KCIKTV" className="h-8 w-8 rounded-full" />
-            <span className="text-lg font-extrabold tracking-tight">KCIKTV</span>
+            <img src={getAssetPath('logo.svg')} alt="" className="h-7 w-7" />
+            <Wordmark className="text-[17px]" />
           </div>
-          <p className="mt-4 max-w-xs text-sm leading-relaxed text-gray-400">
-            A free, open-source Kick client for Android TV, mobile, and tablet.
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted">
+            An unofficial, open-source Kick client for Android, Windows and Chrome. MIT licensed.
           </p>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <a
-              href={GITHUB_REPO}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="GitHub"
-              className="flex h-10 w-10 items-center justify-center rounded-md border border-white/10 text-gray-300 transition-colors hover:border-white/20 hover:text-white"
-            >
-              <GithubLogo weight="fill" size={20} />
-            </a>
-            <a
-              href="https://github.com/sponsors/xacnio"
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-10 items-center gap-2 rounded-md border border-white/10 px-3 text-sm font-medium text-gray-300 transition-colors hover:border-white/20 hover:text-white"
-            >
-              <Heart weight="regular" size={18} /> Sponsor
-            </a>
-          </div>
+          <a href={SPONSOR_URL} target="_blank" rel="noreferrer" className="btn btn-quiet mt-5 h-9 px-4">
+            <Heart size={16} /> Sponsor on GitHub
+          </a>
         </div>
-
         <div>
-          <h4 className="text-sm font-semibold text-white">Product</h4>
+          <h4 className="text-[13px] font-semibold">Apps</h4>
           <ul className="mt-4 space-y-2.5 text-sm">
-            <li><FooterLink href="#features">Features</FooterLink></li>
-            <li><FooterLink href="#screenshots">Screenshots</FooterLink></li>
+            <li><FooterLink href="#android">Android</FooterLink></li>
+            <li><FooterLink href="#windows">Windows</FooterLink></li>
+            <li><FooterLink href="#extension">Chrome extension</FooterLink></li>
             <li><FooterLink href="#download">Download</FooterLink></li>
           </ul>
         </div>
-
         <div>
-          <h4 className="text-sm font-semibold text-white">Resources</h4>
+          <h4 className="text-[13px] font-semibold">Project</h4>
           <ul className="mt-4 space-y-2.5 text-sm">
             <li><FooterLink href={GITHUB_REPO} external>GitHub</FooterLink></li>
-            <li><FooterLink href={`${GITHUB_REPO}/issues`} external>Report Issue</FooterLink></li>
-            <li><FooterLink href="privacy_policy.md">Privacy Policy</FooterLink></li>
+            <li><FooterLink href={`${GITHUB_REPO}/issues`} external>Report an issue</FooterLink></li>
+            <li><FooterLink href={SPONSOR_URL} external>Sponsor</FooterLink></li>
+            <li><FooterLink href="#/privacy">Privacy policy</FooterLink></li>
           </ul>
         </div>
       </div>
 
-      <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-white/[0.06] pt-8 text-xs text-gray-500 md:flex-row">
-        <span>&copy; 2026 KCIKTV. Open-source project. Not affiliated with Kick.com.</span>
-        <span>Built by xacnio</span>
+      <div className="mt-12 border-t border-line pt-6 text-[12.5px] leading-relaxed text-muted">
+        <p>
+          KCIKTV is an independent project. It is not affiliated with, authorized by or endorsed by Kick.com, Blerp or
+          any other service it connects to. All trademarks belong to their owners and are used only to name those
+          services. The apps host no content and come as is, without warranty.
+        </p>
+        <p className="mt-3">Made by xacnio.</p>
       </div>
     </div>
   </footer>
 );
 
+/* ---------- app ---------- */
+
+const useHash = () => {
+  const [hash, setHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const on = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return hash;
+};
+
 function App() {
+  const hash = useHash();
+  const isPrivacy = hash.startsWith('#/privacy');
+  const wasPrivacy = useRef(isPrivacy);
+
+  useEffect(() => {
+    if (isPrivacy) {
+      document.title = 'Privacy policy · KCIKTV';
+      window.scrollTo(0, 0);
+    } else {
+      document.title = 'KCIKTV: unofficial Kick client for Android, Windows and Chrome';
+      // Coming back from the privacy view: the target section only exists now.
+      if (wasPrivacy.current) {
+        const target = hash.length > 1 && document.getElementById(hash.slice(1));
+        if (target) target.scrollIntoView();
+        else window.scrollTo(0, 0);
+      }
+    }
+    wasPrivacy.current = isPrivacy;
+  }, [isPrivacy, hash]);
+
   return (
-    <div className="min-h-screen bg-dark-bg text-white selection:bg-brand-500 selection:text-black">
+    <div className="min-h-screen bg-page text-white">
       <Navbar />
-      <Hero />
-      <Platforms />
-      <Features />
-      <Screenshots />
-      <Permissions />
-      <GetStarted />
-      <DownloadSection />
+      {isPrivacy ? (
+        <Privacy assetPath={getAssetPath} sourceUrl={POLICY_SOURCE} />
+      ) : (
+        <main>
+          <Hero />
+          <AndroidSection />
+          <DesktopSection />
+          <ExtensionSection />
+          <DownloadSection />
+        </main>
+      )}
       <Footer />
     </div>
   );

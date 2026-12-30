@@ -2,55 +2,150 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Black Ops One (SIL Open Font License 1.1), Latin subset: the wordmark and headings. */
+@font-face {
+  font-family: 'Black Ops One';
+  src: url('./assets/fonts/BlackOpsOne.ttf') format('truetype');
+  font-display: swap;
+}
+
+/* The brand green is defined here and only here. Tints are mixed from it. */
+:root {
+  --brand: #2EE87A;
+  --brand-ink: #0B0C0E;
+  --brand-soft: color-mix(in srgb, var(--brand) 12%, transparent);
+  --brand-line: color-mix(in srgb, var(--brand) 35%, transparent);
+  color-scheme: dark;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    @apply bg-dark-bg text-white font-sans antialiased;
+    @apply bg-page font-sans text-white antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  ::selection {
+    background: var(--brand);
+    color: var(--brand-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-line);
+    outline-offset: 2px;
   }
 }
 
-/* Custom Scrollbar */
+@layer components {
+  /* Flat surface: faint fill, hairline border. */
+  .panel {
+    @apply rounded-2xl border border-line bg-surface;
+  }
+
+  /* Floating bars only: the one place with blur. */
+  .floating {
+    background: rgba(11, 12, 14, 0.72);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    backdrop-filter: blur(16px) saturate(140%);
+  }
+
+  .btn {
+    @apply inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-colors;
+  }
+
+  .btn-brand {
+    background: var(--brand);
+    color: var(--brand-ink);
+  }
+
+  .btn-brand:hover {
+    background: color-mix(in srgb, var(--brand) 86%, #fff);
+  }
+
+  .btn-quiet {
+    @apply border border-line bg-surface-hi text-white;
+  }
+
+  .btn-quiet:hover {
+    background: rgba(255, 255, 255, 0.11);
+  }
+
+  .tag {
+    @apply inline-flex h-[22px] items-center rounded-full px-2.5 text-[11px] font-medium;
+  }
+
+  .tag-brand {
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+
+  .eyebrow {
+    @apply text-[12px] font-medium uppercase tracking-[0.08em] text-muted;
+  }
+
+  .link {
+    @apply text-white underline decoration-white/25 underline-offset-[3px] transition-colors;
+  }
+
+  .link:hover {
+    text-decoration-color: var(--brand);
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Subtle fade-in when a block enters the viewport. */
+.reveal {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+
+.reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  @apply bg-dark-bg;
+  background: #0B0C0E;
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply bg-dark-border rounded-full;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  @apply bg-white/25;
-}
-
-/* Solid navbar surface with a hairline divider — no blur */
-.glass {
-  @apply border-b border-white/10 bg-dark-bg/95;
-}
-
-/* Flat card: subtle fill, hairline border, no glow, no blur */
-.bento {
-  @apply rounded-xl border border-white/10 bg-dark-card transition-colors duration-200;
-}
-
-.bento:hover {
-  @apply border-white/20;
-}
-
-/* Hide scrollbar for Chrome, Safari and Opera */
-.hide-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-/* Hide scrollbar for IE, Edge and Firefox */
-.hide-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 5px;
+  border: 2px solid #0B0C0E;
 }

@@ -1,37 +1,26 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-    content: [
-        "./index.html",
-        "./src/**/*.{js,ts,jsx,tsx}",
-    ],
-    theme: {
-        extend: {
-            colors: {
-                brand: {
-                    50: '#F0FDF4',
-                    100: '#DCFCE7',
-                    200: '#BBF7D0',
-                    300: '#86EFAC',
-                    400: '#4ADE80',
-                    500: '#53FC18', // KICK Green
-                    600: '#16A34A',
-                    700: '#15803D',
-                    800: '#166534',
-                    950: '#052e16',
-                },
-                dark: {
-                    bg: '#0B0E11',
-                    card: '#15191E',
-                    border: '#2A3038'
-                }
-            },
-            fontFamily: {
-                sans: ['"Space Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-                mono: ['"Space Mono"', 'ui-monospace', 'monospace'],
-            }
-        },
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        // The green lives only in --brand (src/index.css); never write it here.
+        brand: 'var(--brand)',
+        'brand-ink': 'var(--brand-ink)',
+        page: '#0B0C0E',
+        muted: '#8C9099',
+        soft: 'rgba(255,255,255,.78)',
+        surface: 'rgba(255,255,255,.045)',
+        'surface-hi': 'rgba(255,255,255,.075)',
+        line: 'rgba(255,255,255,.07)',
+        'line-hi': 'rgba(255,255,255,.12)',
+      },
+      fontFamily: {
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],
+        display: ['"Black Ops One"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
+      },
     },
-    plugins: [
-        require('@tailwindcss/typography'),
-    ],
+  },
+  plugins: [],
 }

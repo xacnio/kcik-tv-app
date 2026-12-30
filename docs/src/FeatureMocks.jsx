@@ -2,21 +2,21 @@ import React from 'react';
 import { CaretLeft, X, Gift, Smiley, PaperPlaneRight, Medal } from '@phosphor-icons/react';
 
 // Phone-frame mocks rebuilt 1:1 from the Android layouts and colors.xml.
-// Palette: bg #0B0B0B · panel #141414 · card #1C1C1E · divider #2C2C2E · green #53FC18.
+// Palette: bg #0B0B0B, panel #141414, card #1C1C1E, divider #2C2C2E; the accent is var(--brand).
 
 const C = {
   bg: '#0B0B0B',
   panel: '#141414',
   card: '#1C1C1E',
   divider: '#2C2C2E',
-  green: '#53FC18',
+  green: 'var(--brand)',
   sub: '#5A5A5E',
   sub2: '#888888',
   label: '#666666',
 };
 
 const PhoneFrame = ({ children, bg }) => (
-  <div className="relative w-[230px] shrink-0 rounded-[2.2rem] border-[7px] border-[#1b2026] shadow-xl shadow-black/50">
+  <div className="relative w-[230px] shrink-0 rounded-[2.2rem] border-[7px] border-[#1A1C20]">
     <div className="absolute left-1/2 top-2 z-20 h-1.5 w-14 -translate-x-1/2 rounded-full bg-white/15" />
     <div className="h-[470px] overflow-hidden rounded-[1.7rem]" style={{ background: bg }}>{children}</div>
   </div>
@@ -39,7 +39,7 @@ const Switch = ({ on }) => (
   <div className="relative h-[18px] w-[34px] shrink-0">
     <div
       className="absolute inset-x-0 top-1/2 h-[14px] -translate-y-1/2 rounded-full"
-      style={{ background: on ? 'rgba(83,252,24,0.4)' : '#39393b' }}
+      style={{ background: on ? 'color-mix(in srgb, var(--brand) 40%, transparent)' : '#39393b' }}
     />
     <div
       className="absolute top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-full shadow"
@@ -85,7 +85,7 @@ const SettingsScreen = () => (
 
 const Lvl = ({ n }) => (
   <span
-    className="mr-1 inline-flex items-center rounded-[3px] px-1 align-middle text-[9px] font-bold leading-[1.5] text-black"
+    className="mr-1 inline-flex items-center rounded-[3px] px-1 align-middle text-[9px] font-bold leading-[1.5] text-brand-ink"
     style={{ background: C.green }}
   >
     {n}
@@ -95,7 +95,7 @@ const Lvl = ({ n }) => (
 const ChatLine = ({ level, name, color, text, highlight }) => (
   <div
     className="rounded px-1 py-[3px] text-[13px] leading-snug"
-    style={highlight ? { background: 'rgba(83,252,24,0.10)' } : undefined}
+    style={highlight ? { background: 'color-mix(in srgb, var(--brand) 10%, transparent)' } : undefined}
   >
     <Lvl n={level} />
     <span className="font-bold" style={{ color }}>{name}</span>
@@ -107,14 +107,14 @@ const ChatScreen = () => (
   <div className="flex h-full flex-col">
     <div
       className="m-2 flex items-center gap-1.5 rounded-lg px-2.5 py-2"
-      style={{ background: 'rgba(83,252,24,0.08)', border: '1px solid rgba(83,252,24,0.25)' }}
+      style={{ background: 'color-mix(in srgb, var(--brand) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--brand) 25%, transparent)' }}
     >
-      <Gift size={13} weight="fill" className="text-brand-500" />
-      <span className="text-[11px] font-semibold text-brand-400">ninjastorm</span>
+      <Gift size={13} weight="fill" className="text-brand" />
+      <span className="text-[11px] font-semibold text-brand">ninjastorm</span>
       <span className="text-[11px] text-gray-300">sent 50 KICKS</span>
     </div>
     <div className="flex-1 space-y-0.5 overflow-hidden px-1.5">
-      <ChatLine level={42} name="eddie" color="#53FC18" text="lets gooo 🔥" highlight />
+      <ChatLine level={42} name="eddie" color={C.green} text="lets gooo" highlight />
       <ChatLine level={7} name="viewer_01" color="#60a5fa" text="GG well played" />
       <ChatLine level={18} name="k2theaa" color="#f472b6" text="POG" />
       <ChatLine level={3} name="newbie" color="#fbbf24" text="first time here :)" />
@@ -128,8 +128,8 @@ const ChatScreen = () => (
       <div className="flex-1 rounded-full px-3 py-1.5 text-[11px] text-gray-500" style={{ background: C.card }}>
         Send a message…
       </div>
-      <div className="grid h-6 w-6 place-items-center rounded-full bg-brand-500">
-        <PaperPlaneRight size={11} weight="fill" className="text-black" />
+      <div className="grid h-6 w-6 place-items-center rounded-full bg-brand">
+        <PaperPlaneRight size={11} weight="fill" className="text-brand-ink" />
       </div>
     </div>
   </div>
@@ -141,9 +141,9 @@ const SectionLabel = ({ children }) => (
   <div className="text-[10px] font-bold uppercase tracking-[0.08em]" style={{ color: C.label }}>{children}</div>
 );
 
-const badgeColors = ['#53FC18', '#fbbf24', '#60a5fa', '#f472b6'];
+const badgeColors = [C.green, '#fbbf24', '#60a5fa', '#f472b6'];
 const nameColors = [
-  '#53FC18', '#22d3ee', '#60a5fa', '#a78bfa', '#f472b6', '#f87171', '#fbbf24', '#34d399',
+  C.green, '#22d3ee', '#60a5fa', '#a78bfa', '#f472b6', '#f87171', '#fbbf24', '#34d399',
   '#fb923c', '#e879f9', '#38bdf8', '#4ade80', '#facc15', '#fca5a5', '#c084fc', '#2dd4bf',
 ];
 
@@ -159,8 +159,8 @@ const IdentityScreen = () => (
       </div>
 
       <div className="mt-3 flex items-center rounded-[14px] p-2.5" style={{ background: C.card }}>
-        <div className="grid h-7 w-7 place-items-center rounded-md" style={{ background: 'rgba(83,252,24,0.15)' }}>
-          <Medal size={15} weight="fill" className="text-brand-500" />
+        <div className="grid h-7 w-7 place-items-center rounded-md" style={{ background: 'color-mix(in srgb, var(--brand) 15%, transparent)' }}>
+          <Medal size={15} weight="fill" className="text-brand" />
         </div>
         <div className="ml-2.5 flex-1">
           <div className="text-[11px] font-bold text-white">Level 42</div>
@@ -207,7 +207,7 @@ const rarityColors = ['#9E9E9E', '#4CAF50', '#2D9CDB', '#F5455C', '#FF9800', '#7
 const RewardScreen = () => (
   <div className="flex h-full flex-col items-center px-5 pb-4 pt-7 text-center" style={{ background: '#000' }}>
     <div className="grid h-9 w-9 place-items-center rounded-full" style={{ background: 'rgba(255,255,255,0.08)' }}>
-      <Gift size={17} weight="fill" className="text-brand-500" />
+      <Gift size={17} weight="fill" className="text-brand" />
     </div>
     <div className="mt-3 text-[13px] font-bold text-white">Claim Your Daily Reward</div>
     <div className="mt-1.5 px-1 text-[10px] leading-snug" style={{ color: C.sub2 }}>
@@ -232,7 +232,7 @@ const RewardScreen = () => (
     </div>
 
     <div className="mt-auto w-full pt-4">
-      <div className="w-full rounded-md py-2.5 text-[12px] font-bold text-black" style={{ background: C.green }}>
+      <div className="w-full rounded-md py-2.5 text-[12px] font-bold text-brand-ink" style={{ background: C.green }}>
         Claim
       </div>
       <div className="mt-2 text-[9px]" style={{ color: C.sub }}>Resets in 6h 12m</div>
