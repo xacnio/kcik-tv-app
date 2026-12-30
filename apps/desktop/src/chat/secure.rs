@@ -1169,6 +1169,37 @@ pub fn relays() -> (u32, u32) {
     )
 }
 
+/// The relays in use and whether each is connected (the user's, then the backups while they are on).
+pub fn relay_status() -> Vec<kciktv_messenger::relay::RelayState> {
+    running().map(|m| m.relay_status()).unwrap_or_default()
+}
+
+/// The user's own relays.
+pub fn own_relays() -> Vec<String> {
+    running().map(|m| m.relays()).unwrap_or_default()
+}
+
+/// A relay address the user may add (wss://, ws:// for one of their own).
+pub fn relay_url_ok(url: &str) -> bool {
+    kciktv_messenger::proto::relay_url_ok(url.trim().trim_end_matches('/'), true)
+}
+
+/// Another relay list (the relays start again on it); false when nothing changed.
+pub fn set_relays(relays: Vec<String>) -> bool {
+    let Some(m) = running() else { return false };
+    let done = m.set_relays(relays);
+    bump();
+    done
+}
+
+/// Back to the default relays.
+pub fn reset_relays() -> bool {
+    let Some(m) = running() else { return false };
+    let done = m.reset_relays();
+    bump();
+    done
+}
+
 /// Sends `text`, answering the message `reply_to` when given.
 pub fn send(peer: &str, text: &str, reply_to: Option<String>) -> Result<(), MessengerError> {
     let m = running().ok_or(MessengerError::NoKickAccount)?;

@@ -99,6 +99,9 @@ pub struct Contact {
     /// Their directory says strangers need their message key.
     #[serde(default)]
     pub key_required: bool,
+    /// The relays their directory names (their wraps are left there too).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relays: Vec<String>,
     /// Their message key, as the user typed it (sent inside my messages to them).
     #[serde(default)]
     pub their_key: Option<String>,

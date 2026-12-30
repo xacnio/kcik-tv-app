@@ -3,19 +3,37 @@
 
 use futures_util::{SinkExt, StreamExt};
 use nostr::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
+
+pub use crate::proto::relay_url_ok;
 
 /// Free public relays every client starts with.
 pub const DEFAULT_RELAYS: &[&str] = &["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://nostr.oxtr.dev"];
 /// The first defaults: a list that still has them all gets the ones added since.
 pub const FIRST_RELAYS: &[&str] = &["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
+/// Joined by every client while its own list is mostly down (the same for everyone, so two users
+/// whose lists both fail still meet here). Never saved in the user's list.
+pub const BACKUP_RELAYS: &[&str] =
+    &["wss://nostr.mom", "wss://relay.nostr.band", "wss://offchain.pub", "wss://nostr-pub.wellorder.net", "wss://relay.snort.social"];
+/// At most this many relays of someone else's list are written to (their directory may say more).
+pub const MAX_PEER_RELAYS: usize = 4;
+
+/// A relay of the pool and how it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelayState {
+    pub url: String,
+    pub up: bool,
+    /// One of [`BACKUP_RELAYS`], joined because the user's own were down.
+    pub backup: bool,
+}
 
 #[derive(Debug, Clone)]
 pub enum RelayEvent {
@@ -29,33 +47,82 @@ pub enum RelayEvent {
 
 pub struct Pool {
     urls: Vec<String>,
+    /// The first `own` of `urls` are the user's; the rest are backups, connected only while
+    /// `standby` says false.
+    own: usize,
     senders: Vec<UnboundedSender<String>>,
     subs: Arc<Mutex<HashMap<String, String>>>,
     up: Arc<Vec<AtomicBool>>,
+    standby: watch::Sender<bool>,
     tasks: Vec<JoinHandle<()>>,
 }
 
 impl Pool {
-    pub fn start(handle: &Handle, urls: Vec<String>) -> (Pool, UnboundedReceiver<RelayEvent>) {
+    /// The user's relays, connected now, and backups (those not among them) waiting for [`Pool::set_backups`].
+    pub fn start(handle: &Handle, own: Vec<String>, backups: &[&str]) -> (Pool, UnboundedReceiver<RelayEvent>) {
         let (out, events) = unbounded_channel();
         let subs = Arc::new(Mutex::new(HashMap::new()));
+        let mut urls = own;
+        let own = urls.len();
+        for b in backups {
+            if !urls.iter().any(|u| u.trim_end_matches('/') == b.trim_end_matches('/')) {
+                urls.push(b.to_string());
+            }
+        }
         let up = Arc::new((0..urls.len()).map(|_| AtomicBool::new(false)).collect::<Vec<_>>());
+        let (standby, standby_rx) = watch::channel(true);
         let mut senders = Vec::new();
         let mut tasks = Vec::new();
         for (i, url) in urls.iter().enumerate() {
             let (tx, rx) = unbounded_channel();
             senders.push(tx);
-            tasks.push(handle.spawn(run(i, url.clone(), rx, subs.clone(), up.clone(), out.clone())));
+            let gate = (i >= own).then(|| standby_rx.clone());
+            tasks.push(handle.spawn(run(i, url.clone(), rx, subs.clone(), up.clone(), out.clone(), gate)));
         }
-        (Pool { urls, senders, subs, up, tasks }, events)
+        (Pool { urls, own, senders, subs, up, standby, tasks }, events)
     }
 
     pub fn urls(&self) -> &[String] {
         &self.urls
     }
 
+    /// The user's own relays (backups left out).
+    pub fn own_urls(&self) -> &[String] {
+        &self.urls[..self.own]
+    }
+
     pub fn connected(&self) -> usize {
         self.up.iter().filter(|u| u.load(Ordering::Relaxed)).count()
+    }
+
+    /// How many of the user's own relays are connected.
+    pub fn own_connected(&self) -> usize {
+        self.up[..self.own].iter().filter(|u| u.load(Ordering::Relaxed)).count()
+    }
+
+    /// Relays in use: the user's, and the backups while they are on.
+    pub fn active(&self) -> usize {
+        if self.backups_on() { self.urls.len() } else { self.own }
+    }
+
+    pub fn backups_on(&self) -> bool {
+        !*self.standby.borrow()
+    }
+
+    /// Connects the backups (or lets them go).
+    pub fn set_backups(&self, on: bool) {
+        self.standby.send_replace(!on);
+    }
+
+    /// Every relay in use and whether it is connected.
+    pub fn status(&self) -> Vec<RelayState> {
+        let on = self.backups_on();
+        self.urls
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i < self.own || on)
+            .map(|(i, u)| RelayState { url: u.clone(), up: self.is_up(i), backup: i >= self.own })
+            .collect()
     }
 
     pub fn is_up(&self, relay: usize) -> bool {
@@ -123,9 +190,19 @@ async fn run(
     subs: Arc<Mutex<HashMap<String, String>>>,
     up: Arc<Vec<AtomicBool>>,
     out: UnboundedSender<RelayEvent>,
+    mut gate: Option<watch::Receiver<bool>>,
 ) {
     let mut pause = 1u64;
     loop {
+        // A backup waits until it is needed; what is sent meanwhile is not for it.
+        if let Some(g) = gate.as_mut() {
+            while *g.borrow_and_update() {
+                tokio::select! {
+                    c = g.changed() => if c.is_err() { return },
+                    c = cmds.recv() => if c.is_none() { return },
+                }
+            }
+        }
         let conn = tokio::time::timeout(Duration::from_secs(12), tokio_tungstenite::connect_async(url.as_str())).await;
         let ws = match conn {
             Ok(Ok((ws, _))) => ws,
@@ -185,6 +262,14 @@ async fn run(
                 _ = ping.tick() => {
                     if write.send(Message::Ping(Default::default())).await.is_err() { break; }
                 }
+                // A backup no longer needed.
+                c = wait_standby(&mut gate) => {
+                    if c {
+                        let _ = write.close().await;
+                        pause = 1;
+                        break;
+                    }
+                }
             }
         }
         up[idx].store(false, Ordering::Relaxed);
@@ -196,6 +281,58 @@ async fn run(
         tokio::time::sleep(Duration::from_secs(pause)).await;
         pause = (pause * 2).min(60);
     }
+}
+
+/// Resolves (true) when a backup's gate closes; never for the user's own relays.
+async fn wait_standby(gate: &mut Option<watch::Receiver<bool>>) -> bool {
+    match gate {
+        Some(g) => {
+            if g.changed().await.is_err() {
+                return std::future::pending().await;
+            }
+            *g.borrow()
+        }
+        None => std::future::pending().await,
+    }
+}
+
+/// Events left on a relay outside the pool (someone else's): one connection, sent, closed after
+/// the relay answered each or `wait` passed. The ids it took.
+pub async fn publish_once(url: &str, events: &[Event], wait: Duration) -> Vec<String> {
+    let mut taken = Vec::new();
+    let conn = tokio::time::timeout(Duration::from_secs(10), tokio_tungstenite::connect_async(url)).await;
+    let Ok(Ok((ws, _))) = conn else {
+        log::debug!("relay {url}: one-off connect failed");
+        return taken;
+    };
+    let (mut write, mut read) = ws.split();
+    for e in events {
+        if write.send(Message::Text(event_json(e).into())).await.is_err() {
+            return taken;
+        }
+    }
+    let ids: HashSet<String> = events.iter().map(|e| e.id.to_hex()).collect();
+    let mut answered = 0usize;
+    let deadline = tokio::time::Instant::now() + wait;
+    while answered < ids.len() {
+        let next = tokio::time::timeout_at(deadline, read.next()).await;
+        match next {
+            Ok(Some(Ok(Message::Text(t)))) => {
+                if let Some(RelayEvent::Ok { id, accepted, message, .. }) = parse(0, t.as_str()) {
+                    if ids.contains(&id) {
+                        answered += 1;
+                        if accepted || message.starts_with("duplicate") {
+                            taken.push(id);
+                        }
+                    }
+                }
+            }
+            Ok(Some(Ok(_))) => {}
+            _ => break,
+        }
+    }
+    let _ = write.close().await;
+    taken
 }
 
 fn parse(relay: usize, text: &str) -> Option<RelayEvent> {
@@ -247,5 +384,19 @@ mod tests {
         assert!(matches!(parse(1, r#"["EOSE","q"]"#), Some(RelayEvent::Eose { .. })));
         let req = req_json("s", &[Filter::new().kind(Kind::GiftWrap)]);
         assert!(req.starts_with("[\"REQ\",\"s\",{"));
+    }
+
+    #[tokio::test]
+    async fn backups_wait_until_asked() {
+        let (pool, _events) = Pool::start(&Handle::current(), vec!["wss://a.invalid".into()], &["wss://a.invalid/", "wss://b.invalid"]);
+        assert_eq!(pool.urls().len(), 2);
+        assert_eq!(pool.own_urls().len(), 1);
+        assert_eq!(pool.status().len(), 1);
+        assert_eq!(pool.active(), 1);
+        pool.set_backups(true);
+        assert!(pool.backups_on());
+        let st = pool.status();
+        assert_eq!(st.len(), 2);
+        assert!(st[1].backup && !st[0].backup);
     }
 }

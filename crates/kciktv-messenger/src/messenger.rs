@@ -3,7 +3,7 @@
 //! [`MessengerListener`] (on the runtime's threads; a UI moves to its own thread).
 
 use crate::proto::{self, Device, Directory, Profile};
-use crate::relay::{DEFAULT_RELAYS, FIRST_RELAYS, Pool, RelayEvent};
+use crate::relay::{BACKUP_RELAYS, DEFAULT_RELAYS, FIRST_RELAYS, MAX_PEER_RELAYS, Pool, RelayEvent, RelayState};
 use crate::store::{Contact, MsgStatus, STRANGERS_CAP, State, Store};
 pub use crate::store::{ChatPrefs, WritePolicy};
 use nostr::prelude::*;
@@ -49,6 +49,12 @@ const RECEIPT_IDS: usize = 60;
 const PUSH_RETELL: u64 = 7 * 24 * 3600;
 /// One wake per endpoint this often at most (the woken device stays on the relays a while).
 const WAKE_GAP: u64 = 20;
+/// At most this many relays of the user's own.
+pub const MAX_RELAYS: usize = 12;
+/// The backups join after the user's relays were this long mostly down (seconds) …
+const BACKUP_AFTER: u64 = 120;
+/// … and leave after they were up again this long.
+const BACKUP_UNTIL: u64 = 600;
 /// A directory is signed again after this long (relays may drop old events).
 const REPUBLISH_AFTER: u64 = 3 * 24 * 3600;
 
@@ -174,6 +180,8 @@ struct Query {
 }
 
 struct Inner {
+    /// Itself (for tasks started from a `&self` method).
+    me: std::sync::Weak<Inner>,
     handle: Handle,
     store: Store,
     state: Mutex<State>,
@@ -295,7 +303,8 @@ impl Messenger {
         };
         let device = Keys::parse(&state.device_sk).map_err(|_| MessengerError::InvalidKey)?;
         store.save(&state)?;
-        let inner = Arc::new(Inner {
+        let inner = Arc::new_cyclic(|me| Inner {
+            me: me.clone(),
             handle,
             store,
             state: Mutex::new(state),
@@ -395,9 +404,10 @@ impl Messenger {
             return;
         }
         let urls = self.inner.state.lock().unwrap().relays.clone();
-        let (pool, mut events) = Pool::start(&self.inner.handle, urls);
+        let (pool, mut events) = Pool::start(&self.inner.handle, urls, BACKUP_RELAYS);
         let pool = Arc::new(pool);
         *self.inner.pool.lock().unwrap() = Some(pool.clone());
+        self.inner.watch_relays(&pool);
         let since = self.inner.state.lock().unwrap().inbox_since;
         pool.subscribe(SUB_INBOX, &[proto::inbox_filter(self.inner.device.public_key(), since)]);
         // Presence: ephemeral, only from now on.
@@ -440,21 +450,53 @@ impl Messenger {
         self.inner.state.lock().unwrap().relays.clone()
     }
 
-    /// Other relays (applied at the next start).
-    pub fn set_relays(&self, relays: Vec<String>) {
-        let clean: Vec<String> = relays
-            .into_iter()
-            .map(|r| r.trim().to_string())
-            .filter(|r| r.starts_with("wss://") || r.starts_with("ws://"))
-            .collect();
-        if clean.is_empty() {
-            return;
+    /// Other relays: wss:// (or ws:// for a relay of one's own), at most [`MAX_RELAYS`]. The pool
+    /// starts again on them and the directory names them. False (nothing changed) for an empty or
+    /// unchanged list.
+    pub fn set_relays(&self, relays: Vec<String>) -> bool {
+        let mut clean: Vec<String> = Vec::new();
+        for r in relays {
+            let r = r.trim().trim_end_matches('/').to_string();
+            if proto::relay_url_ok(&r, true) && !clean.iter().any(|x| x.eq_ignore_ascii_case(&r)) {
+                clean.push(r);
+            }
         }
-        self.inner.state.lock().unwrap().relays = clean;
+        clean.truncate(MAX_RELAYS);
+        if clean.is_empty() {
+            return false;
+        }
+        {
+            let mut s = self.inner.state.lock().unwrap();
+            if s.relays == clean {
+                return false;
+            }
+            s.relays = clean;
+            // Signed again with the new list.
+            s.directory_published = 0;
+        }
+        *self.inner.directory.lock().unwrap() = None;
         self.inner.dirty.store(true, Ordering::Relaxed);
+        self.inner.save_if_dirty();
         if self.inner.running.load(Ordering::SeqCst) {
-            self.stop();
+            self.inner.running.store(false, Ordering::SeqCst);
+            self.inner.pool.lock().unwrap().take();
             self.start();
+        } else {
+            self.inner.publish_directory_if_due();
+        }
+        true
+    }
+
+    /// Back to [`DEFAULT_RELAYS`].
+    pub fn reset_relays(&self) -> bool {
+        self.set_relays(DEFAULT_RELAYS.iter().map(|s| s.to_string()).collect())
+    }
+
+    /// The relays in use and whether each is connected: the user's, then the backups while they are on.
+    pub fn relay_status(&self) -> Vec<RelayState> {
+        match self.inner.pool() {
+            Some(pool) => pool.status(),
+            None => self.relays().into_iter().map(|url| RelayState { url, up: false, backup: false }).collect(),
         }
     }
 
@@ -854,6 +896,7 @@ impl Messenger {
                 pool.publish(wrap);
             }
         }
+        self.inner.also_to_peer(peer, &out.wraps);
         // Nothing took it in a while: failed (it is still sent again on the next connect).
         let weak = Arc::downgrade(&self.inner);
         let (peer_s, id) = (peer.to_string(), out.id.clone());
@@ -1340,6 +1383,7 @@ fn fill_contact(c: &mut Contact, p: &Profile, flag: bool) {
         c.kems = p.directory.devices.iter().filter_map(|d| d.kem.clone().map(|k| (d.pk.clone(), k))).collect();
         c.directory_at = p.created_at;
         c.key_required = p.directory.key;
+        c.relays = p.directory.relays.clone();
     }
     if flag {
         c.key_changed = true;
@@ -1479,6 +1523,69 @@ impl Inner {
         self.pool.lock().unwrap().clone()
     }
 
+    /// Turns the backups on after the user's relays were mostly down a while, off once they are
+    /// back. Ends with the pool.
+    fn watch_relays(self: &Arc<Self>, pool: &Arc<Pool>) {
+        let (inner, pool) = (Arc::downgrade(self), Arc::downgrade(pool));
+        self.handle.spawn(async move {
+            let (mut low_since, mut fine_since): (Option<u64>, Option<u64>) = (None, None);
+            loop {
+                tokio::time::sleep(Duration::from_secs(15)).await;
+                let (Some(inner), Some(pool)) = (inner.upgrade(), pool.upgrade()) else { return };
+                let now = Timestamp::now().as_secs();
+                let need = pool.own_urls().len().min(2);
+                if pool.own_connected() < need {
+                    fine_since = None;
+                    let since = *low_since.get_or_insert(now);
+                    if !pool.backups_on() && now.saturating_sub(since) >= BACKUP_AFTER {
+                        log::info!("messenger: own relays down, backups on");
+                        pool.set_backups(true);
+                        inner.listener.on_relays(pool.connected() as u32, pool.active() as u32);
+                    }
+                } else {
+                    low_since = None;
+                    let since = *fine_since.get_or_insert(now);
+                    if pool.backups_on() && now.saturating_sub(since) >= BACKUP_UNTIL {
+                        log::info!("messenger: own relays back, backups off");
+                        pool.set_backups(false);
+                        inner.listener.on_relays(pool.connected() as u32, pool.active() as u32);
+                    }
+                }
+            }
+        });
+    }
+
+    /// Wraps for a contact's devices also left on the relays their directory names that the pool
+    /// does not have (one connection each, closed after). A relay there taking a wrap counts as sent.
+    fn also_to_peer(&self, peer: &str, wraps: &[(PublicKey, Event)]) {
+        let Some(pool) = self.pool() else { return };
+        let (devices, relays) = {
+            let s = self.state.lock().unwrap();
+            let Some(c) = s.contacts.get(peer) else { return };
+            (c.devices.clone(), c.relays.clone())
+        };
+        let mine: Vec<String> = pool.status().into_iter().map(|r| r.url.trim_end_matches('/').to_ascii_lowercase()).collect();
+        let extra: Vec<String> = relays
+            .into_iter()
+            .filter(|r| proto::relay_url_ok(r, false) && !mine.contains(&r.trim_end_matches('/').to_ascii_lowercase()))
+            .take(MAX_PEER_RELAYS)
+            .collect();
+        let theirs: Vec<Event> = wraps.iter().filter(|(to, _)| devices.contains(&to.to_hex())).map(|(_, w)| w.clone()).collect();
+        if extra.is_empty() || theirs.is_empty() {
+            return;
+        }
+        for url in extra {
+            let (weak, theirs) = (self.me.clone(), theirs.clone());
+            self.handle.spawn(async move {
+                let taken = crate::relay::publish_once(&url, &theirs, Duration::from_secs(6)).await;
+                let Some(inner) = weak.upgrade() else { return };
+                for id in taken {
+                    inner.on_relay_event(RelayEvent::Ok { relay: usize::MAX, id, accepted: true, message: String::new() });
+                }
+            });
+        }
+    }
+
     fn publish_directory_if_due(&self) {
         let (dir, due) = {
             let s = self.state.lock().unwrap();
@@ -1487,7 +1594,7 @@ impl Inner {
             }
             let now = Timestamp::now().as_secs();
             let due = now.saturating_sub(s.directory_published) > REPUBLISH_AFTER;
-            (Directory::new(s.kick_id, s.kick_name.clone(), s.devices.clone()).with_key(s.write_key.is_some()), due)
+            (Directory::new(s.kick_id, s.kick_name.clone(), s.devices.clone()).with_key(s.write_key.is_some()).with_relays(&s.relays), due)
         };
         let cached_ok = self.directory.lock().unwrap().is_some();
         if !due && cached_ok {
@@ -1504,6 +1611,19 @@ impl Inner {
                         s.directory_published = Timestamp::now().as_secs();
                         s.devices_at = s.devices_at.max(ev.created_at.as_secs());
                         self.dirty.store(true, Ordering::Relaxed);
+                        drop(s);
+                        // Found by everyone: also on the default relays the user left out.
+                        let missing: Vec<String> = DEFAULT_RELAYS
+                            .iter()
+                            .filter(|d| !pool.urls().iter().any(|u| u.trim_end_matches('/').eq_ignore_ascii_case(d)))
+                            .map(|d| d.to_string())
+                            .collect();
+                        for url in missing {
+                            let ev = ev.clone();
+                            self.handle.spawn(async move {
+                                crate::relay::publish_once(&url, &[ev], Duration::from_secs(6)).await;
+                            });
+                        }
                     }
                 }
                 *self.directory.lock().unwrap() = Some(ev);
@@ -1580,7 +1700,7 @@ impl Inner {
         match ev {
             RelayEvent::Connected(i) | RelayEvent::Disconnected(i) => {
                 if let Some(pool) = self.pool() {
-                    self.listener.on_relays(pool.connected() as u32, pool.urls().len() as u32);
+                    self.listener.on_relays(pool.connected() as u32, pool.active() as u32);
                     if matches!(ev, RelayEvent::Connected(_)) {
                         // What it may have missed: our directory, messages no relay took yet.
                         if let Some(d) = self.directory.lock().unwrap().clone() {
@@ -1618,7 +1738,7 @@ impl Inner {
                 }
             }
             RelayEvent::Eose { relay, sub } => {
-                let total = self.pool().map(|p| p.urls().len()).unwrap_or(0);
+                let total = self.pool().map(|p| p.active()).unwrap_or(0);
                 if let Some(q) = self.queries.lock().unwrap().get_mut(&sub) {
                     q.eose.insert(relay);
                     if q.eose.len() >= total {
@@ -2490,6 +2610,7 @@ impl Inner {
                 pool.publish(w);
             }
         }
+        self.also_to_peer(peer, &wraps);
     }
 
     /// A receipt control: theirs moves my messages on; mine (from my other device) reads theirs here.
@@ -2582,6 +2703,7 @@ impl Inner {
                 pool.publish(w);
             }
         }
+        self.also_to_peer(peer, &wraps);
     }
 
     /// "Delivered" for a message from them, sent with the others that arrive meanwhile.
@@ -2908,6 +3030,39 @@ mod tests {
         // On again: Ali (a conversation) hears the new endpoint at once, not at the next message.
         berk.set_push_endpoint(Some("https://ntfy.example/upXYZ".into()));
         assert_eq!(drain(&berk).len(), 1);
+        ali.reset();
+        berk.reset();
+    }
+
+    #[test]
+    fn own_relays_go_in_the_directory() {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let (ali, _) = open("relays-ali", &rt);
+        ali.set_kick_account(1, "ali".into());
+        assert_eq!(ali.relays().len(), DEFAULT_RELAYS.len());
+        // Junk only: nothing changes.
+        assert!(!ali.set_relays(vec!["https://x.org".into(), " ".into()]));
+        assert!(ali.set_relays(vec!["wss://relay.mine.org/".into(), "wss://relay.mine.org".into(), "ws://127.0.0.1:7000".into()]));
+        assert_eq!(ali.relays(), vec!["wss://relay.mine.org".to_string(), "ws://127.0.0.1:7000".to_string()]);
+        assert!(!ali.set_relays(vec!["wss://relay.mine.org".into(), "ws://127.0.0.1:7000".into()]));
+        // The directory names the public one only.
+        let dir = ali.inner.directory.lock().unwrap().clone().unwrap();
+        let p = proto::parse_directory(&dir).unwrap();
+        assert_eq!(p.directory.relays, vec!["wss://relay.mine.org".to_string()]);
+        // Not running: the list, all down.
+        let st = ali.relay_status();
+        assert_eq!(st.len(), 2);
+        assert!(st.iter().all(|r| !r.up && !r.backup));
+        assert!(ali.reset_relays());
+        assert_eq!(ali.relays().len(), DEFAULT_RELAYS.len());
+        // A contact's relays come from their directory.
+        let (berk, _) = open("relays-berk", &rt);
+        berk.set_kick_account(2, "berk".into());
+        berk.set_relays(vec!["wss://berk.example.org".into()]);
+        let bdir = proto::parse_directory(&berk.inner.directory.lock().unwrap().clone().unwrap()).unwrap();
+        ali.inner.apply_profile(&bdir, false, true);
+        let key = berk.inner.identity_pk.to_hex();
+        assert_eq!(ali.inner.state.lock().unwrap().contacts[&key].relays, vec!["wss://berk.example.org".to_string()]);
         ali.reset();
         berk.reset();
     }

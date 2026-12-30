@@ -1757,6 +1757,17 @@
     <string name="secure_e2e">Uçtan uca şifreli</string>
     <string name="secure_connecting">Bağlanıyor…</string>
     <string name="secure_relays">%1$d/%2$d relay bağlı</string>
+    <string name="secure_relays_title">Röleler</string>
+    <string name="secure_relays_desc">Şifreli mesajlarının geçtiği ücretsiz Nostr sunucuları. Mesajları okuyamazlar, ama hangi cihaza ne zaman mesaj geldiğini görebilirler.</string>
+    <string name="secure_relays_backup">Yedek</string>
+    <string name="secure_relays_remove">Çıkar</string>
+    <string name="secure_relays_add">Ekle</string>
+    <string name="secure_relays_backup_on">Rölelerinin çoğuna ulaşılamıyor: yedek röleler devrede.</string>
+    <string name="secure_relays_hint">Bu liste dizin kaydında yayınlanır; sana yazanlar mesajı bu rölelere de bırakır. Varsayılanları çıkarsan da kaydın onlara gönderilir, herkes seni bulabilir.</string>
+    <string name="secure_relays_reset">Varsayılanlara dön</string>
+    <string name="secure_relays_bad">Geçerli bir wss:// adresi gir.</string>
+    <string name="secure_relays_have">Bu röle zaten listede.</string>
+    <string name="secure_relays_full">En fazla 12 röle eklenebilir.</string>
     <string name="secure_intro">Diğer KCIKTV kullanıcılarına gizlice yaz. Mesajlar telefonunda şifrelenir ve yalnızca karşı tarafın cihazları açabilir. Herkese açık Nostr relay\'leri üzerinden gider; ne KCIKTV ne de relay\'ler okuyabilir.\n\nBunu açınca, başkalarının seni bulabilmesi için Kick hesabının KCIKTV kullandığı açık anahtarınla birlikte yayınlanır.</string>
     <string name="secure_enable">Etkinleştir</string>
     <string name="secure_disable">Kapat</string>

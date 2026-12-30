@@ -486,3 +486,79 @@ test('another Kick account must prove itself again', async () => {
   e.createIdentity({ id: 2, name: 'someone_else' })
   expect(e.ownProven()).toBe(false)
 })
+
+// ---- relays
+
+test('the relay list: checked, unchanged is no change, back to the defaults; the directory names the public ones', async () => {
+  const { e } = await linkedEngine()
+  const { DEFAULT_RELAYS } = await import('../src/engine.js')
+  // Restarted on a stand-in pool; one-off publishes recorded.
+  e.start = function () {
+    if (!this.pool) this.pool = fakePool()
+  }
+  const once = []
+  e.publishOnce = async (url, evs) => (once.push([url, evs.map((x) => x.id)]), [])
+  e.state.linked = null
+  e.createIdentity({ id: 1, name: 'me_here' })
+  once.length = 0
+  expect(e.state.relays).toEqual(DEFAULT_RELAYS)
+  // Junk only: nothing changes.
+  expect(e.setRelays(['https://x.org', ' '])).toBe(false)
+  expect(e.setRelays(['wss://relay.mine.org/', 'wss://relay.mine.org', 'ws://127.0.0.1:7000'])).toBe(true)
+  expect(e.state.relays).toEqual(['wss://relay.mine.org', 'ws://127.0.0.1:7000'])
+  expect(e.state.directoryPublished).toBe(0)
+  expect(e.setRelays(['wss://relay.mine.org', 'ws://127.0.0.1:7000'])).toBe(false)
+  // Signed again (due): only the public relay in it, and the defaults left out get it too.
+  e.publishDirectory(false)
+  const dir = e.pool.published.at(-1)
+  expect(proto.parseDirectory(dir).directory.relays).toEqual(['wss://relay.mine.org'])
+  expect(once).toEqual(DEFAULT_RELAYS.map((u) => [u, [dir.id]]))
+  // Not due (only changed): the pool's relays only.
+  once.length = 0
+  e.publishDirectory(true)
+  expect(once).toEqual([])
+  // Not running: the list, all down.
+  e.stop()
+  expect(e.relayStatus()).toEqual([
+    { url: 'wss://relay.mine.org', up: false, backup: false },
+    { url: 'ws://127.0.0.1:7000', up: false, backup: false },
+  ])
+  expect(e.resetRelays()).toBe(true)
+  expect(e.state.relays).toEqual(DEFAULT_RELAYS)
+  expect(e.resetRelays()).toBe(false)
+  // At most twelve.
+  expect(e.setRelays(Array.from({ length: 20 }, (_, i) => `wss://r${i}.example.org`))).toBe(true)
+  expect(e.state.relays.length).toBe(12)
+})
+
+test("a contact's relays come from their directory; their wraps go there too and count as sent", async () => {
+  const { e } = await linkedEngine()
+  const berk = friend(e, 960, 'berk')
+  const relays = ['wss://nos.lol', 'wss://berk.example.org', 'wss://localhost', 'wss://b2.example.org', 'wss://b3.example.org', 'wss://b4.example.org', 'wss://b5.example.org']
+  const content = JSON.stringify({ v: 1, app: 'kciktv', kick_id: 960, kick_name: 'berk', devices: [{ pk: berk.dev.pk, name: 'phone', added: 1 }], relays })
+  const ev = finalizeEvent({ kind: proto.KIND_DIRECTORY, created_at: now(), content, tags: [['d', proto.DIRECTORY_D], ['i', 'kick:960'], ['t', 'kciktv']] }, berk.id.sk)
+  e.applyDirectory(proto.parseDirectory(ev), false, false)
+  const c = e.state.contacts[berk.id.pk]
+  expect(c.relays).toEqual(['wss://nos.lol', 'wss://berk.example.org', 'wss://b2.example.org', 'wss://b3.example.org', 'wss://b4.example.org', 'wss://b5.example.org'])
+  // No relay of mine takes it; one of theirs does.
+  e.pool.publish = async () => false
+  const once = []
+  e.publishOnce = async (url, evs) => {
+    once.push([url, evs])
+    return url === 'wss://berk.example.org' ? evs.map((x) => x.id) : []
+  }
+  const m = await e.send(berk.id.pk, 'selam')
+  // Not the relays I have (nos.lol), at most four, and only the wraps for Berk's devices.
+  expect(once.map((x) => x[0])).toEqual(['wss://berk.example.org', 'wss://b2.example.org', 'wss://b3.example.org', 'wss://b4.example.org'])
+  for (const [, evs] of once) expect(evs.map((x) => x.tags.find((t) => t[0] === 'p')[1])).toEqual([berk.dev.pk])
+  expect(e.state.conversations[berk.id.pk].find((x) => x.id === m.id).status).toBe('sent')
+  // Nowhere: failed.
+  e.publishOnce = async () => []
+  const m2 = await e.send(berk.id.pk, 'naber')
+  expect(e.state.conversations[berk.id.pk].find((x) => x.id === m2.id).status).toBe('failed')
+  // Receipts to them go there too.
+  once.length = 0
+  e.publishOnce = async (url, evs) => (once.push([url, evs]), [])
+  e.sendReceipt(berk.id.pk, false, ['a'.repeat(64)], true)
+  expect(once.length).toBe(4)
+})

@@ -1757,6 +1757,17 @@
     <string name="secure_e2e">Cifrado de extremo a extremo</string>
     <string name="secure_connecting">Conectando…</string>
     <string name="secure_relays">%1$d/%2$d relés conectados</string>
+    <string name="secure_relays_title">Relés</string>
+    <string name="secure_relays_desc">Los servidores Nostr gratuitos por los que pasan tus mensajes cifrados. No pueden leerlos, pero sí ver qué dispositivo recibe un mensaje y cuándo.</string>
+    <string name="secure_relays_backup">Reserva</string>
+    <string name="secure_relays_remove">Quitar</string>
+    <string name="secure_relays_add">Añadir</string>
+    <string name="secure_relays_backup_on">No se puede llegar a la mayoría de tus relés: los relés de reserva están activos.</string>
+    <string name="secure_relays_hint">Tu directorio indica estos relés, y quien te escribe deja sus mensajes también allí. Aunque quites los predeterminados, tu directorio se sigue enviando a ellos para que todos puedan encontrarte.</string>
+    <string name="secure_relays_reset">Volver a los predeterminados</string>
+    <string name="secure_relays_bad">Escribe una dirección wss:// válida.</string>
+    <string name="secure_relays_have">Este relé ya está en la lista.</string>
+    <string name="secure_relays_full">Se pueden añadir 12 relés como máximo.</string>
     <string name="secure_intro">Escribe a otros usuarios de KCIKTV en privado. Los mensajes se cifran en tu teléfono y solo los dispositivos de la otra persona pueden abrirlos. Viajan por relés públicos de Nostr, así que ni KCIKTV ni los relés pueden leerlos.\n\nAl activarlo se publica que tu cuenta de Kick usa KCIKTV, junto con tu clave pública, para que otros puedan encontrarte.</string>
     <string name="secure_enable">Activar</string>
     <string name="secure_disable">Desactivar</string>

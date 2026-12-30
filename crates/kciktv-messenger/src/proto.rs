@@ -21,6 +21,8 @@ pub const MAX_DEVICES: usize = 8;
 pub const MAX_TEXT_CHARS: usize = 8000;
 /// A directory device's ML-KEM key (base64) longer than this is refused (ML-KEM-768: 1580).
 pub const MAX_KEM_CHARS: usize = 1600;
+/// Relays a directory may name (more are dropped).
+pub const MAX_DIRECTORY_RELAYS: usize = 8;
 /// How far ahead of this clock a signed time may be (directories, the inbox's `since`).
 pub const MAX_SKEW: u64 = 900;
 /// The largest integer JavaScript holds exactly (the extension reads the same directories).
@@ -68,15 +70,24 @@ pub struct Directory {
     /// Strangers need this user's message key to write (the key itself is never published).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub key: bool,
+    /// The relays this user reads (wss:// only): a sender leaves their wraps there too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relays: Vec<String>,
 }
 
 impl Directory {
     pub fn new(kick_id: i64, kick_name: impl Into<String>, devices: Vec<Device>) -> Self {
-        Directory { v: 1, app: APP.into(), kick_id, kick_name: kick_name.into(), devices, key: false }
+        Directory { v: 1, app: APP.into(), kick_id, kick_name: kick_name.into(), devices, key: false, relays: Vec::new() }
     }
 
     pub fn with_key(mut self, key: bool) -> Self {
         self.key = key;
+        self
+    }
+
+    /// The relays to advertise (only public wss:// ones, at most [`MAX_DIRECTORY_RELAYS`]).
+    pub fn with_relays(mut self, relays: &[String]) -> Self {
+        self.relays = clean_relays(relays);
         self
     }
 
@@ -88,6 +99,21 @@ impl Directory {
         let hex = pk.to_hex();
         self.devices.iter().any(|d| d.pk == hex)
     }
+}
+
+/// Public wss:// relays of a list, without repeats, at most [`MAX_DIRECTORY_RELAYS`].
+pub fn clean_relays(relays: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in relays {
+        let r = r.trim().trim_end_matches('/').to_string();
+        if relay_url_ok(&r, false) && !out.iter().any(|x| x.eq_ignore_ascii_case(&r)) {
+            out.push(r);
+            if out.len() == MAX_DIRECTORY_RELAYS {
+                break;
+            }
+        }
+    }
+    out
 }
 
 /// A directory as found on a relay: whose it is, when it was signed.
@@ -116,6 +142,42 @@ pub fn directory_event(identity: &Keys, dir: &Directory) -> Result<Event> {
     Ok(event)
 }
 
+/// A relay address fit to connect to: wss:// (ws:// only when `plain` is allowed), a host name with
+/// a dot, not localhost or an IP address (a stranger's directory must not point at the local network).
+pub fn relay_url_ok(url: &str, plain: bool) -> bool {
+    let rest = if let Some(r) = url.strip_prefix("wss://") {
+        r
+    } else if let Some(r) = url.strip_prefix("ws://").filter(|_| plain) {
+        r
+    } else {
+        return false;
+    };
+    if url.len() > 200 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    if plain {
+        return !rest.is_empty();
+    }
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = host.rsplit_once('@').map(|(_, h)| h).unwrap_or(host);
+    let name = match host.rsplit_once(':') {
+        Some((h, port)) if port.chars().all(|c| c.is_ascii_digit()) => h,
+        _ => host,
+    };
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    !name.is_empty()
+        && name.contains('.')
+        && !name.starts_with('[')
+        && name.parse::<std::net::Ipv4Addr>().is_err()
+        && !name.ends_with(".localhost")
+        && !name.ends_with(".local")
+        && !name.ends_with(".internal")
+        && !name.ends_with(".lan")
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+        // A real top-level domain (a numeric one may be read as an address: 0x7f.1).
+        && name.rsplit('.').next().is_some_and(|t| t.len() >= 2 && t.starts_with(|c: char| c.is_ascii_alphabetic()))
+}
+
 /// A Kick username as Kick allows them: 2 to 25 ASCII letters, digits or underscores.
 pub fn kick_name_ok(name: &str) -> bool {
     (2..=25).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -139,7 +201,12 @@ pub fn parse_directory_at(event: &Event, now: u64) -> Option<Profile> {
     if event.tags.identifier().as_deref() != Some(DIRECTORY_D) {
         return None;
     }
-    let dir: Directory = serde_json::from_str(&event.content).ok()?;
+    let mut dir: Directory = serde_json::from_str(&event.content).ok()?;
+    // Relays it names that are not public wss:// ones are dropped (a directory can't send anyone to the local network).
+    if dir.relays.len() > 4 * MAX_DIRECTORY_RELAYS {
+        return None;
+    }
+    dir.relays = clean_relays(&dir.relays);
     if dir.app != APP || dir.devices.is_empty() || dir.devices.len() > MAX_DEVICES {
         return None;
     }
@@ -819,6 +886,51 @@ mod tests {
         ] {
             assert!(!push_url_ok(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn relay_urls() {
+        assert!(relay_url_ok("wss://nos.lol", false));
+        assert!(relay_url_ok("wss://relay.example.com:7447/path", false));
+        for bad in [
+            "ws://nos.lol",
+            "https://nos.lol",
+            "wss://localhost",
+            "wss://127.0.0.1",
+            "wss://192.168.0.10:8080",
+            "wss://[::1]",
+            "wss://router.lan",
+            "wss://printer.local",
+            "wss://x.localhost",
+            "wss://user@10.0.0.1",
+            "wss://",
+            "wss://no dot",
+            "wss://0x7f.1",
+            "wss://10.0.0.1.",
+        ] {
+            assert!(!relay_url_ok(bad, false), "{bad}");
+        }
+        assert!(relay_url_ok("ws://127.0.0.1:7000", true));
+        assert!(!relay_url_ok("http://x.y", true));
+    }
+
+    #[test]
+    fn directory_relays() {
+        let id = Keys::generate();
+        let d1 = Keys::generate();
+        let mut dir = Directory::new(5, "ok", vec![dev(&d1, "p")]);
+        let sign = |dir: &Directory| parse_directory(&directory_event(&id, dir).unwrap());
+        // Without relays: the field is left out (old clients read it as before).
+        assert!(!serde_json::to_string(&dir).unwrap().contains("relays"));
+        dir.relays = vec!["wss://nos.lol/".into(), "wss://nos.lol".into(), "wss://192.168.1.1".into(), "ws://a.b".into(), "wss://relay.x.org".into()];
+        let p = sign(&dir).unwrap();
+        assert_eq!(p.directory.relays, vec!["wss://nos.lol".to_string(), "wss://relay.x.org".to_string()]);
+        dir.relays = (0..20).map(|i| format!("wss://r{i}.example.org")).collect();
+        assert_eq!(sign(&dir).unwrap().directory.relays.len(), MAX_DIRECTORY_RELAYS);
+        dir.relays = (0..40).map(|i| format!("wss://r{i}.example.org")).collect();
+        assert!(sign(&dir).is_none());
+        let with = Directory::new(5, "ok", vec![dev(&d1, "p")]).with_relays(&["wss://nos.lol".into(), "wss://localhost".into()]);
+        assert_eq!(with.relays, vec!["wss://nos.lol".to_string()]);
     }
 
     #[test]

@@ -3,6 +3,7 @@ import { FEATURES } from './features/index.js'
 import { EMOTE_TAG, emoteUrl, plainText } from './kick.js'
 import { askWorker, fill } from './pages/common.js'
 import { createSettingsView, SETTINGS_CSS } from './pages/settings-view.js'
+import { relayToAdd } from './relayurl.js'
 import { createStore } from './settings.js'
 import { T } from './strings.js'
 
@@ -220,6 +221,7 @@ async function onChanged(what) {
   if (what === 'relays') {
     const sub = view.querySelector('header .sub')
     if (sub && (screen.name === 'list' || !state.linked)) sub.textContent = relayText()
+    if (screen.name === 'settings' && relaysRedraw) relaysRedraw()
     return
   }
   if (what === 'linked' && screen.name !== 'list') screen = { name: 'list' }
@@ -483,6 +485,74 @@ function renderList() {
   }
 }
 
+/** Draws the relays card again (while the settings are on screen). */
+let relaysRedraw = null
+
+/** The relays: the user's list with how each is, adding, taking off, back to the defaults. */
+function relaysCard() {
+  let info = null
+  const count = el('div', { class: 'rcount' })
+  const list = el('div', { class: 'rlist' })
+  const warn = el('div', { class: 'rwarn', hidden: true }, T.relaysBackupOn)
+  const err = el('div', { class: 'err', hidden: true })
+  const input = el('input', { type: 'text', placeholder: 'wss://', spellcheck: 'false', autocomplete: 'off' })
+  const show = (r) => {
+    if (!r || r.error || !Array.isArray(r.status)) return
+    info = r
+    const up = r.status.filter((x) => x.up).length
+    count.textContent = T.relays(up, r.status.length)
+    const host = (u) => u.replace(/^wss?:\/\//, '').replace(/\/+$/, '')
+    fill(
+      list,
+      r.status.map((x) =>
+        el(
+          'div',
+          { class: 'rrow' },
+          el('span', { class: 'rdot' + (x.up ? ' up' : '') }),
+          el('span', { class: 'rhost' + (x.up ? '' : ' down'), title: x.url }, host(x.url)),
+          x.backup
+            ? el('span', { class: 'rpill' }, T.relaysBackup)
+            : r.own.length > 1
+              ? el('button', { class: 'icon sm', title: T.relaysRemove, onclick: async () => { err.hidden = true; show(await ask('relays', { set: info.own.filter((u) => u !== x.url) })) } }, svg('close'))
+              : null,
+        ),
+      ),
+    )
+    warn.hidden = !r.status.some((x) => x.backup)
+    reset.hidden = r.own.length === r.defaults.length && r.own.every((u, i) => u === r.defaults[i])
+  }
+  const add = async () => {
+    if (!info) return
+    const r = relayToAdd(input.value, info.own)
+    if (!r) return
+    if (r.error) {
+      err.textContent = { bad: T.relaysBad, have: T.relaysHave, full: T.relaysFull }[r.error]
+      err.hidden = false
+      return
+    }
+    err.hidden = true
+    input.value = ''
+    show(await ask('relays', { set: [...info.own, r.url] }))
+  }
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && add())
+  input.addEventListener('input', () => (err.hidden = true))
+  const reset = el('button', { class: 'rreset', hidden: true, onclick: async () => { err.hidden = true; show(await ask('relays', { reset: true })) } }, T.relaysReset)
+  relaysRedraw = () => ask('relays').then(show)
+  relaysRedraw()
+  return el(
+    'div',
+    { class: 'relays' },
+    el('div', { class: 'rdesc0' }, T.relaysDesc),
+    count,
+    list,
+    warn,
+    el('div', { class: 'radd' }, el('div', { class: 'field' }, input), el('button', { class: 'raddb', onclick: add }, T.relaysAdd)),
+    err,
+    el('div', { class: 'rhint' }, T.relaysHint),
+    reset,
+  )
+}
+
 /** The bio code, the switches, the key and the account: away from the conversations. */
 function renderSettings() {
   // Presence, read receipts (off works both ways for each) and who may write.
@@ -555,6 +625,8 @@ function renderSettings() {
       bioCard(),
       el('div', { class: 'label' }, T.privacy),
       opts,
+      el('div', { class: 'label' }, T.relaysTitle),
+      relaysCard(),
       el('div', { class: 'label' }, T.account),
       el(
         'div',
@@ -1608,6 +1680,25 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 .code span { text-align: center; font: 600 18px/1.9 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .08em; }
 .settings .bio { margin-top: 12px; }
 .settings .opts { border-top: 0; margin-top: 0; padding-top: 0; }
+.relays { padding: 4px 16px 10px; }
+.relays .rdesc0, .relays .rhint { font-size: 11.5px; color: #8C9099; line-height: 1.35; }
+.relays .rhint { margin-top: 8px; }
+.rcount { font-size: 11.5px; color: rgba(255,255,255,.55); margin: 8px 0 4px; }
+.rlist { display: flex; flex-direction: column; }
+.rrow { display: flex; align-items: center; gap: 8px; height: 30px; }
+.rdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.2); }
+.rdot.up { background: #53FC18; }
+.rhost { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; color: #fff; }
+.rhost.down { color: #8C9099; }
+.rpill { flex: none; font-size: 11px; color: rgba(255,255,255,.75); background: rgba(255,255,255,.08); border-radius: 10px; padding: 2px 8px; }
+.rwarn { margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.35; color: #FFC857; background: rgba(255,200,87,.08); border: 1px solid rgba(255,200,87,.25); }
+.rwarn[hidden], .rreset[hidden] { display: none; }
+.radd { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.radd .field { flex: 1; height: 36px; }
+.radd input { font: 12.5px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.raddb, .rreset { flex: none; font-size: 12.5px; color: rgba(255,255,255,.85); background: rgba(255,255,255,.07); border-radius: 16px; padding: 8px 14px; }
+.raddb:hover, .rreset:hover { background: rgba(255,255,255,.12); }
+.rreset { margin-top: 8px; }
 .group { margin: 0 12px 12px; border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.06); }
 .sitem { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; font-size: 13.5px; text-align: left; color: #fff; }
 .sitem + .sitem { border-top: 1px solid rgba(255,255,255,.06); }

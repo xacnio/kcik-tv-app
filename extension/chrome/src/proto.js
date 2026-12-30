@@ -7,6 +7,9 @@ import * as nip49 from 'nostr-tools/nip49'
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js'
 import { hmac } from '@noble/hashes/hmac.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { cleanRelays, MAX_DIRECTORY_RELAYS } from './relayurl.js'
+
+export { cleanRelays, MAX_DIRECTORY_RELAYS, relayUrlOk } from './relayurl.js'
 
 export const DIRECTORY_D = 'kciktv:devices'
 export const FROM_TAG = 'kciktv-from'
@@ -59,7 +62,14 @@ export function parseDirectory(event, at = now()) {
   } catch {
     return null
   }
-  if (!dir || dir.app !== APP || !Array.isArray(dir.devices)) return null
+  if (!dir || typeof dir !== 'object') return null
+  // Relays it names that are not public wss:// ones are dropped (a directory can't send anyone to the local network).
+  if (dir.relays !== undefined) {
+    if (!Array.isArray(dir.relays) || !dir.relays.every((r) => typeof r === 'string')) return null
+    if (dir.relays.length > 4 * MAX_DIRECTORY_RELAYS) return null
+  }
+  dir.relays = cleanRelays(dir.relays)
+  if (dir.app !== APP || !Array.isArray(dir.devices)) return null
   if (dir.devices.length === 0 || dir.devices.length > MAX_DEVICES) return null
   if (!kickIdOk(dir.kick_id) || !kickNameOk(dir.kick_name)) return null
   const tagged = kickTag(dir.kick_id)
@@ -338,9 +348,14 @@ export function readPush(rumor) {
 }
 
 /** The directory a key holder signs: { kick_id, kick_name, devices: [{ pk, name, added }] }. */
-export function directoryEvent(identitySk, { kick_id, kick_name, devices, key = false }) {
+export function directoryEvent(identitySk, { kick_id, kick_name, devices, key = false, relays = [] }) {
+  const dir = { v: 1, app: APP, kick_id, kick_name, devices }
   // `key`: strangers need my message key (the key itself is never in it).
-  const content = JSON.stringify(key ? { v: 1, app: APP, kick_id, kick_name, devices, key: true } : { v: 1, app: APP, kick_id, kick_name, devices })
+  if (key) dir.key = true
+  // The relays this user reads (public wss:// ones only): a sender leaves their wraps there too.
+  const named = cleanRelays(relays)
+  if (named.length) dir.relays = named
+  const content = JSON.stringify(dir)
   return finalizeEvent(
     { kind: KIND_DIRECTORY, created_at: now(), content, tags: [['d', DIRECTORY_D], ['i', kickTag(kick_id)], ['t', APP]] },
     identitySk,

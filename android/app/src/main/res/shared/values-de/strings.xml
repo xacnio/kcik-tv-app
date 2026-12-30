@@ -1757,6 +1757,17 @@
     <string name="secure_e2e">Ende-zu-Ende-verschlüsselt</string>
     <string name="secure_connecting">Verbinde…</string>
     <string name="secure_relays">%1$d/%2$d Relays verbunden</string>
+    <string name="secure_relays_title">Relays</string>
+    <string name="secure_relays_desc">Die kostenlosen Nostr-Server, über die deine verschlüsselten Nachrichten laufen. Sie können sie nicht lesen, sehen aber, welches Gerät wann eine Nachricht bekommt.</string>
+    <string name="secure_relays_backup">Reserve</string>
+    <string name="secure_relays_remove">Entfernen</string>
+    <string name="secure_relays_add">Hinzufügen</string>
+    <string name="secure_relays_backup_on">Die meisten deiner Relays sind nicht erreichbar: Die Reserve-Relays sind aktiv.</string>
+    <string name="secure_relays_hint">Dein Verzeichnis nennt diese Relays, und wer dir schreibt, legt seine Nachrichten auch dort ab. Auch ohne die Standard-Relays geht dein Verzeichnis an sie, damit dich alle finden.</string>
+    <string name="secure_relays_reset">Auf Standard zurücksetzen</string>
+    <string name="secure_relays_bad">Gib eine gültige wss://-Adresse ein.</string>
+    <string name="secure_relays_have">Dieses Relay ist schon in der Liste.</string>
+    <string name="secure_relays_full">Höchstens 12 Relays möglich.</string>
     <string name="secure_intro">Schreibe anderen KCIKTV-Nutzern privat. Nachrichten werden auf deinem Handy verschlüsselt und nur die Geräte der anderen Person können sie öffnen. Sie laufen über öffentliche Nostr-Relays, weder KCIKTV noch die Relays können sie lesen.\n\nWenn du das einschaltest, wird veröffentlicht, dass dein Kick-Konto KCIKTV nutzt, zusammen mit deinem öffentlichen Schlüssel, damit andere dich finden.</string>
     <string name="secure_enable">Einschalten</string>
     <string name="secure_disable">Ausschalten</string>

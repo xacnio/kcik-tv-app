@@ -7,7 +7,7 @@
 // listeners added then); while the feature is off they stay, but the relays are closed, nothing
 // notifies and the badge is clear.
 
-import { Engine } from '../../engine.js'
+import { DEFAULT_RELAYS, Engine } from '../../engine.js'
 import { defaultAvatar, plainText } from '../../kick.js'
 import { kickIdOk, kickNameOk, MAX_TEXT_CHARS, textChars } from '../../proto.js'
 
@@ -599,6 +599,12 @@ async function handle(req, opened, tab) {
       return { identity: await engine.importIdentity(req.text, req.password, await kickMe()) }
     case 'settings':
       return req.set ? engine.setSettings(req.set) : engine.settings()
+    case 'relays': {
+      // The relay list: another one (checked in the engine), back to the defaults, or how it is.
+      if (Array.isArray(req.set)) engine.setRelays(req.set)
+      else if (req.reset) engine.resetRelays()
+      return { own: [...engine.state.relays], status: engine.relayStatus(), defaults: DEFAULT_RELAYS }
+    }
     case 'contact':
       return { contact: engine.contact(req.peer) }
     case 'open':

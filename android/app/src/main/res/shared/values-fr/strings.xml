@@ -1757,6 +1757,17 @@
     <string name="secure_e2e">Chiffré de bout en bout</string>
     <string name="secure_connecting">Connexion…</string>
     <string name="secure_relays">%1$d/%2$d relais connectés</string>
+    <string name="secure_relays_title">Relais</string>
+    <string name="secure_relays_desc">Les serveurs Nostr gratuits par lesquels passent tes messages chiffrés. Ils ne peuvent pas les lire, mais voient quel appareil reçoit un message et quand.</string>
+    <string name="secure_relays_backup">Secours</string>
+    <string name="secure_relays_remove">Retirer</string>
+    <string name="secure_relays_add">Ajouter</string>
+    <string name="secure_relays_backup_on">La plupart de tes relais sont injoignables : les relais de secours sont activés.</string>
+    <string name="secure_relays_hint">Ton annuaire indique ces relais, et ceux qui t\'écrivent y déposent aussi leurs messages. Même sans les relais par défaut, ton annuaire leur est envoyé pour que tout le monde puisse te trouver.</string>
+    <string name="secure_relays_reset">Revenir aux valeurs par défaut</string>
+    <string name="secure_relays_bad">Saisis une adresse wss:// valide.</string>
+    <string name="secure_relays_have">Ce relais est déjà dans la liste.</string>
+    <string name="secure_relays_full">12 relais au maximum.</string>
     <string name="secure_intro">Écris en privé à d\'autres utilisateurs de KCIKTV. Les messages sont chiffrés sur ton téléphone et seuls les appareils de l\'autre personne peuvent les ouvrir. Ils passent par des relais Nostr publics : ni KCIKTV ni les relais ne peuvent les lire.\n\nEn activant cette option, le fait que ton compte Kick utilise KCIKTV est publié avec ta clé publique, pour que les autres puissent te trouver.</string>
     <string name="secure_enable">Activer</string>
     <string name="secure_disable">Désactiver</string>

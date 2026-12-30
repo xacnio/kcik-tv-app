@@ -4,8 +4,10 @@
 import { generateSecretKey, getPublicKey } from 'nostr-tools'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import * as proto from './proto.js'
-import { Pool } from './relay.js'
+import { BACKUP_RELAYS, MAX_PEER_RELAYS, Pool, publishOnce } from './relay.js'
+import { asciiLower, cleanOwnRelays, MAX_RELAYS, sameRelay, trimSlash } from './relayurl.js'
 
+export { MAX_RELAYS }
 export const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.oxtr.dev']
 /** The first defaults: a list that still has them all gets the ones added since (a backup relay). */
 const FIRST_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net']
@@ -188,6 +190,10 @@ export class Engine {
     this.lookups = []
     // Why the last save failed (null: it didn't).
     this.saveError = null
+    // The own directory as last signed here (sent again to each relay that connects).
+    this.myDirectory = null
+    // One connection to a relay outside the pool (a stand-in in the tests).
+    this.publishOnce = publishOnce
     this.ready = this.load()
   }
 
@@ -257,6 +263,8 @@ export class Engine {
         this.relayTotal = total
         this.changed('relays')
       },
+      onOpen: (url) => this.onRelayOpen(url),
+      backups: BACKUP_RELAYS,
     })
     this.pool.subscribe('inbox', [proto.inboxFilter(this.devicePk, this.state.inboxSince)])
     this.pool.subscribe('presence', [{ kinds: [proto.KIND_EPHEMERAL_WRAP], '#p': [this.devicePk], since: Math.floor(Date.now() / 1000) }])
@@ -265,6 +273,56 @@ export class Engine {
     if (this.state.identitySk) this.refreshMine().then(() => this.publishDirectory(false))
     // Done once the held requests' senders are known again (their bios can be read then).
     this.refilled = this.refillStrangers().catch(() => {})
+  }
+
+  /** A relay connected: what it may have missed of our directory. */
+  onRelayOpen(url) {
+    const st = this.state
+    const d = this.myDirectory
+    if (d && st.identitySk && st.linked && d.pubkey === st.linked.identity) this.pool?.sendEvent?.(url, d)
+  }
+
+  /** The relays in use and whether each is connected: the user's, then the backups while they are on. */
+  relayStatus() {
+    if (this.pool && typeof this.pool.relayStatus === 'function') return this.pool.relayStatus()
+    return this.state.relays.map((url) => ({ url, up: false, backup: false }))
+  }
+
+  /** Other relays: wss:// (or ws:// for a relay of one's own), at most MAX_RELAYS. The pool starts
+   *  again on them and the directory names them. False (nothing changed) for an empty or unchanged list. */
+  setRelays(list) {
+    const clean = cleanOwnRelays(list)
+    const st = this.state
+    if (!clean.length) return false
+    if (clean.length === st.relays.length && clean.every((u, i) => u === st.relays[i])) return false
+    st.relays = clean
+    // Signed again with the new list.
+    st.directoryPublished = 0
+    this.myDirectory = null
+    this.save()
+    if (this.pool) {
+      this.stop()
+      this.start()
+    } else this.publishDirectory(false)
+    this.changed('relays')
+    return true
+  }
+
+  /** Back to DEFAULT_RELAYS. */
+  resetRelays() {
+    return this.setRelays(DEFAULT_RELAYS)
+  }
+
+  /** Wraps for a contact's devices also left on the relays their directory names that the pool does
+   *  not have (one connection each, closed after). → the ids a relay there took. */
+  alsoToPeer(peer, wraps) {
+    const c = this.contactOf(peer)
+    if (!this.pool || !c || !Array.isArray(c.relays) || !c.relays.length) return Promise.resolve(new Set())
+    const mine = this.relayStatus().map((r) => asciiLower(trimSlash(r.url)))
+    const extra = c.relays.filter((r) => proto.relayUrlOk(r, false) && !mine.includes(asciiLower(trimSlash(r)))).slice(0, MAX_PEER_RELAYS)
+    const theirs = wraps.filter((w) => c.devices.includes(w.to)).map((w) => w.event)
+    if (!extra.length || !theirs.length) return Promise.resolve(new Set())
+    return Promise.all(extra.map((url) => this.publishOnce(url, theirs).catch(() => []))).then((lists) => new Set(lists.flat()))
   }
 
   /** Who the waiting requests are from (their profiles live in memory only). */
@@ -545,7 +603,9 @@ export class Engine {
           if (st0.linked && this.pool && recent(this.keyReplies, t) < KEY_REPLIES_PER_HOUR) {
             this.keyReplies.push(t)
             const control = { t: 'key_rejected', id: m.id, left: KEY_STRIKES - c.keyStrikes }
-            for (const w of proto.sealControl(this.sk, st0.linked.identity, peer, control, this.contactTargets(peer))) this.pool.publish(w.event).catch(() => {})
+            const wraps = proto.sealControl(this.sk, st0.linked.identity, peer, control, this.contactTargets(peer))
+            for (const w of wraps) this.pool.publish(w.event).catch(() => {})
+            this.alsoToPeer(peer, wraps)
           }
           return
         }
@@ -601,7 +661,9 @@ export class Engine {
     if (!st.linked || !this.pool) return
     const r = [...(toPeer ? this.contactTargets(peer) : []), ...(read ? this.ownTargets() : [])]
     if (!r.length) return
-    for (const w of proto.sealControl(this.sk, st.linked.identity, peer, { t: 'receipt', read, ids }, r)) this.pool.publish(w.event).catch(() => {})
+    const wraps = proto.sealControl(this.sk, st.linked.identity, peer, { t: 'receipt', read, ids }, r)
+    for (const w of wraps) this.pool.publish(w.event).catch(() => {})
+    if (toPeer) this.alsoToPeer(peer, wraps)
   }
 
   onReceipt(r) {
@@ -883,13 +945,17 @@ export class Engine {
     const st = this.state
     if (!st.identitySk || !st.linked || !this.pool) return
     const t = Math.floor(Date.now() / 1000)
-    if (!force && t - (st.directoryPublished || 0) < 3 * 86400) return
+    const due = t - (st.directoryPublished || 0) >= 3 * 86400
+    if (!force && !due) return
     const devices = st.myDeviceList.map((d) => (d.kem ? { pk: d.pk, name: d.name, added: d.added, kem: d.kem } : { pk: d.pk, name: d.name, added: d.added }))
-    const ev = proto.directoryEvent(hexToBytes(st.identitySk), { kick_id: st.linked.kickId, kick_name: st.linked.kickName, devices, key: !!st.writeKey })
+    const ev = proto.directoryEvent(hexToBytes(st.identitySk), { kick_id: st.linked.kickId, kick_name: st.linked.kickName, devices, key: !!st.writeKey, relays: st.relays })
     st.myDirectoryAt = ev.created_at
     st.directoryPublished = t
+    this.myDirectory = ev
     this.save()
     this.pool.publish(ev).catch(() => {})
+    // Found by everyone: also on the default relays the user left out.
+    if (due) for (const url of DEFAULT_RELAYS) if (!st.relays.some((u) => sameRelay(u, url))) this.publishOnce(url, [ev]).catch(() => {})
   }
 
   exportIdentity(password) {
@@ -975,6 +1041,10 @@ export class Engine {
       c.kems = Object.fromEntries(p.directory.devices.filter((d) => d.kem).map((d) => [d.pk, d.kem]))
       c.directoryAt = p.createdAt
       c.keyRequired = p.directory.key === true
+      // The relays they read (their wraps are left there too).
+      const relays = Array.isArray(p.directory.relays) ? p.directory.relays : []
+      if (relays.length) c.relays = relays
+      else delete c.relays
     }
     if (changed || pinnedOther) {
       c.keyChanged = true
@@ -1054,13 +1124,18 @@ export class Engine {
     this.save()
     this.changed({ type: 'message', peer, message: msg })
     this.release(peer)
+    // Also on the relays their directory names: one taking it there counts as sent.
+    const extra = this.alsoToPeer(peer, out.wraps)
     const results = await Promise.all(out.wraps.map((w) => this.pool.publish(w.event)))
+    let taken = new Set()
+    if (!out.wraps.every((w, i) => results[i] || !c.devices.includes(w.to))) taken = await extra
+    const onRelay = (w, i) => results[i] || taken.has(w.event.id)
     // On a relay: their sleeping phones are woken (those that told us where).
     out.wraps.forEach((w, i) => {
-      if (results[i] && c.devices.includes(w.to)) this.wake(peer, w.to)
+      if (onRelay(w, i) && c.devices.includes(w.to)) this.wake(peer, w.to)
     })
     // Delivered when the peer's devices got theirs.
-    const peerOk = out.wraps.every((w, i) => results[i] || !c.devices.includes(w.to))
+    const peerOk = out.wraps.every((w, i) => onRelay(w, i) || !c.devices.includes(w.to))
     this.setStatus(peer, msg.id, peerOk ? 'sent' : 'failed')
     return msg
   }

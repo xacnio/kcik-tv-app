@@ -59,6 +59,9 @@ pub(super) struct SecureUi {
     pub(super) menus: MenuUi,
     /// The message key someone shared, typed in its dialog (4 digits).
     pub(super) key_input: Entity<InputState>,
+    /// A relay address being added in the settings, and why it was refused.
+    relay_input: Entity<InputState>,
+    relay_error: Option<SharedString>,
     scroll: ScrollHandle,
     /// The newest message scrolled to; a newer one scrolls down again.
     scrolled_to: Option<String>,
@@ -78,6 +81,7 @@ impl SecureUi {
                 .validate(|s, _| s.len() <= 4 && s.bytes().all(|b| b.is_ascii_digit()))
         });
         let find = cx.new(|cx| InputState::new(window, cx).placeholder(t("secure_new_hint")));
+        let relay_input = cx.new(|cx| InputState::new(window, cx).placeholder("wss://"));
         let key_text = cx.new(|cx| {
             InputState::new(window, cx)
                 .auto_grow(2, 4)
@@ -152,6 +156,19 @@ impl SecureUi {
                     cx.notify();
                 }
             }),
+            cx.subscribe_in(
+                &relay_input,
+                window,
+                |this, _, e: &InputEvent, window, cx| match e {
+                    InputEvent::PressEnter { .. } => this.add_relay(window, cx),
+                    InputEvent::Change => {
+                        if this.sec.relay_error.take().is_some() {
+                            cx.notify();
+                        }
+                    }
+                    _ => {}
+                },
+            ),
         ];
         let ui = SecureUi {
             composer,
@@ -170,6 +187,8 @@ impl SecureUi {
             key_error: None,
             exported: None,
             copied: None,
+            relay_input,
+            relay_error: None,
             safety: false,
             reply: None,
             menus: MenuUi::new(cx),
@@ -1673,6 +1692,8 @@ impl ChatsPage {
             cards.push(keys.into_any_element());
         }
 
+        cards.push(self.relays_card(cx));
+
         cards.push(
             card()
                 .child(card_title("power", t("secure_disable")))
@@ -1697,6 +1718,137 @@ impl ChatsPage {
                 .into_any_element(),
         );
         cards
+    }
+
+    /// The relays: the user's list with how each is, adding, taking off, back to the defaults.
+    fn relays_card(&self, cx: &mut Context<Self>) -> AnyElement {
+        let status = secure::relay_status();
+        let own = secure::own_relays();
+        let up = status.iter().filter(|r| r.up).count();
+        let backups_on = status.iter().any(|r| r.backup);
+        let defaults: Vec<String> = kciktv_messenger::relay::DEFAULT_RELAYS
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let rows = status.iter().enumerate().map(|(i, r)| {
+            let host = r
+                .url
+                .trim_start_matches("wss://")
+                .trim_start_matches("ws://")
+                .trim_end_matches('/')
+                .to_string();
+            let dot = div()
+                .flex_none()
+                .size(px(8.))
+                .rounded_full()
+                .bg(if r.up { theme::accent().into() } else { theme::ink(0.2) });
+            let mut row = div()
+                .flex()
+                .items_center()
+                .gap(px(theme::S2))
+                .h(px(30.))
+                .child(dot)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_xs()
+                        .font_family(theme::FONT_MONO)
+                        .text_color(if r.up { theme::text() } else { theme::muted() })
+                        .child(host),
+                );
+            if r.backup {
+                row = row.child(widgets::soft_pill(None, t("secure_relays_backup")));
+            } else if own.len() > 1 {
+                let url = r.url.clone();
+                row = row.child(
+                    widgets::icon_button(("secure-relay-remove", i), "x", t("secure_relays_remove"))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            let rest: Vec<String> =
+                                secure::own_relays().into_iter().filter(|u| *u != url).collect();
+                            secure::set_relays(rest);
+                            this.sec.relay_error = None;
+                            cx.notify();
+                        })),
+                );
+            }
+            row
+        });
+        let add = widgets::button_icon("secure-relay-add", Some("plus"), t("secure_relays_add"))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.add_relay(window, cx)));
+        let mut card = card()
+            .child(card_title("radio", t("secure_relays_title")))
+            .child(paragraph(t("secure_relays_desc")))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme::dim())
+                    .child(tf("secure_relays", &[&up, &status.len()])),
+            )
+            .child(div().flex().flex_col().children(rows));
+        if backups_on {
+            card = card.child(widgets::notice(
+                "wifi-off",
+                theme::warning(),
+                t("secure_relays_backup_on"),
+            ));
+        }
+        card = card
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(theme::S2))
+                    .child(field(&self.sec.relay_input, false))
+                    .child(add),
+            )
+            .children(self.sec.relay_error.clone().map(widgets::error_note))
+            .child(paragraph(t("secure_relays_hint")));
+        if own != defaults {
+            card = card.child(
+                div().flex().child(
+                    widgets::ghost_button("secure-relay-reset", Some("undo-2"), t("secure_relays_reset"))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            secure::reset_relays();
+                            this.sec.relay_error = None;
+                            cx.notify();
+                        })),
+                ),
+            );
+        }
+        card.into_any_element()
+    }
+
+    fn add_relay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.sec.relay_input.read(cx).value().trim().to_string();
+        if typed.is_empty() {
+            return;
+        }
+        // A bare host is taken as wss://.
+        let url = if typed.contains("://") { typed } else { format!("wss://{typed}") };
+        let url = url.trim_end_matches('/').to_string();
+        if !secure::relay_url_ok(&url) {
+            self.sec.relay_error = Some(t("secure_relays_bad"));
+            cx.notify();
+            return;
+        }
+        let mut list = secure::own_relays();
+        if list.iter().any(|u| u.eq_ignore_ascii_case(&url)) {
+            self.sec.relay_error = Some(t("secure_relays_have"));
+            cx.notify();
+            return;
+        }
+        if list.len() >= kciktv_messenger::MAX_RELAYS {
+            self.sec.relay_error = Some(t("secure_relays_full"));
+            cx.notify();
+            return;
+        }
+        list.push(url);
+        secure::set_relays(list);
+        self.sec.relay_error = None;
+        self.sec.relay_input.update(cx, |i, cx| i.set_value("", window, cx));
+        cx.notify();
     }
 
     fn export_pane(&self, cx: &mut Context<Self>) -> AnyElement {

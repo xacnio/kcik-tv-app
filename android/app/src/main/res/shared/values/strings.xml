@@ -1757,6 +1757,17 @@
     <string name="secure_e2e">End-to-end encrypted</string>
     <string name="secure_connecting">Connecting…</string>
     <string name="secure_relays">%1$d/%2$d relays connected</string>
+    <string name="secure_relays_title">Relays</string>
+    <string name="secure_relays_desc">The free Nostr servers your encrypted messages pass through. They can\'t read them, but they can see which device gets a message and when.</string>
+    <string name="secure_relays_backup">Backup</string>
+    <string name="secure_relays_remove">Remove</string>
+    <string name="secure_relays_add">Add</string>
+    <string name="secure_relays_backup_on">Most of your relays can\'t be reached: the backup relays are on.</string>
+    <string name="secure_relays_hint">Your directory lists these relays, and people who write to you leave their messages there too. Even without the defaults, your directory still goes to them, so everyone can find you.</string>
+    <string name="secure_relays_reset">Back to defaults</string>
+    <string name="secure_relays_bad">Enter a valid wss:// address.</string>
+    <string name="secure_relays_have">This relay is already on the list.</string>
+    <string name="secure_relays_full">At most 12 relays can be added.</string>
     <string name="secure_intro">Write to other KCIKTV users privately. Messages are encrypted on your phone and only the other person\'s devices can open them. They travel through public Nostr relays, so neither KCIKTV nor the relays can read them.\n\nTurning this on publishes that your Kick account uses KCIKTV, together with your public key, so others can find you.</string>
     <string name="secure_enable">Turn on</string>
     <string name="secure_disable">Turn off</string>

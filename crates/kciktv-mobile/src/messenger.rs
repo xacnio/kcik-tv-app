@@ -303,6 +303,27 @@ pub fn secure_default_relays() -> Vec<String> {
     kciktv_messenger::relay::DEFAULT_RELAYS.iter().map(|s| s.to_string()).collect()
 }
 
+/// The relays every client joins while its own are mostly down.
+#[uniffi::export]
+pub fn secure_backup_relays() -> Vec<String> {
+    kciktv_messenger::relay::BACKUP_RELAYS.iter().map(|s| s.to_string()).collect()
+}
+
+/// A relay address the user may add: wss:// (ws:// for one of their own).
+#[uniffi::export]
+pub fn secure_relay_url_ok(url: String) -> bool {
+    kciktv_messenger::proto::relay_url_ok(url.trim().trim_end_matches('/'), true)
+}
+
+/// A relay in use and whether it is connected.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SecureRelay {
+    pub url: String,
+    pub up: bool,
+    /// A backup relay, joined because the user's own were down.
+    pub backup: bool,
+}
+
 /// One user's encrypted messages: keys, contacts and history sealed in `dir` under `key` (32 bytes the
 /// app keeps in its own secret store), relays on the messenger runtime.
 #[derive(uniffi::Object)]
@@ -355,8 +376,19 @@ impl SecureMessenger {
         self.inner.relays()
     }
 
-    pub fn set_relays(&self, relays: Vec<String>) {
-        self.inner.set_relays(relays);
+    /// Another list (wss://, at most 12): the relays start again on it. False when nothing changed.
+    pub fn set_relays(&self, relays: Vec<String>) -> bool {
+        self.inner.set_relays(relays)
+    }
+
+    /// Back to the default relays.
+    pub fn reset_relays(&self) -> bool {
+        self.inner.reset_relays()
+    }
+
+    /// The relays in use: the user's, then the backups while they are on.
+    pub fn relay_status(&self) -> Vec<SecureRelay> {
+        self.inner.relay_status().into_iter().map(|r| SecureRelay { url: r.url, up: r.up, backup: r.backup }).collect()
     }
 
     pub fn send(&self, peer: String, text: String, reply_to: Option<String>) -> Result<SecureMessage, SecureError> {

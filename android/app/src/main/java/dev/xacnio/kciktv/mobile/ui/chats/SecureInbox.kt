@@ -145,15 +145,53 @@ object SecureInbox {
                 body.addView(row)
             }
 
+            /** The "Relays" row's count line (none: the row isn't drawn). */
+            var relaysLine: TextView? = null
+
             fun renderStatus() {
                 status.text = when {
                     !SecureMessaging.isEnabled(ctx) -> ctx.getString(R.string.secure_sub_off)
                     SecureMessaging.relaysTotal == 0 || SecureMessaging.relaysUp == 0 -> ctx.getString(R.string.secure_connecting)
                     else -> ctx.getString(R.string.secure_relays, SecureMessaging.relaysUp, SecureMessaging.relaysTotal)
                 }
+                relaysLine?.text = if (SecureMessaging.relaysTotal == 0) ctx.getString(R.string.secure_connecting)
+                else ctx.getString(R.string.secure_relays, SecureMessaging.relaysUp, SecureMessaging.relaysTotal)
+            }
+
+            /** Which relays the messages go through: opens [SecureRelays] over this sheet. */
+            fun renderRelaysRow() {
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(20), dp(10), dp(14), dp(10))
+                    setBackgroundResource(R.drawable.bg_item_ripple)
+                    setOnClickListener { SecureRelays.show(activity) }
+                }
+                val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                texts.addView(TextView(ctx).apply {
+                    text = ctx.getString(R.string.secure_relays_title)
+                    setTextColor(0xFFFFFFFF.toInt())
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                })
+                val line = TextView(ctx).apply {
+                    setTextColor(0xFF8C9099.toInt())
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                }
+                texts.addView(line)
+                row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(ImageView(ctx).apply {
+                    setImageResource(R.drawable.ic_chevron_right)
+                    setColorFilter(0x80FFFFFF.toInt())
+                }, LinearLayout.LayoutParams(dp(20), dp(20)))
+                relaysLine = line
+                renderStatus()
+                body.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(4)
+                })
             }
 
             fun render() {
+                relaysLine = null
                 renderStatus()
                 body.removeAllViews()
                 when {
@@ -481,6 +519,7 @@ object SecureInbox {
                     })
                 }
                 renderPush()
+                renderRelaysRow()
 
                 val foot = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL

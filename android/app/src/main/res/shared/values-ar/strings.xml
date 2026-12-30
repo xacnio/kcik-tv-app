@@ -1757,6 +1757,17 @@
     <string name="secure_e2e">مشفّرة من طرف إلى طرف</string>
     <string name="secure_connecting">جارٍ الاتصال…</string>
     <string name="secure_relays">%1$d/%2$d من المرحّلات متصلة</string>
+    <string name="secure_relays_title">المرحّلات</string>
+    <string name="secure_relays_desc">خوادم Nostr المجانية التي تمر عبرها رسائلك المشفّرة. لا يمكنها قراءتها، لكنها ترى أي جهاز يتلقى رسالة ومتى.</string>
+    <string name="secure_relays_backup">احتياطي</string>
+    <string name="secure_relays_remove">إزالة</string>
+    <string name="secure_relays_add">إضافة</string>
+    <string name="secure_relays_backup_on">يتعذّر الوصول إلى معظم مرحّلاتك: المرحّلات الاحتياطية مفعّلة.</string>
+    <string name="secure_relays_hint">يعرض دليلك هذه المرحّلات، ومن يراسلك يترك رسائله فيها أيضًا. حتى إن أزلت المرحّلات الافتراضية يُرسَل دليلك إليها ليتمكن الجميع من العثور عليك.</string>
+    <string name="secure_relays_reset">العودة إلى الافتراضي</string>
+    <string name="secure_relays_bad">أدخل عنوان wss:// صالحًا.</string>
+    <string name="secure_relays_have">هذا المرحّل موجود في القائمة بالفعل.</string>
+    <string name="secure_relays_full">يمكن إضافة 12 مرحّلًا على الأكثر.</string>
     <string name="secure_intro">راسل مستخدمي KCIKTV الآخرين بخصوصية. تُشفَّر الرسائل على هاتفك ولا يفتحها إلا أجهزة الطرف الآخر. تمر عبر مرحّلات Nostr العامة، فلا KCIKTV ولا المرحّلات تستطيع قراءتها.\n\nعند التفعيل يُنشر أن حساب Kick الخاص بك يستخدم KCIKTV مع مفتاحك العام، ليتمكن الآخرون من إيجادك.</string>
     <string name="secure_enable">تفعيل</string>
     <string name="secure_disable">إيقاف</string>
