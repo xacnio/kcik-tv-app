@@ -36,7 +36,9 @@ enum class MessageType {
 data class ChatMetadata(
     val originalSender: ChatSender?,
     val originalMessageContent: String?,
-    val originalMessageId: String?
+    val originalMessageId: String?,
+    // True once the quote was replaced by the original as received here (see ReplyQuotes)
+    val originalVerified: Boolean = false
 )
 
 enum class MessageStatus {

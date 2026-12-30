@@ -107,14 +107,15 @@ class MobilePlayerBroadcastManager(private val activity: MobilePlayerActivity) {
         // The static paused flag survives an activity killed while the screen was off.
         EmoteManager.resumeAllAnimations()
 
+        // Our own PendingIntents (PiP / notification actions, package-pinned) still arrive; other apps can't send these
         val pipFilter = IntentFilter(activity.PIP_CONTROL_ACTION)
         ContextCompat.registerReceiver(
-            activity, pipReceiver, pipFilter, ContextCompat.RECEIVER_EXPORTED
+            activity, pipReceiver, pipFilter, ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
         val stopFilter = IntentFilter(PlaybackService.ACTION_STOP_PLAYBACK)
         ContextCompat.registerReceiver(
-            activity, stopPlaybackReceiver, stopFilter, ContextCompat.RECEIVER_EXPORTED
+            activity, stopPlaybackReceiver, stopFilter, ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
         // SCREEN_ON/OFF are protected broadcasts: runtime registration only, sent by the system,

@@ -53,6 +53,28 @@ object EmoteManager {
         private set
 
     private val emoteEntries = mutableMapOf<String, EmoteEntry>()
+    // Chat can reference unlimited distinct emotes: keep at most this many decoded masters
+    private const val MAX_EMOTE_ENTRIES = 300
+
+    /** Adds an entry (newest last) and drops the oldest ones no visible view is drawing. */
+    private fun putEntry(key: String, entry: EmoteEntry) {
+        val evicted = ArrayList<EmoteEntry>()
+        synchronized(emoteEntries) {
+            emoteEntries.remove(key)
+            emoteEntries[key] = entry
+            if (emoteEntries.size > MAX_EMOTE_ENTRIES) {
+                val it = emoteEntries.entries.iterator()
+                while (emoteEntries.size > MAX_EMOTE_ENTRIES && it.hasNext()) {
+                    val e = it.next()
+                    if (e.key != key && !e.value.isInUse()) {
+                        it.remove()
+                        evicted.add(e.value)
+                    }
+                }
+            }
+        }
+        for (e in evicted) e.pauseMaster()
+    }
     private val activeTargets = mutableMapOf<String, Target<*>>()
 
     /** Card-shaped emotes (collectibles), drawn at their own aspect ratio instead of square. */
@@ -288,6 +310,18 @@ object EmoteManager {
             ensureRunning()
         }
 
+        /** Whether any attached view still draws this entry. */
+        fun isInUse(): Boolean = synchronized(viewers) {
+            viewers.any { proxy ->
+                val v = when (proxy) {
+                    is ScalingProxyDrawable -> proxy.viewRef.get()
+                    is ProxyDrawable -> proxy.viewRef.get()
+                    else -> null
+                }
+                v != null && v.isAttachedToWindow
+            }
+        }
+
         fun ensureRunning() {
             if (animationsPaused || !categoryAnimated()) return
             try {
@@ -493,7 +527,7 @@ object EmoteManager {
             override fun onResourceReady(resource: Drawable, transition: Transition<in Drawable>?) {
                 android.util.Log.d("EmoteManager", "✅ Loaded emote: $url")
                 val newEntry = EmoteEntry(key, resource, size)
-                emoteEntries[key] = newEntry
+                putEntry(key, newEntry)
                 
                 val callbacks = pendingCallbacks.remove(key) ?: return
                 for ((viewRef, callback) in callbacks) {
@@ -556,7 +590,7 @@ object EmoteManager {
 
                 Handler(Looper.getMainLooper()).post {
                     val newEntry = EmoteEntry(key, apngDrawable, size, Category.BADGE)
-                    emoteEntries[key] = newEntry
+                    putEntry(key, newEntry)
 
                     val callbacks = pendingCallbacks.remove(key) ?: return@post
                     for ((viewRef, callback) in callbacks) {
@@ -594,7 +628,7 @@ object EmoteManager {
             .into(object : CustomTarget<Drawable>(size, size) {
                 override fun onResourceReady(resource: Drawable, transition: Transition<in Drawable>?) {
                     val newEntry = EmoteEntry(key, resource, size, Category.BADGE)
-                    emoteEntries[key] = newEntry
+                    putEntry(key, newEntry)
                     val callbacks = pendingCallbacks.remove(key) ?: return
                     for ((viewRef, callback) in callbacks) {
                         val view = viewRef.get() ?: continue
@@ -661,7 +695,7 @@ object EmoteManager {
                     masterSize,
                     preserveAspect = preservesAspect(key)
                 )
-                emoteEntries[key] = newEntry
+                putEntry(key, newEntry)
                 
                 val callbacks = sharedPendingCallbacks.remove(key) ?: return
                 for ((viewRef, callback) in callbacks) {

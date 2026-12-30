@@ -449,12 +449,13 @@ class ChannelRepository {
             
             val messages = messageList?.mapNotNull { parseMessage(it) } ?: emptyList()
             
-            val pinnedMsgRaw = historyData?.pinnedMessageWrapper?.message ?: body.pinnedMessageWrapper?.message
-            val pinnedMessage = pinnedMsgRaw?.let { parseMessage(it) }
-            
             val nextCursor = historyData?.cursor ?: body.cursor
             
-            val sortedMessages = messages.sortedBy { it.createdAt }
+            // Oldest first, so replies in the batch find their originals
+            val sortedMessages = dev.xacnio.kciktv.shared.data.chat.ReplyQuotes.resolveAll(messages.sortedBy { it.createdAt })
+
+            val pinnedMsgRaw = historyData?.pinnedMessageWrapper?.message ?: body.pinnedMessageWrapper?.message
+            val pinnedMessage = pinnedMsgRaw?.let { parseMessage(it) }?.let { dev.xacnio.kciktv.shared.data.chat.ReplyQuotes.resolve(it) }
             
             Result.success(ChatHistoryResult(sortedMessages, pinnedMessage, nextCursor))
         } catch (e: Exception) {
@@ -868,7 +869,7 @@ class ChannelRepository {
                         val dataFn = json.optJSONObject("data")
                         if (dataFn != null) {
                             val historyMsg = com.google.gson.Gson().fromJson(dataFn.toString(), dev.xacnio.kciktv.shared.data.model.ChatHistoryMessage::class.java)
-                            parsedMessage = parseMessage(historyMsg)
+                            parsedMessage = parseMessage(historyMsg)?.let { dev.xacnio.kciktv.shared.data.chat.ReplyQuotes.resolve(it) }
                         }
                     } catch (e: Exception) {
                         Log.w(TAG, "Failed to parse sent message response: ${e.message}")
@@ -1284,8 +1285,9 @@ class ChannelRepository {
                 val messageList = historyData?.messages ?: body.messages ?: emptyList()
                 val nextCursor = historyData?.cursor ?: body.cursor
                 
-                val messages = messageList.mapNotNull { parseMessage(it) }
-                                          .sortedBy { it.createdAt }
+                val messages = dev.xacnio.kciktv.shared.data.chat.ReplyQuotes.resolveAll(
+                    messageList.mapNotNull { parseMessage(it) }.sortedBy { it.createdAt }
+                )
                 
                 Result.success(ChatHistoryResult(messages, null, nextCursor))
             } else {

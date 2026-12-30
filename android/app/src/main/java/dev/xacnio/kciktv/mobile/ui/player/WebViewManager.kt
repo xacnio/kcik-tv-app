@@ -346,6 +346,8 @@ class WebViewManager(
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
+        webView.settings.allowFileAccess = false
+        webView.settings.allowContentAccess = false
         webView.settings.userAgentString = USER_AGENT
 
         cookieManager.setAcceptCookie(true)
@@ -988,7 +990,7 @@ class WebViewManager(
     }
 
     private fun parseTokenFromJson(json: String): String? {
-        Log.d(TAG, "Token received via JS: $json")
+        Log.d(TAG, "Token response received via JS (${json.length} chars)")
         return try {
             val obj = org.json.JSONObject(json)
             val token = if (obj.has("data") && !obj.isNull("data") && obj.getJSONObject("data").has("token")) {
@@ -1000,7 +1002,7 @@ class WebViewManager(
                 Log.d(TAG, "Viewer token obtained successfully")
                 token
             } else {
-                Log.e(TAG, "No token in JS response: $json")
+                Log.e(TAG, "No token in JS response (${json.length} chars)")
                 null
             }
         } catch (e: Exception) {

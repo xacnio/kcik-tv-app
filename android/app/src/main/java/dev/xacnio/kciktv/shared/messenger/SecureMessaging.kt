@@ -505,15 +505,25 @@ object SecureMessaging {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val id = requestNotificationId(contact.identity)
-        loadIcon(contact.identity, contact.kickName) {
-            if (isShowing(id)) notifyRequest(contact, quiet = true)
+        // An unproven Kick name is only the sender's claim: say so, and don't show that account's picture
+        val proven = contact.kickVerified
+        if (proven) {
+            loadIcon(contact.identity, contact.kickName) {
+                if (isShowing(id)) notifyRequest(contact, quiet = true)
+            }
+        }
+        val text = if (proven) {
+            app.getString(R.string.secure_request_notif_text, contact.kickName)
+        } else {
+            app.getString(R.string.secure_kick_unproven, contact.kickName)
         }
         val n = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setLargeIcon(notifIcons[contact.identity])
+            .setLargeIcon(if (proven) notifIcons[contact.identity] else null)
             .setOnlyAlertOnce(quiet)
             .setContentTitle(app.getString(R.string.secure_request_notif_title))
-            .setContentText(app.getString(R.string.secure_request_notif_text, contact.kickName))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSubText(app.getString(R.string.secure_e2e))
             .setContentIntent(open)
             .setAutoCancel(true)

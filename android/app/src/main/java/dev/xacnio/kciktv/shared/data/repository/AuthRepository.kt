@@ -39,7 +39,7 @@ class AuthRepository {
             if (response.isSuccessful) {
                 val token = response.body()?.string()?.filter { it.code in 33..126 } // Only printable non-space ASCII
                 if (!token.isNullOrEmpty()) {
-                    Log.d(TAG, "Login successful, token received: $token")
+                    Log.d(TAG, "Login successful, token received (${token.length} chars)")
                     
                     // Token is "userid|token" and is used as-is.
                     var userResponse = try {

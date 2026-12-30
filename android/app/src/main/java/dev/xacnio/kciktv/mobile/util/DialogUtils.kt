@@ -38,9 +38,11 @@ object DialogUtils {
     }
 
     private fun getKickSlug(url: String): String? {
-        val kickRegex = Regex("https?://(?:www\\.)?kick\\.com/([a-zA-Z0-9_.-]+)(?:/.*)?", RegexOption.IGNORE_CASE)
-        val matchResult = kickRegex.find(url)
-        val slug = matchResult?.groupValues?.get(1)
+        // Host-based: the old unanchored regex also matched kick.com/... inside another site's URL
+        if (!dev.xacnio.kciktv.shared.util.UrlSafety.isHttpUrl(url)) return null
+        val host = dev.xacnio.kciktv.shared.util.UrlSafety.hostOf(url)
+        if (host != "kick.com" && host != "www.kick.com") return null
+        val slug = Uri.parse(url.trim()).pathSegments.firstOrNull()?.takeIf { it.matches(Regex("[a-zA-Z0-9_.-]+")) }
         
         val excludedPaths = listOf("categories", "video", "clip", "search", "about", "privacy", "terms", "mobile", "help", "api")
         return if (slug != null && !excludedPaths.contains(slug.lowercase())) slug else null
@@ -215,8 +217,10 @@ object DialogUtils {
         button.text = builder
     }
     
-    fun showLinkConfirmationDialog(context: Context, url: String) {
-        if (url.contains("blerp.com/x/")) {
+    fun showLinkConfirmationDialog(context: Context, rawUrl: String) {
+        // Links come from chat and other users: only web links get here (no intent:, file:, app schemes)
+        val url = dev.xacnio.kciktv.shared.util.UrlSafety.normalizeWebUrl(rawUrl) ?: return
+        if (dev.xacnio.kciktv.shared.util.UrlSafety.isBlerpUrl(url)) {
              val activity = findMobilePlayerActivity(context)
              if (activity != null) {
                  val prefs = dev.xacnio.kciktv.shared.data.prefs.AppPreferences(context)
@@ -282,7 +286,8 @@ object DialogUtils {
             urlText.text = url
             
             val prefs = dev.xacnio.kciktv.shared.data.prefs.AppPreferences(context)
-            val isTrusted = prefs.trustedDomains.any { url.contains(it, ignoreCase = true) }
+            val isTrusted = dev.xacnio.kciktv.shared.util.UrlSafety.isHttpUrl(url) &&
+                dev.xacnio.kciktv.shared.util.UrlSafety.isUrlOnAnyDomain(url, prefs.trustedDomains)
 
             val previewLoading = dialogView.findViewById<android.view.View>(dev.xacnio.kciktv.R.id.previewLoading)
             val shimmerImage = dialogView.findViewById<android.view.View>(dev.xacnio.kciktv.R.id.shimmerImage)
@@ -541,7 +546,7 @@ object DialogUtils {
             btnInternal?.setOnClickListener {
                 val activity = findMobilePlayerActivity(context)
                 if (activity != null) {
-                     if (url.contains("blerp.com/x/")) {
+                     if (dev.xacnio.kciktv.shared.util.UrlSafety.isBlerpUrl(url)) {
                          if (prefs.blerpEnabled) {
                              activity.cachedBlerpFragment = dev.xacnio.kciktv.mobile.BlerpBottomSheetFragment.newInstance(url)
                              activity.cachedBlerpFragment?.show(activity.supportFragmentManager, "blerp_sheet")
@@ -578,7 +583,8 @@ object DialogUtils {
             } catch (_: Exception) {}
         }
     }
-    fun showLinkOptionsBottomSheet(context: Context, url: String) {
+    fun showLinkOptionsBottomSheet(context: Context, rawUrl: String) {
+        val url = dev.xacnio.kciktv.shared.util.UrlSafety.normalizeWebUrl(rawUrl) ?: return
         val bottomSheetDialog = dev.xacnio.kciktv.mobile.ui.glass.GlassSheet.dialog(context)
         val view = android.view.LayoutInflater.from(context).inflate(dev.xacnio.kciktv.R.layout.bottom_sheet_link_options, null)
         bottomSheetDialog.setContentView(view)
@@ -598,7 +604,8 @@ object DialogUtils {
         val trustedFavicon = view.findViewById<android.widget.ImageView>(dev.xacnio.kciktv.R.id.trustedFavicon)
 
         val prefs = dev.xacnio.kciktv.shared.data.prefs.AppPreferences(context)
-        val isTrusted = prefs.trustedDomains.any { url.contains(it, ignoreCase = true) }
+        val isTrusted = dev.xacnio.kciktv.shared.util.UrlSafety.isHttpUrl(url) &&
+                dev.xacnio.kciktv.shared.util.UrlSafety.isUrlOnAnyDomain(url, prefs.trustedDomains)
         val slug = getKickSlug(url)
         val btnTrustDomain = view.findViewById<android.view.View>(dev.xacnio.kciktv.R.id.btnTrustDomain)
 
@@ -742,7 +749,7 @@ object DialogUtils {
             
             if (activity != null) {
                 // Handle Blerp here so it isn't opened twice
-                if (url.contains("blerp.com/x/")) {
+                if (dev.xacnio.kciktv.shared.util.UrlSafety.isBlerpUrl(url)) {
                      if (prefs.blerpEnabled) {
                          activity.cachedBlerpFragment = dev.xacnio.kciktv.mobile.BlerpBottomSheetFragment.newInstance(url)
                          activity.cachedBlerpFragment?.show(activity.supportFragmentManager, "blerp_sheet")

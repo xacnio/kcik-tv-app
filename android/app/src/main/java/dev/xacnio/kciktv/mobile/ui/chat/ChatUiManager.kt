@@ -36,6 +36,7 @@ import dev.xacnio.kciktv.shared.data.model.ChatMessage
 import dev.xacnio.kciktv.shared.data.model.PinnedMessage
 import dev.xacnio.kciktv.shared.ui.dialog.GiftShopBottomSheet
 import dev.xacnio.kciktv.mobile.ui.chat.ChatEventHandler
+import dev.xacnio.kciktv.shared.data.chat.isVerifiedReplyTo
 
 class ChatUiManager(
     private val activity: MobilePlayerActivity,
@@ -627,7 +628,8 @@ class ChatUiManager(
             metadata = if (replyId != null) ChatMetadata(
                 originalSender = replyMessage?.sender,
                 originalMessageContent = replyMessage?.content,
-                originalMessageId = replyId
+                originalMessageId = replyId,
+                originalVerified = replyMessage != null
             ) else null
         )
         // Add directly to chat adapter for instant display (bypass buffer/flush path)
@@ -1526,7 +1528,8 @@ class ChatUiManager(
             if (msg.type != dev.xacnio.kciktv.shared.data.model.MessageType.CHAT) continue
             if (msg.sender.username.equals(currentUser, ignoreCase = true)) continue
             val isMention = msg.content.contains("@$currentUser", ignoreCase = true)
-            val isReplyToMe = msg.metadata?.originalSender?.username.equals(currentUser, ignoreCase = true)
+            // Only a reply to a message of ours received here; the quoted sender is the replier's claim
+            val isReplyToMe = msg.isVerifiedReplyTo(currentUser)
             // Nick detection: bare username present in message (no @ required)
             val isNickMention = nickRegex != null && !isMention &&
                 nickRegex.containsMatchIn(msg.content)

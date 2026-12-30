@@ -50,7 +50,17 @@ object MarkdownUtils {
             spannable.removeSpan(span)
             spannable.setSpan(object : ClickableSpan() {
                 override fun onClick(widget: View) {
-                    DialogUtils.showLinkConfirmationDialog(widget.context, url)
+                    // Markdown hrefs are arbitrary: only web links go through the link dialog
+                    if (dev.xacnio.kciktv.shared.util.UrlSafety.isHttpUrl(url)) {
+                        DialogUtils.showLinkConfirmationDialog(widget.context, url)
+                    } else if (url.startsWith("mailto:", ignoreCase = true)) {
+                        try {
+                            widget.context.startActivity(
+                                android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse(url))
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Exception) {}
+                    }
                 }
             }, start, end, flags)
         }

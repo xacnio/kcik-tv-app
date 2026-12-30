@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <cache-path name="my_cache" path="." />
-    <external-cache-path name="my_ext_cache" path="." />
+    <!-- Only the folders the app actually shares: the update APK and saved videos -->
+    <cache-path name="update" path="update/" />
     <external-files-path name="my_movies" path="Movies/" />
 </paths>

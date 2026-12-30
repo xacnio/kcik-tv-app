@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import uniffi.kciktv_mobile.ChatSocket
 import uniffi.kciktv_mobile.ChatSocketListener
 import java.util.concurrent.CopyOnWriteArrayList
+import dev.xacnio.kciktv.shared.data.chat.isVerifiedReplyTo
 
 /** The Chats tab: chats followed without their stream, over one socket that also carries the go-live feed.
  *  The desktop's chats.rs. Only the channel list is persisted; messages live in memory. */
@@ -550,7 +551,8 @@ object ChatsHub {
     private fun mentionsMe(msg: ChatMessage, me: String): Boolean {
         if (me.isBlank()) return false
         if (msg.content.contains("@$me", ignoreCase = true)) return true
-        if (msg.metadata?.originalSender?.username.equals(me, true)) return true
+        // The quoted sender is the replier's claim: only replies to our messages received here count
+        if (msg.isVerifiedReplyTo(me)) return true
         if (!prefs.nickDetectionEnabled) return false
         return runCatching {
             val parts = me.split("_").map { Regex.escape(it) }
@@ -598,7 +600,7 @@ object ChatsHub {
         try {
             ensureChannels()
             val who = msg.sender.username
-            val isReply = msg.metadata?.originalSender?.username.equals(me, true) &&
+            val isReply = msg.isVerifiedReplyTo(me) &&
                 !msg.metadata?.originalMessageContent.isNullOrBlank()
             val text = plain(msg.content)
             val title = app.getString(if (isReply) R.string.notif_reply_title else R.string.notif_mention_title, who)

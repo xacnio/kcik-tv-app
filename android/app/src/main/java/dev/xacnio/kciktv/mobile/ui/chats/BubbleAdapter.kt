@@ -33,6 +33,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import dev.xacnio.kciktv.shared.data.chat.isVerifiedReplyTo
 
 /** Chats tab conversation drawn as messenger bubbles: senders grouped a few minutes apart, emote-only messages as stickers. */
 class BubbleAdapter(
@@ -359,7 +360,7 @@ class BubbleAdapter(
 
     private fun isMention(m: ChatMessage): Boolean {
         val name = me?.takeIf { it.isNotBlank() } ?: return false
-        if (m.metadata?.originalSender?.username.equals(name, true)) return true
+        if (m.isVerifiedReplyTo(name)) return true
         val re = mentionRe?.takeIf { it.first == name }?.second
             ?: Regex("@${Regex.escape(name)}\\b", RegexOption.IGNORE_CASE).also { mentionRe = name to it }
         return re.containsMatchIn(m.content)

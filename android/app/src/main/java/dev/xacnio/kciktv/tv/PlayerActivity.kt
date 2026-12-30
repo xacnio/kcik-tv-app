@@ -637,7 +637,7 @@ class PlayerActivity : FragmentActivity() {
     inner class LoginJsInterface {
         @JavascriptInterface
         fun onLoginBody(body: String) {
-            Log.d("PlayerActivity", "📦 Login body captured from JS: ${body.take(100)}...")
+            Log.d("PlayerActivity", "📦 Login body captured from JS (${body.length} chars)")
             capturedLoginBody = body
         }
 
@@ -675,13 +675,14 @@ class PlayerActivity : FragmentActivity() {
 
         val filter = IntentFilter(PIP_CONTROL_ACTION)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(pipReceiver, filter, Context.RECEIVER_EXPORTED) // Exported for system broadcast
+            // PiP actions are our own package-pinned PendingIntents: no need to accept other apps' broadcasts
+            registerReceiver(pipReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(pipReceiver, filter)
         }
         
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(screenStateReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_EXPORTED)
+            registerReceiver(screenStateReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(screenStateReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
         }
@@ -1481,7 +1482,7 @@ class PlayerActivity : FragmentActivity() {
         cookieManager.removeAllCookies(null)
         cookieManager.flush()
         
-        WebView.setWebContentsDebuggingEnabled(true)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
 
@@ -1494,7 +1495,8 @@ class PlayerActivity : FragmentActivity() {
             setSupportMultipleWindows(false)
             loadWithOverviewMode = true
             useWideViewPort = true
-            allowContentAccess = true
+            allowContentAccess = false
+            allowFileAccess = false
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
             mediaPlaybackRequiresUserGesture = true 
@@ -1514,7 +1516,8 @@ class PlayerActivity : FragmentActivity() {
                 val url = request.url.toString()
                 val method = request.method.uppercase()
                 
-                if (!url.contains("kick.com")) return null
+                // Host check: the request is replayed with Kick's login headers
+                if (!dev.xacnio.kciktv.shared.util.UrlSafety.isKickUrl(url)) return null
                 if (method == "POST" && !url.contains("/mobile/login")) return null
                 
                 if (method == "POST" && url.contains("/mobile/login")) {
@@ -1896,7 +1899,7 @@ class PlayerActivity : FragmentActivity() {
                 val responseBody = response.body?.string()
                 
                 if (response.isSuccessful && responseBody != null) {
-                    Log.d(TAG, "TV Token Exchange Success: $responseBody")
+                    Log.d(TAG, "TV Token Exchange Success (${responseBody.length} chars)")
                     
                     // The response is just {"token": "..."}.
                     val json = org.json.JSONObject(responseBody)
@@ -3484,7 +3487,7 @@ class PlayerActivity : FragmentActivity() {
                     val body = response.body!!
                     val contentLength = body.contentLength()
                     val inputStream = body.byteStream()
-                    val apkFile = File(cacheDir, "update.apk")
+                    val apkFile = File(File(cacheDir, "update").apply { mkdirs() }, "update.apk")
                     val outputStream = FileOutputStream(apkFile)
                     
                     val buffer = ByteArray(8 * 1024)

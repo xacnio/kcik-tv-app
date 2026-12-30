@@ -1752,7 +1752,7 @@ class SettingsPanelManager(
                     val body = response.body!!
                     val contentLength = if (body.contentLength() > 0) body.contentLength() else totalSize
                     val inputStream = body.byteStream()
-                    val apkFile = File(activity.cacheDir, "update.apk")
+                    val apkFile = File(File(activity.cacheDir, "update").apply { mkdirs() }, "update.apk")
                     val outputStream = FileOutputStream(apkFile)
                     
                     val buffer = ByteArray(8 * 1024)

@@ -133,7 +133,7 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
     }
 
     private fun handleBlerpUrl(context: Context, url: String): Boolean {
-        if (url.contains("blerp.com/x/")) {
+        if (dev.xacnio.kciktv.shared.util.UrlSafety.isBlerpUrl(url)) {
              val prefs = dev.xacnio.kciktv.shared.data.prefs.AppPreferences(context)
              
              if (prefs.blerpEnabled) {
@@ -232,6 +232,9 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
             domStorageEnabled = true
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = true
+            // Remote pages must not read local files or other apps' content providers
+            allowFileAccess = false
+            allowContentAccess = false
             userAgentString = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36 OPR/94.0.0.0"
         }
 
@@ -270,13 +273,21 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                      return false
                 }
 
+                val scheme = request?.url?.scheme?.lowercase()
+                if (scheme == null || scheme == "file" || scheme == "content" || scheme == "javascript" || scheme == "data") {
+                    return true
+                }
+
                 // Custom schemes (e.g. snssdk1233://, intent://)
                 try {
-                    val intent = if (requestUrl.startsWith("intent://")) {
+                    val parsed = if (scheme == "intent") {
                         android.content.Intent.parseUri(requestUrl, android.content.Intent.URI_INTENT_SCHEME)
                     } else {
                         android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(requestUrl))
                     }
+                    // A page controls this intent: no explicit component, no URI grants, never this app
+                    val intent = dev.xacnio.kciktv.shared.util.UrlSafety.sanitizeWebIntent(requireContext(), parsed)
+                        ?: return true
                     
                     intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                     
@@ -284,7 +295,7 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
                         val pkg = intent.`package`
                         if (!pkg.isNullOrEmpty()) {
                              try {
-                                 val marketIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$pkg"))
+                                 val marketIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=${android.net.Uri.encode(pkg)}"))
                                  marketIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                                  startActivity(marketIntent)
                              } catch (e2: Exception) {}

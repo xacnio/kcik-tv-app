@@ -148,3 +148,10 @@
 -keep class com.sun.jna.** { *; }
 -keepclassmembers class * extends com.sun.jna.** { public *; }
 -keep class uniffi.** { *; }
+
+# Release builds drop verbose/debug/info logs (they carried tokens and payloads).
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

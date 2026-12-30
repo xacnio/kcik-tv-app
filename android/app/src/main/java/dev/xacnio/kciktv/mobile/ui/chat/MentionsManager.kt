@@ -25,6 +25,7 @@ import dev.xacnio.kciktv.shared.ui.adapter.MentionsAdapter
 import dev.xacnio.kciktv.shared.data.prefs.AppPreferences
 import dev.xacnio.kciktv.databinding.ActivityMobilePlayerBinding
 import dev.xacnio.kciktv.shared.util.MentionStore
+import dev.xacnio.kciktv.shared.data.chat.isVerifiedReplyTo
 
 class MentionsManager(
     private val activity: MobilePlayerActivity,
@@ -277,7 +278,7 @@ class MentionsManager(
 
             val currentUser = prefs.username
             val who = msg.sender.username
-            val isReply = msg.metadata?.originalSender?.username.equals(currentUser, ignoreCase = true) &&
+            val isReply = msg.isVerifiedReplyTo(currentUser) &&
                 !msg.metadata?.originalMessageContent.isNullOrBlank()
 
             val title: String

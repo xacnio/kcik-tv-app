@@ -674,10 +674,12 @@ class MobilePlayerActivity : FragmentActivity() {
 
     /** Blerp's web page: the soundboard by default, or [page] (sign-in, a sound, a purchase points can't cover). */
     fun openBlerpWebSheet(page: String? = null) {
-        val url = page ?: currentBlerpUrl ?: return
+        // The sheet holds the Blerp session: only Blerp's own pages may open in it
+        val safePage = page?.takeIf { dev.xacnio.kciktv.shared.util.UrlSafety.isBlerpSite(it) }
+        val url = safePage ?: currentBlerpUrl ?: return
         blerpCleanupHandler.removeCallbacks(blerpCleanupRunnable)
         val cached = cachedBlerpFragment
-        if (cached != null && page != null && cached.arguments?.getString("url") != page) {
+        if (cached != null && safePage != null && cached.arguments?.getString("url") != safePage) {
             // A different page opens in a fresh sheet; the cached one keeps the soundboard.
             if (cached.isAdded) cached.dismissAllowingStateLoss()
             cachedBlerpFragment = null

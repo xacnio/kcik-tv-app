@@ -43,7 +43,7 @@ class LoginActivity : ComponentActivity() {
     inner class LoginJsInterface {
         @android.webkit.JavascriptInterface
         fun onLoginBody(body: String) {
-            Log.d(TAG, "📦 Login body captured from JS: ${body.take(100)}...")
+            Log.d(TAG, "📦 Login body captured from JS (${body.length} chars)")
             capturedLoginBody = body
         }
 
@@ -155,7 +155,7 @@ class LoginActivity : ComponentActivity() {
         cookieManager.removeAllCookies(null)
         cookieManager.flush()
         
-        WebView.setWebContentsDebuggingEnabled(true)
+        WebView.setWebContentsDebuggingEnabled(dev.xacnio.kciktv.BuildConfig.DEBUG)
         
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
@@ -169,7 +169,8 @@ class LoginActivity : ComponentActivity() {
             setSupportMultipleWindows(false)
             loadWithOverviewMode = true
             useWideViewPort = true
-            allowContentAccess = true
+            allowContentAccess = false
+            allowFileAccess = false
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
             mediaPlaybackRequiresUserGesture = true
@@ -206,7 +207,8 @@ class LoginActivity : ComponentActivity() {
                 val url = request.url.toString()
                 val method = request.method.uppercase()
                 
-                if (!url.contains("kick.com")) {
+                // Host check: the request is replayed with Kick's login headers
+                if (!dev.xacnio.kciktv.shared.util.UrlSafety.isKickUrl(url)) {
                     return null 
                 }
                 
@@ -234,14 +236,14 @@ class LoginActivity : ComponentActivity() {
                     Log.d(TAG, "  x-kpsdk-ct: $kpsdkCt")
                     Log.d(TAG, "  x-kpsdk-h: ${kpsdkH?.take(50)}...")
                     Log.d(TAG, "  x-kpsdk-v: $kpsdkV")
-                    Log.d(TAG, "  x-xsrf-token: ${xsrfToken?.take(30)}...")
+                    Log.d(TAG, "  x-xsrf-token present: ${xsrfToken != null}")
                     Log.d(TAG, "  referer: $referer")
-                    Log.d(TAG, "  authorization: ${authorization?.take(30)}...")
+                    Log.d(TAG, "  authorization present: ${authorization != null}")
                     
                     // Body is set by the native flow before it triggers the fetch
                     val body = capturedLoginBody ?: "{}" 
                     
-                    Log.d(TAG, "📦 Using login body: ${body.take(100)}...")
+                    Log.d(TAG, "📦 Using login body (${body.length} chars)")
                     
                     try {
                         val client = okhttp3.OkHttpClient.Builder()
@@ -318,8 +320,9 @@ class LoginActivity : ComponentActivity() {
                         val builtRequest = requestBuilder.build()
                         
                         Log.d(TAG, "--- OkHttp Login Request Headers ---")
+                        // Names only: Cookie and Authorization carry the session
                         builtRequest.headers.forEach {
-                            Log.d(TAG, "${it.first}: ${it.second}")
+                            Log.d(TAG, it.first)
                         }
                         
                         val response = client.newCall(builtRequest).execute()
@@ -601,7 +604,7 @@ class LoginActivity : ComponentActivity() {
             binding.loginWebView.requestFocus()
             
             val currentUrl = binding.loginWebView.url
-            if (currentUrl == null || currentUrl == "about:blank" || !currentUrl.contains("kick.com")) {
+            if (currentUrl == null || currentUrl == "about:blank" || !dev.xacnio.kciktv.shared.util.UrlSafety.isKickUrl(currentUrl)) {
                  binding.loginWebView.loadUrl("https://kick.com")
             }
         }
@@ -644,13 +647,13 @@ class LoginActivity : ComponentActivity() {
                 Log.d(TAG, "Token Provider Response: ${response.code}")
                 
                 Log.d(TAG, "--- Token Provider Headers ---")
-                response.headers.forEach { (name, value) ->
-                    Log.d(TAG, "$name: $value")
+                // Names only: Set-Cookie values and the body carry session tokens
+                response.headers.forEach { (name, _) ->
+                    Log.d(TAG, name)
                 }
                 
                 val responseBodyStr = response.peekBody(Long.MAX_VALUE).string()
-                Log.d(TAG, "--- Token Provider Body ---")
-                Log.d(TAG, responseBodyStr)
+                Log.d(TAG, "--- Token Provider Body (${responseBodyStr.length} chars) ---")
 
                 val cookies = response.headers("Set-Cookie")
                 val cookieManager = CookieManager.getInstance()
@@ -659,7 +662,7 @@ class LoginActivity : ComponentActivity() {
                     withContext(Dispatchers.Main) {
                         for (cookie in cookies) {
                             cookieManager.setCookie("https://kick.com", cookie)
-                            Log.d(TAG, "🍪 Cookie set: ${cookie.substringBefore(";")}")
+                            Log.d(TAG, "🍪 Cookie set: ${cookie.substringBefore("=")}")
                         }
                         cookieManager.flush()
                         
@@ -779,7 +782,7 @@ class LoginActivity : ComponentActivity() {
 
                     Log.d(TAG, "--- Sanctum Request Headers ---")
                     request.headers.forEach {
-                        Log.d(TAG, "${it.first}: ${it.second}")
+                        Log.d(TAG, it.first)
                     }
 
                     val response = client.newCall(request).execute()
@@ -787,12 +790,11 @@ class LoginActivity : ComponentActivity() {
                     
                     Log.d(TAG, "--- Sanctum Response Headers ---")
                     response.headers.forEach {
-                        Log.d(TAG, "${it.first}: ${it.second}")
+                        Log.d(TAG, it.first)
                     }
                     
                     val bodyStr = response.peekBody(Long.MAX_VALUE).string()
-                    Log.d(TAG, "--- Sanctum Response Body ---")
-                    Log.d(TAG, bodyStr)
+                    Log.d(TAG, "--- Sanctum Response Body (${bodyStr.length} chars) ---")
                     
                     // Inject Sanctum JS Config if present (Extract from HTML)
                     if (bodyStr.contains("window.KPSDK")) {
@@ -824,7 +826,7 @@ class LoginActivity : ComponentActivity() {
                             Log.d(TAG, "🍪 Setting ${newCookies.size} Sanctum cookies...")
                             for (cookie in newCookies) {
                                 cookieManager.setCookie("https://kick.com", cookie)
-                                Log.d(TAG, "   Sets-Cookie: ${cookie.take(50)}...")
+                                Log.d(TAG, "   Sets-Cookie: ${cookie.substringBefore("=")}")
                             }
                             cookieManager.flush()
                         }

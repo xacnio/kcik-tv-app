@@ -398,7 +398,10 @@ class ChannelProfileManager(
                             }
                             url = baseUrl + cleanHandle
                         }
+                        // Handles are streamer-set: open web links only, as a browser would
+                        if (!dev.xacnio.kciktv.shared.util.UrlSafety.isHttpUrl(url)) throw IllegalArgumentException("not a web link")
                         val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                            .addCategory(Intent.CATEGORY_BROWSABLE)
                         activity.startActivity(intent)
                     } catch (e: Exception) {
                         Toast.makeText(activity, activity.getString(R.string.link_open_failed), Toast.LENGTH_SHORT).show()

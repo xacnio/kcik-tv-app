@@ -19,6 +19,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import dev.xacnio.kciktv.databinding.BottomSheetBlerpBinding
 import dev.xacnio.kciktv.shared.data.prefs.AppPreferences
+import dev.xacnio.kciktv.shared.util.UrlSafety
 import dev.xacnio.kciktv.R
 
 class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
@@ -73,6 +74,10 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
 
     private var persistentWebView: WebView? = null
     private var isUrlLoaded = false
+
+    // Page the fallback JS bridge trusts calls from; read off the UI thread
+    @Volatile
+    private var currentPageUrl: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -185,12 +190,28 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
             
             val cookieManager = CookieManager.getInstance()
             cookieManager.setAcceptCookie(true)
             cookieManager.setAcceptThirdPartyCookies(this, true)
 
-            addJavascriptInterface(PointsBridge(), POINTS_BRIDGE_NAME)
+            // The bridge exists only in Blerp frames; the fallback checks the page itself
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                WebViewCompat.addWebMessageListener(
+                    this,
+                    POINTS_BRIDGE_NAME,
+                    BLERP_ORIGINS
+                ) { _, message, sourceOrigin, _, _ ->
+                    if (UrlSafety.isBlerpSite(sourceOrigin.toString())) {
+                        // getData() throws for non-string payloads
+                        runCatching { message.data }.getOrNull()?.let { handleBridgeMessage(it) }
+                    }
+                }
+            } else {
+                addJavascriptInterface(PointsBridge(), POINTS_BRIDGE_NAME)
+            }
 
             // Blerp's bundle grabs window.fetch on load, so the patch must run before page scripts
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -198,7 +219,7 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                     WebViewCompat.addDocumentStartJavaScript(
                         this,
                         POINTS_INTERCEPTOR_SCRIPT,
-                        setOf("https://blerp.com", "https://*.blerp.com")
+                        BLERP_ORIGINS
                     )
                     android.util.Log.d("BlerpSheet", "Registered document start interceptor")
                 } catch (e: Exception) {
@@ -212,7 +233,11 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     return false
                 }
+                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    currentPageUrl = url
+                }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    currentPageUrl = url
                     if (_binding != null) {
                         binding.blerpProgress.visibility = View.VISIBLE
                         injectCookies()
@@ -220,13 +245,15 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                     injectPointsInterceptor(view)
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
+                    currentPageUrl = url
                     injectPointsInterceptor(view)
 
                     if (_binding != null) {
                         binding.blerpProgress.visibility = View.GONE
                         CookieManager.getInstance().flush()
 
-                        if (url != null && url.contains("blerp.com", ignoreCase = true)) {
+                        // Only Blerp's own cookies may become the saved Blerp session
+                        if (url != null && UrlSafety.isBlerpSite(url)) {
                             try {
                                 val cookies = CookieManager.getInstance().getCookie(url)
                                 if (cookies != null) {
@@ -348,20 +375,23 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
     }
 
     /** Keeps the Blerp button in sync with points the sheet's own requests report. */
+    private fun handleBridgeMessage(raw: String) {
+        val msg = try { org.json.JSONObject(raw) } catch (e: Exception) { return }
+        if (!msg.has("value")) return
+        val host = activity as? MobilePlayerActivity
+        when (msg.optString("type")) {
+            "points" -> host?.updateBlerpPointsBadge(msg.optInt("value"))
+            "manual" -> host?.updateBlerpManualRewardHint(msg.optBoolean("value"))
+            "debug" -> android.util.Log.d("BlerpSheet", "js: ${msg.optString("value")}")
+        }
+    }
+
+    /** Fallback bridge for WebViews without WEB_MESSAGE_LISTENER: same messages, page origin checked. */
     private inner class PointsBridge {
         @android.webkit.JavascriptInterface
-        fun onPointsChanged(points: Int) {
-            (activity as? MobilePlayerActivity)?.updateBlerpPointsBadge(points)
-        }
-
-        @android.webkit.JavascriptInterface
-        fun onManualRewardChanged(available: Boolean) {
-            (activity as? MobilePlayerActivity)?.updateBlerpManualRewardHint(available)
-        }
-
-        @android.webkit.JavascriptInterface
-        fun onDebug(message: String) {
-            android.util.Log.d("BlerpSheet", "js: $message")
+        fun postMessage(message: String) {
+            if (!UrlSafety.isBlerpSite(currentPageUrl)) return
+            handleBridgeMessage(message)
         }
     }
 
@@ -369,6 +399,7 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
     private fun injectPointsInterceptor(view: WebView?) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         val webView = view ?: persistentWebView ?: return
+        if (!UrlSafety.isBlerpSite(webView.url)) return
         webView.evaluateJavascript(POINTS_INTERCEPTOR_SCRIPT, null)
     }
 
@@ -394,8 +425,8 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                 val key = nameValue.split("=")[0].trim().lowercase()
                 if (key == "path" || key == "domain" || key == "expires" || key == "samesite" || key == "secure" || key == "httponly") return
 
-                // SameSite=None; Secure so the Blerp iframe can read Kick cookies
-                val baseFlags = "; Domain=.kick.com; Path=/; Secure; SameSite=None"
+                // Lax: sent on top-level navigations (Kick sign-in from Blerp), not on other sites' subrequests
+                val baseFlags = "; Domain=.kick.com; Path=/; Secure; SameSite=Lax"
                 
                 cookieManager.setCookie("https://kick.com", nameValue + baseFlags)
                 cookieManager.setCookie("https://www.kick.com", nameValue + baseFlags)
@@ -416,7 +447,7 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
             
             val authToken = prefs.authToken
             if (!authToken.isNullOrEmpty()) {
-                val baseFlags = "; Domain=.kick.com; Path=/; Secure; SameSite=None"
+                val baseFlags = "; Domain=.kick.com; Path=/; Secure; SameSite=Lax"
                 val tokens = listOf("kick_session", "session_token")
                 val domains = listOf("https://kick.com", "https://www.kick.com", "https://account.kick.com")
                 
@@ -440,9 +471,6 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                         
                         cookieManager.setCookie("https://blerp.com", "$nameValue$baseBlerpFlags")
                         cookieManager.setCookie("https://www.blerp.com", "$nameValue$baseBlerpFlags")
-                        
-                        val targetUrl = arguments?.getString("url") ?: "https://blerp.com"
-                        cookieManager.setCookie(targetUrl, "$nameValue; Path=/; Secure; SameSite=None")
                     }
                 }
             }
@@ -459,6 +487,7 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
 
     companion object {
         private const val POINTS_BRIDGE_NAME = "KickTvBlerpBridge"
+        private val BLERP_ORIGINS = setOf("https://blerp.com", "https://*.blerp.com")
 
         /** Wraps fetch/XHR to read point balances from Blerp's GraphQL responses; shouldInterceptRequest can't see bodies. */
         private val POINTS_INTERCEPTOR_SCRIPT = """
@@ -468,8 +497,12 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
 
               var ENDPOINT = 'api.blerp.com/graphql';
 
+              function send(type, value) {
+                try { $POINTS_BRIDGE_NAME.postMessage(JSON.stringify({ type: type, value: value })); } catch (e) {}
+              }
+
               function log(message) {
-                try { $POINTS_BRIDGE_NAME.onDebug(message); } catch (e) {}
+                send('debug', String(message));
               }
 
               // The ChannelViewerEdge sits at a different depth per operation, so walk for it
@@ -498,9 +531,9 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
                   var edge = findEdge(JSON.parse(text), 0);
                   if (!edge) return;
                   log('points=' + edge.points + ' showManual=' + edge.showManualButton);
-                  $POINTS_BRIDGE_NAME.onPointsChanged(edge.points);
+                  send('points', edge.points);
                   if (typeof edge.showManualButton === 'boolean') {
-                    $POINTS_BRIDGE_NAME.onManualRewardChanged(edge.showManualButton);
+                    send('manual', edge.showManualButton);
                   }
                 } catch (e) {
                   log('report failed: ' + e);

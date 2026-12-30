@@ -29,6 +29,7 @@ import dev.xacnio.kciktv.shared.ui.widget.ShimmerLayout
 import dev.xacnio.kciktv.shared.ui.utils.EmoteManager
 import dev.xacnio.kciktv.mobile.util.DialogUtils
 import dev.xacnio.kciktv.shared.util.FormatUtils
+import dev.xacnio.kciktv.shared.data.chat.isVerifiedReplyTo
 
 data class CachedClipInfo(
     val title: String,
@@ -1415,7 +1416,7 @@ class ChatAdapter(
         val isOwn = highlightOwn && currentUsername != null && message.sender.username == currentUsername
         val isMention = highlightMentions && currentUsername != null && 
                   (message.content.contains("@$currentUsername", ignoreCase = true) || 
-                   message.metadata?.originalSender?.username == currentUsername)
+                   message.isVerifiedReplyTo(currentUsername))
         val isMod = highlightMods && message.sender.badges?.any { it.type == "moderator" || it.type == "broadcaster" || it.type == "staff" } == true
         val isVip = highlightVips && message.sender.badges?.any { it.type == "vip" } == true
         val isOg = highlightOg && message.sender.badges?.any { it.type == "og" } == true

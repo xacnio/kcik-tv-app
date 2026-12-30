@@ -180,6 +180,8 @@ class WhatsNewSheetManager(
     private fun setupWebView(webView: WebView, isAutoPopup: Boolean) {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
+        webView.settings.allowFileAccess = false
+        webView.settings.allowContentAccess = false
         webView.setBackgroundColor(0)
         
         if (!isAutoPopup) {
@@ -195,7 +197,10 @@ class WhatsNewSheetManager(
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean {
                 request.url?.let { uri ->
-                    dev.xacnio.kciktv.mobile.util.DialogUtils.showLinkConfirmationDialog(activity, uri.toString())
+                    // Release notes are remote markdown: only web links go to the link dialog
+                    if (dev.xacnio.kciktv.shared.util.UrlSafety.isHttpUrl(uri.toString())) {
+                        dev.xacnio.kciktv.mobile.util.DialogUtils.showLinkConfirmationDialog(activity, uri.toString())
+                    }
                 }
                 return true
             }

@@ -67,7 +67,7 @@ class KcikChatWebSocket(
                 else -> dev.xacnio.kciktv.shared.data.model.MessageType.CHAT
             }
 
-            return ChatMessage(
+            return ReplyQuotes.resolve(ChatMessage(
                 id = id,
                 content = content,
                 sender = ChatSender(
@@ -86,7 +86,7 @@ class KcikChatWebSocket(
                 metadata = metadata,
                 type = messageType,
                 celebrationData = event.metadata?.celebration
-            )
+            ))
         }
     }
 
@@ -211,7 +211,7 @@ class KcikChatWebSocket(
     private fun dispatchEvent(event: PusherEvent) {
         val eventName = event.event
         if (eventName != "ChatMessageEvent") {
-            Log.d(TAG, "WS Msg: $eventName Data: ${event.data}")
+            Log.d(TAG, "WS Msg: $eventName (${event.data?.length ?: 0} chars)")
         }
 
         try {

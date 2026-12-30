@@ -667,8 +667,7 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, activity.prefs.chatTextSize.coerceIn(12f, 22f) + 1f)
                 setLineSpacing(0f, 1.1f)
                 setTextIsSelectable(false)
-                autoLinkMask = android.text.util.Linkify.WEB_URLS
-                linksClickable = true
+                // No autoLink: links go through the app's link sheet (see linkify) instead of opening at once
                 setLinkTextColor(0xFF7CFC4E.toInt())
             }
             val tick = TickDrawable(ctx)
@@ -749,6 +748,7 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
                 val size = h.text.textSize * if (only) 2.6f else 1.6f
                 dev.xacnio.kciktv.shared.ui.utils.EmoteManager.renderEmoteText(h.text, m.text, size.toInt().coerceAtMost(dp(64)))
             }
+            linkify(h.text)
 
             // Same box for every status mark, so nothing moves.
             h.meta.text = time.format(Date(at))
@@ -783,6 +783,24 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
             h.bubble.setOnLongClickListener(menu)
             h.text.setOnLongClickListener(menu)
             h.quote.setOnLongClickListener(menu)
+        }
+
+        /** Web links in [tv] open the link options sheet, like chat links, rather than the browser directly. */
+        private fun linkify(tv: TextView) {
+            val current = tv.text ?: return
+            val spannable = current as? android.text.Spannable ?: android.text.SpannableString(current)
+            if (!android.text.util.Linkify.addLinks(spannable, android.text.util.Linkify.WEB_URLS)) return
+            for (span in spannable.getSpans(0, spannable.length, android.text.style.URLSpan::class.java)) {
+                val start = spannable.getSpanStart(span)
+                val end = spannable.getSpanEnd(span)
+                spannable.removeSpan(span)
+                spannable.setSpan(
+                    dev.xacnio.kciktv.mobile.util.DialogUtils.UrlClickableSpan(tv.context, span.url),
+                    start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            if (spannable !== current) tv.setText(spannable, TextView.BufferType.SPANNABLE)
+            tv.movementMethod = android.text.method.LinkMovementMethod.getInstance()
         }
 
         private fun sameDay(a: Long, b: Long): Boolean {
