@@ -146,7 +146,8 @@ impl ChatsPage {
             Shown::Secure(peer) => {
                 chats::set_open(None);
                 self.panel = None;
-                if secure::contact(&peer).is_some_and(|c| !c.kick_verified) {
+                // Their code has to stay in their bio: read again (not more than every few minutes).
+                if secure::contact(&peer).is_some() {
                     secure::check_bio(&peer, false);
                 }
                 self.sec.composer.update(cx, |i, cx| i.focus(window, cx));

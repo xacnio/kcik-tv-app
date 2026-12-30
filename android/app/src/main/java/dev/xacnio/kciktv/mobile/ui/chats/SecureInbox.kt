@@ -30,6 +30,7 @@ import dev.xacnio.kciktv.shared.data.repository.ChannelRepository
 import dev.xacnio.kciktv.shared.messenger.SecureMessaging
 import kotlinx.coroutines.launch
 import uniffi.kciktv_mobile.SecureContact
+import uniffi.kciktv_mobile.SecureLookup
 import uniffi.kciktv_mobile.SecureMessage
 import uniffi.kciktv_mobile.SecureRequest
 import uniffi.kciktv_mobile.SecureStatus
@@ -69,6 +70,14 @@ object SecureInbox {
             override fun onStatus(peer: String, id: String, status: SecureStatus) = render()
             override fun onRequest(contact: SecureContact) = render()
             override fun onPushChanged() = render()
+            /** The own proof as last drawn (null: not drawn). */
+            var shownProven: Boolean? = null
+
+            // Drawn again when it changed, or while the "not proven" card shows (its check state).
+            override fun onOwnProof() {
+                val now = if (SecureMessaging.isEnabled(ctx)) SecureMessaging.get(ctx)?.ownProven() else null
+                if (now != shownProven || now == false) render()
+            }
 
             /** Instant push: a push app (ntfy) wakes this phone when a message comes. */
             fun renderPush() {
@@ -245,6 +254,11 @@ object SecureInbox {
 
             fun renderList() {
                 val m = SecureMessaging.get(ctx) ?: return
+                // Not proven: nothing goes out or comes in, and nobody finds this user. Said first.
+                val myCode = m.myKickCode()
+                val proven = m.ownProven()
+                shownProven = proven
+                if (myCode != null && !proven) body.addView(bioCard(activity, myCode, proven = false))
                 val field = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -311,6 +325,10 @@ object SecureInbox {
                                 error.text = ctx.getString(R.string.secure_not_found, found.name)
                                 error.visibility = View.VISIBLE
                             }
+                            is Lookup.Unproven -> {
+                                error.text = ctx.getString(R.string.secure_kick_unproven_found, found.name)
+                                error.visibility = View.VISIBLE
+                            }
                             Lookup.NoUser -> {
                                 error.text = ctx.getString(R.string.secure_user_not_found)
                                 error.visibility = View.VISIBLE
@@ -346,8 +364,8 @@ object SecureInbox {
                     }
                 }
 
-                // Proving this user's own Kick account: their code in their Kick bio.
-                m.myKickCode()?.let { code -> body.addView(bioCard(activity, code)) }
+                // Proving this user's own Kick account: their code in their Kick bio (kept there).
+                if (myCode != null && proven) body.addView(bioCard(activity, myCode, proven = true))
 
                 // Presence and read receipts: off works both ways.
                 fun switchRow(title: Int, desc: Int, on: Boolean, set: (Boolean) -> Unit) {
@@ -496,17 +514,25 @@ object SecureInbox {
         SecureMessaging.addListener(listener)
         dialog.setOnDismissListener { SecureMessaging.removeListener(listener) }
         listener.render()
+        // The own Kick bio read again (it has to keep the code), at most every ten minutes.
+        if (SecureMessaging.isEnabled(ctx)) SecureMessaging.checkOwnBio(SecureMessaging.OWN_BIO_RECHECK)
         dialog.show()
     }
 
-    private fun bioCard(activity: MobilePlayerActivity, code: String): View {
+    /** The code for this user's Kick bio. Not [proven]: in amber, with why it matters and "check again". */
+    private fun bioCard(activity: MobilePlayerActivity, code: String, proven: Boolean): View {
         val ctx: Context = activity
         val d = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(12))
-            setBackgroundResource(R.drawable.bg_popup_tile)
+            if (proven) setBackgroundResource(R.drawable.bg_popup_tile)
+            else background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(0x14FFC857)
+                setStroke(dp(1).coerceAtLeast(1), 0x66FFC857)
+            }
         }
         val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(TextView(ctx).apply {
@@ -520,6 +546,13 @@ object SecureInbox {
         }
         head.addView(state)
         card.addView(head)
+        if (!proven) card.addView(TextView(ctx).apply {
+            text = ctx.getString(R.string.secure_own_unproven_desc)
+            setTextColor(0xFFFFC857.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setLineSpacing(0f, 1.12f)
+            setPadding(0, dp(6), 0, 0)
+        })
         card.addView(TextView(ctx).apply {
             text = ctx.getString(R.string.secure_bio_desc)
             setTextColor(0xFF8C9099.toInt())
@@ -559,12 +592,28 @@ object SecureInbox {
             }
         }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
         card.addView(buttons)
-        activity.lifecycleScope.launch {
-            when (SecureMessaging.ownBioHasCode(activity)) {
-                true -> { state.text = ctx.getString(R.string.secure_bio_present); state.setTextColor(0xFF53FC18.toInt()) }
-                false -> state.text = ctx.getString(R.string.secure_bio_missing)
-                null -> {}
-            }
+        val checkingNow = SecureMessaging.isCheckingOwn()
+        when {
+            proven -> { state.text = ctx.getString(R.string.secure_bio_present); state.setTextColor(0xFF53FC18.toInt()) }
+            checkingNow -> state.text = ctx.getString(R.string.secure_kick_checking)
+            else -> { state.text = ctx.getString(R.string.secure_bio_missing); state.setTextColor(0xFFFFC857.toInt()) }
+        }
+        if (!proven) {
+            // Read again now (the inbox shows the outcome as it comes).
+            card.addView(SecureSheet.button(ctx, ctx.getString(R.string.secure_bio_check), fill = SecureSheet.GREEN).apply {
+                isEnabled = !checkingNow
+                alpha = if (checkingNow) 0.5f else 1f
+                setOnClickListener {
+                    SecureMessaging.checkOwnBio(SecureMessaging.OWN_BIO_RECHECK, force = true) { ok ->
+                        val msg = when (ok) {
+                            true -> R.string.secure_bio_present
+                            false -> R.string.secure_bio_missing
+                            null -> R.string.secure_bio_check_failed
+                        }
+                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(8) })
         }
         return LinearLayout(ctx).apply {
             setPadding(dp(16), dp(14), dp(16), 0)
@@ -575,6 +624,8 @@ object SecureInbox {
     sealed class Lookup {
         class Found(val contact: SecureContact) : Lookup()
         class NoKcik(val name: String) : Lookup()
+        /** Someone claims the account on KCIKTV, but its Kick bio carries no code: nobody to write to. */
+        class Unproven(val name: String) : Lookup()
         object NoUser : Lookup()
         object Off : Lookup()
     }
@@ -586,8 +637,12 @@ object SecureInbox {
         val userId = details?.userId ?: details?.user?.id ?: return Lookup.NoUser
         val shown = details?.user?.username ?: name
         if (userId == activity.prefs.userId) return Lookup.NoUser
-        val c = runCatching { m.findKickUser(userId, details?.user?.bio) }.getOrNull() ?: return Lookup.NoKcik(shown)
-        return Lookup.Found(c)
+        // Only the identity whose code is in the account's Kick bio counts.
+        return when (val r = runCatching { m.findKickUser(userId, details?.user?.bio) }.getOrNull()) {
+            is SecureLookup.Found -> Lookup.Found(r.contact)
+            SecureLookup.Unproven -> Lookup.Unproven(shown)
+            SecureLookup.Missing, null -> Lookup.NoKcik(shown)
+        }
     }
 
     /** The channel profile's "encrypted message": the inbox when it is off, else straight to them. */
@@ -598,6 +653,7 @@ object SecureInbox {
             when (val r = findUser(activity, name)) {
                 is Lookup.Found -> activity.secureChatScreen.open(r.contact)
                 is Lookup.NoKcik -> Toast.makeText(activity, activity.getString(R.string.secure_not_found, r.name), Toast.LENGTH_LONG).show()
+                is Lookup.Unproven -> Toast.makeText(activity, activity.getString(R.string.secure_kick_unproven_found, r.name), Toast.LENGTH_LONG).show()
                 Lookup.NoUser -> Toast.makeText(activity, R.string.secure_user_not_found, Toast.LENGTH_SHORT).show()
                 Lookup.Off -> show(activity)
             }

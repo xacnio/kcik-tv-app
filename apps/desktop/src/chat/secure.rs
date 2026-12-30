@@ -7,8 +7,8 @@ use gpui::App;
 use kciktv_core::models::channel::ChannelDetail;
 use kciktv_messenger::proto::{self, ProtoError};
 use kciktv_messenger::{
-    ChatPrefs, ContactInfo, ConversationInfo, Message, MessageStatus, Messenger, MessengerError,
-    MessengerListener, Presence, RequestInfo, WritePolicy,
+    ChatPrefs, ContactInfo, ConversationInfo, KickLookup, Message, MessageStatus, Messenger,
+    MessengerError, MessengerListener, Presence, RequestInfo, WritePolicy,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -21,6 +21,9 @@ use std::time::{Duration, Instant};
 const TICK: Duration = Duration::from_millis(300);
 /// A contact's Kick bio is read at most this often (unless asked).
 const BIO_EVERY: Duration = Duration::from_secs(600);
+/// The user's own Kick bio is read again this often while the app runs: without the code in it,
+/// nothing is sent or let in.
+const OWN_BIO_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// Looking a Kick channel up gives up after this long.
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(20);
 /// Waking a device (a POST to its push address) gives up after this long.
@@ -60,6 +63,8 @@ pub enum Lookup {
     Found(ContactInfo),
     /// The Kick user exists but doesn't use encrypted messages (their name as Kick shows it).
     NotFound(String),
+    /// Someone uses encrypted messages with the account, but its bio doesn't carry their code.
+    NotProven(String),
     NoUser,
     Off,
 }
@@ -105,6 +110,8 @@ struct State {
     own_bio_busy: bool,
     /// The own bio was read (or tried) since the account opened.
     own_bio_tried: bool,
+    /// When the own bio was last read (it is read again every [`OWN_BIO_EVERY`]).
+    own_bio_at: Option<Instant>,
     /// When each conversation last showed a toast.
     toasted: HashMap<String, Instant>,
     /// Requests just accepted: their messages arrive without toasts for a moment.
@@ -137,6 +144,7 @@ static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
         own_bio: None,
         own_bio_busy: false,
         own_bio_tried: false,
+        own_bio_at: None,
         toasted: HashMap::new(),
         quiet: HashMap::new(),
         cleared: HashSet::new(),
@@ -402,6 +410,8 @@ fn error_kind(e: &MessengerError) -> &'static str {
         MessengerError::NotAKey => "not a key",
         MessengerError::OtherKickAccount => "other kick account",
         MessengerError::NotHolder => "not the key's holder",
+        MessengerError::NotProven => "own account not proven",
+        MessengerError::PeerNotProven => "their account not proven",
     }
 }
 
@@ -463,6 +473,7 @@ fn reconcile() {
         st.own_bio = None;
         st.own_bio_busy = false;
         st.own_bio_tried = false;
+        st.own_bio_at = None;
         st.toasted.clear();
         st.quiet.clear();
         st.link_code = None;
@@ -529,6 +540,7 @@ pub fn start(cx: &mut App) {
             reconcile();
             follow_presence();
             take_in();
+            keep_own_bio();
             count_requests();
             let now = generation();
             if now != drawn {
@@ -544,6 +556,17 @@ pub fn start(cx: &mut App) {
         }
     })
     .detach();
+}
+
+/// Reads the user's own Kick bio when the messenger is on and it wasn't read lately.
+fn keep_own_bio() {
+    let due = {
+        let st = state();
+        st.phase == Phase::On && !st.own_bio_busy && st.own_bio_at.is_none_or(|t| t.elapsed() >= OWN_BIO_EVERY)
+    };
+    if due {
+        refresh_own_bio();
+    }
 }
 
 /// Keeps the waiting requests' count (drawn again when it changes).
@@ -833,16 +856,16 @@ pub fn enable() {
         while RELAYS_UP.load(Ordering::Relaxed) == 0 && waited.elapsed() < RELAY_WAIT {
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
-        let found = m.find_kick_user(user, None).await;
+        let found = m.kick_claims(user).await.into_iter().next();
         let mut st = state();
         if st.flow != flow || st.user != user || st.phase != Phase::Checking {
             return;
         }
         match found {
-            Some(c) => {
+            Some(identity) => {
                 log::info!("secure: the account has a key on another device");
                 st.phase = Phase::Elsewhere;
-                st.elsewhere = Some(c.identity);
+                st.elsewhere = Some(identity);
             }
             None => go_on(&mut st, &m, user, &name),
         }
@@ -969,6 +992,7 @@ fn finish_link() {
                 go_on(&mut st, &m, user, &name);
                 st.own_bio = None;
                 st.own_bio_tried = false;
+                st.own_bio_at = None;
                 st.bio_read.clear();
                 log::info!("secure: linked to the phone");
             }
@@ -1064,6 +1088,7 @@ pub fn reopen() {
             go_on(&mut st, &m, user, &name);
             st.own_bio = None;
             st.own_bio_tried = false;
+            st.own_bio_at = None;
             st.bio_read.clear();
             log::info!("secure: key imported");
         }
@@ -1405,7 +1430,13 @@ pub fn is_checking(peer: &str) -> bool {
 /// Whether the user's own Kick bio carries their code (none: not known yet), and whether it is being read.
 pub fn own_bio() -> (Option<bool>, bool) {
     let st = state();
-    (st.own_bio, st.own_bio_busy)
+    let known = st.own_bio.or_else(|| st.messenger.as_ref().map(|m| m.own_proven()));
+    (known, st.own_bio_busy)
+}
+
+/// The own account is proven by its Kick bio (else nothing is sent or let in, and nobody finds it).
+pub fn own_proven() -> bool {
+    running().is_some_and(|m| m.own_proven())
 }
 
 /// Reads the user's own Kick bio the first time it is shown.
@@ -1415,15 +1446,16 @@ pub fn ensure_own_bio() {
     }
 }
 
-/// Reads the user's own Kick bio again.
+/// Reads the user's own Kick bio again (the messenger hears whether the code is there).
 pub fn refresh_own_bio() {
-    let Some(code) = my_code() else { return };
-    let Some(slug) = session::user().map(|u| {
-        if u.slug.is_empty() {
+    let Some(m) = running() else { return };
+    let Some((user, slug)) = session::user().map(|u| {
+        let slug = if u.slug.is_empty() {
             slug_of(&u.username)
         } else {
             u.slug
-        }
+        };
+        (u.id, slug)
     }) else {
         return;
     };
@@ -1434,13 +1466,15 @@ pub fn refresh_own_bio() {
         }
         st.own_bio_busy = true;
         st.own_bio_tried = true;
+        st.own_bio_at = Some(Instant::now());
     }
     bump();
     rt::handle().spawn(async move {
-        let channel = fetch_channel(slug).await;
+        // Only an answer for this very account counts (a failed read changes nothing).
+        let channel = fetch_channel(slug).await.filter(|c| owner_of(c) == Some(user));
         let present = channel.map(|c| {
             let bio = c.user.and_then(|u| u.bio).unwrap_or_default();
-            proto::bio_has_code(&bio, &code)
+            m.check_own_bio(&bio)
         });
         let mut st = state();
         st.own_bio_busy = false;
@@ -1470,8 +1504,9 @@ pub async fn find(name: String) -> Lookup {
     remember_avatar(&shown, channel.effective_profile_pic_url());
     let bio = channel.user.as_ref().and_then(|u| u.bio.clone());
     match m.find_kick_user(user, bio).await {
-        Some(c) => Lookup::Found(c),
-        None => Lookup::NotFound(shown),
+        KickLookup::Found(c) => Lookup::Found(c),
+        KickLookup::Unproven => Lookup::NotProven(shown),
+        KickLookup::Missing => Lookup::NotFound(shown),
     }
 }
 

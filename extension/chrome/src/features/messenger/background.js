@@ -9,7 +9,7 @@
 
 import { Engine } from '../../engine.js'
 import { defaultAvatar, plainText } from '../../kick.js'
-import { bioHasCode, kickIdOk, kickNameOk, MAX_TEXT_CHARS, textChars } from '../../proto.js'
+import { kickIdOk, kickNameOk, MAX_TEXT_CHARS, textChars } from '../../proto.js'
 
 /** The feature runs (both switches on); set by the hook below. */
 let on = false
@@ -39,7 +39,11 @@ function presenceFromPanels() {
 const engine = new Engine((what) => {
   const alert = on && prefs.notifications !== false
   if (alert && what && what.type === 'message' && !what.message.mine && !open.get(what.peer)) notify(what.peer, what.message)
-  if (alert && what && what.type === 'request') notifyRequest(what.peer)
+  if (alert && what && what.type === 'request') notifyRequest(what.peer, !!what.proven)
+  // Held: their Kick bio is read (proven, they come in or show as a request).
+  if (on && what && what.type === 'request' && !what.proven) checkBioOf(what.peer, true)
+  // Linked (or a new key): the own bio is read straight away.
+  if (on && what === 'linked') readOwnBio(true)
   for (const p of uiPorts) {
     try {
       p.postMessage({ type: 'changed', what })
@@ -151,10 +155,11 @@ async function notify(peer, message) {
   })
 }
 
-/** Someone new wrote: told once per request (their first held message), nothing of what it says. */
-async function notifyRequest(peer) {
+/** Someone new wrote: told once per request (their first held message, or once their bio proved
+ *  them), nothing of what it says. */
+async function notifyRequest(peer, proven) {
   const r = engine.requests().find((x) => x.contact.identity === peer)
-  if (!r || r.messages.length !== 1) return
+  if (!r || (r.messages.length !== 1 && !proven)) return
   const name = r.contact.kickName || 'KCIKTV'
   const tr = /^tr\b/i.test(navigator.language || '')
   chrome.notifications.create('kcmreq:' + peer, {
@@ -269,18 +274,58 @@ async function kickEmotes(tab) {
   return emoteSets
 }
 
-/** Someone not proven yet: their Kick bio (read here) may carry their code; once in ten minutes each. */
+/** Someone's Kick bio (read here) may carry their code, and has to keep it: once in ten minutes each
+ *  (`force`, the user's "Check again": a few seconds). `again`: read even when proven already. */
 const bioReadAt = new Map()
-async function checkBioOf(peer) {
+async function checkBioOf(peer, again = false, force = false) {
   const c = engine.contact(peer)
-  if (!c || c.kickVerified || !kickNameOk(c.kickName)) return { ok: !!(c && c.kickVerified), contact: c }
+  if (!c || (c.kickVerified && !again) || !kickNameOk(c.kickName)) return { ok: !!(c && c.kickVerified), contact: c }
   const t = Date.now()
-  if (t - (bioReadAt.get(peer) || 0) < 600_000) return { ok: false, contact: c }
+  if (t - (bioReadAt.get(peer) || 0) < (force ? 5000 : 600_000)) return { ok: !!c.kickVerified, contact: c }
   bioReadAt.set(peer, t)
   const u = await kickProfile(c.kickName)
   if (u == null) bioReadAt.delete(peer)
-  const ok = !!u && u !== 'missing' && u.id === c.kickId && engine.checkBio(peer, u.bio)
-  return { ok, contact: engine.contact(peer) }
+  // Only a bio read from their own account counts (kick.com not reached: nothing changes).
+  if (u && u !== 'missing' && u.id === c.kickId) engine.checkBio(peer, u.bio)
+  const now = engine.contact(peer)
+  return { ok: !!(now && now.kickVerified), contact: now }
+}
+
+/** The user's own Kick bio, read here: without their code in it nothing is sent or let in (and nobody
+ *  finds them). Read at start, every six hours and when the panel opens, once in ten minutes at most
+ *  (`force`, the user's "Check again": a few seconds). Only a bio actually read changes anything. */
+const OWN_BIO_EVERY = 6 * 3600_000
+/** When it was last read (kept for the browser session: the worker comes and goes). */
+let ownBioAt = null
+let ownBioTried = 0
+let ownBioBusy = null
+async function readOwnBio(force = false, every = 600_000) {
+  const l = engine.state?.linked
+  const code = engine.myKickCode()
+  const answer = (extra) => ({ code, proven: engine.ownProven(), ...extra })
+  if (!code || !l || !kickNameOk(l.kickName)) return answer()
+  if (ownBioAt == null) ownBioAt = (await chrome.storage.session.get('ownBioAt').catch(() => ({}))).ownBioAt || 0
+  if (ownBioBusy) return ownBioBusy
+  const t = Date.now()
+  if (t - ownBioAt < (force ? 5000 : every) || t - ownBioTried < (force ? 5000 : 60_000)) return answer(ownBioAt ? { present: engine.ownProven() } : {})
+  ownBioTried = t
+  ownBioBusy = (async () => {
+    const u = await kickProfile(l.kickName)
+    // Not reached, or another account by that name now: nothing changes.
+    if (!u || u === 'missing' || u.id !== l.kickId) return answer()
+    ownBioAt = Date.now()
+    chrome.storage.session.set({ ownBioAt }).catch(() => {})
+    const present = engine.checkOwnBio(u.bio)
+    if (present) checkHeldBios()
+    return answer({ present })
+  })().finally(() => (ownBioBusy = null))
+  return ownBioBusy
+}
+
+/** Those held (strangers, or contacts whose proof went stale): their bios are read too. */
+async function checkHeldBios() {
+  await engine.refilled
+  for (const peer of Object.keys(engine.state.requests).slice(0, 10)) checkBioOf(peer, true)
 }
 
 // ---- notifications and the toolbar button
@@ -330,6 +375,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     if (!on) return
     engine.start()
     engine.tick()
+    readOwnBio(false, OWN_BIO_EVERY)
   })
 })
 
@@ -522,21 +568,16 @@ async function handle(req, opened, tab) {
       if (u === 'missing') return { noUser: true }
       if (!u) return { unreachable: true }
       const r = await engine.findKickUser(u.id, u.bio)
-      if (r && r.ambiguous) return { ambiguous: r.ambiguous, name: u.name }
+      // Claimed, but no claimant's code in the bio: nobody to write to.
+      if (r && r.unproven) return { unproven: true, name: u.name }
       return { contact: r, name: u.name }
     }
     case 'bio':
-      return checkBioOf(req.peer)
+      return checkBioOf(req.peer, true, !!req.force)
     case 'myCode':
       return { code: engine.myKickCode() }
-    case 'myBio': {
-      const l = engine.state.linked
-      const code = engine.myKickCode()
-      if (!code || !l || !kickNameOk(l.kickName)) return { code }
-      const u = await kickProfile(l.kickName)
-      if (!u || u === 'missing' || u.id !== l.kickId) return { code }
-      return { code, present: bioHasCode(u.bio, code) }
-    }
+    case 'myBio':
+      return readOwnBio(!!req.force)
     case 'presence':
       return engine.presenceOf(req.peer)
     case 'createKey': {
@@ -576,10 +617,14 @@ async function handle(req, opened, tab) {
     case 'read':
       engine.markRead(req.peer)
       return {}
-    case 'send':
+    case 'send': {
       if (typeof req.text !== 'string' || !req.text || textChars(req.text) > MAX_TEXT_CHARS) return { error: 'bad text' }
+      // Both Kick accounts proven by their bios, or nothing goes (told back to the window).
+      const block = engine.sendBlock(req.peer)
+      if (block) return { error: block }
       engine.send(req.peer, req.text, req.replyTo || null).catch(() => {})
       return {}
+    }
     case 'delete':
       engine.deleteConversation(req.peer)
       return {}
@@ -649,6 +694,7 @@ export default function messengerWorker(ctx) {
     if (!on) return
     engine.start()
     badge()
+    readOwnBio()
   })
   return () => {
     // Away first (watchers hear it while the relays are still there), then closed.

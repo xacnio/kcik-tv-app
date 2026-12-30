@@ -1822,6 +1822,13 @@
     <string name="secure_presence">Çevrimiçi durumumu göster</string>
     <string name="secure_presence_desc">Yalnızca açık sohbette, küçük şifreli paketlerle paylaşılır. Kapalıyken sen de başkalarınınkini göremezsin.</string>
     <string name="secure_bio_copied">Kod kopyalandı</string>
+    <string name="secure_kick_unproven_found">\@%1$s KCIKTV kullanıyor ama hesabını kanıtlamamış (Kick biyografisinde kodu yok)</string>
+    <string name="secure_own_unproven_desc">Bu kod Kick biyografinde olmadıkça (ve orada kalmadıkça) şifreli mesaj gönderemez, alamazsın ve kimse seni bulamaz.</string>
+    <string name="secure_bio_check">Tekrar kontrol et</string>
+    <string name="secure_bio_check_failed">Kick biyografin okunamadı. Birazdan tekrar dene.</string>
+    <string name="secure_own_unproven_bar">Önce hesabını kanıtla: kodun Kick biyografinde olmadıkça şifreli mesaj gönderemez, alamazsın.</string>
+    <string name="secure_own_prove">Hesabını kanıtla</string>
+    <string name="secure_peer_unproven_bar">\@%1$s, Kick biyografisinde KCIKTV kodunu göstermiyor; kod geri gelene kadar ona mesaj gönderemezsin.</string>
     <string name="secure_read_receipts">Okundu bilgisi</string>
     <string name="secure_read_receipts_desc">Mesajlarını okuduğunda karşı taraf görsün. Kapalıyken sen de başkalarınınkini göremezsin; \"iletildi\" yine görünür.</string>
     <string name="secure_key_export">Anahtarı dışa aktar</string>

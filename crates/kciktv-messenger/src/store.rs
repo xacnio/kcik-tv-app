@@ -19,6 +19,9 @@ pub const HISTORY_CAP: usize = 2000;
 pub const DELETED_CAP: usize = 5000;
 /// Strangers' directories held in memory (never written) until they are let in.
 pub const STRANGERS_CAP: usize = 64;
+/// How long a Kick bio proof lets messages straight in (seconds). The code has to stay in the bio:
+/// past this, what comes is held until the bio is read again.
+pub const PROOF_FRESH: u64 = 24 * 3600;
 /// (device, control type) → newest control time, at most this many.
 const CONTROL_AT_CAP: usize = 2000;
 
@@ -212,6 +215,10 @@ pub struct State {
     /// Messages from people not proven yet, held until they are (or the user lets them in).
     #[serde(default)]
     pub requests: HashMap<String, Vec<StoredMessage>>,
+    /// When this user's own Kick bio last carried their code (UNIX seconds; 0: not proven). Unproven,
+    /// nothing is sent or let in: the account could be anyone's.
+    #[serde(default)]
+    pub own_proven_at: u64,
     /// Anyone may write (no requests): off by default. Kept for older states; [`State::write_policy`] wins.
     #[serde(default)]
     pub allow_unverified: bool,
@@ -319,21 +326,29 @@ pub struct PendingLink {
 }
 
 impl State {
-    /// A Kick bio proof alone doesn't let a contact write straight in: a stranger proven on Kick is
-    /// still a request (with the proof shown on it).
+    /// Only proven accounts talk: mine and theirs both carry the code in the Kick bio (theirs read
+    /// within [`PROOF_FRESH`]). A Kick bio proof alone doesn't let a stranger write straight in: they
+    /// are still a request (with the proof shown on it).
     pub fn may_write(&self, peer: &str) -> bool {
-        if self.is_blocked(peer) {
+        if self.is_blocked(peer) || !self.own_proven() {
             return false;
         }
-        let Some(c) = self.contacts.get(peer) else { return self.policy() == WritePolicy::Everyone };
+        let Some(c) = self.contacts.get(peer) else { return false };
+        if !proof_fresh(c, now_secs()) {
+            return false;
+        }
         if self.knows(peer) {
             return true;
         }
         match self.policy() {
-            WritePolicy::Everyone => true,
-            WritePolicy::KickVerified => c.kick_verified,
+            WritePolicy::Everyone | WritePolicy::KickVerified => true,
             WritePolicy::Contacts | WritePolicy::Nobody => false,
         }
+    }
+
+    /// This user's own Kick bio carries their code.
+    pub fn own_proven(&self) -> bool {
+        self.own_proven_at > 0
     }
 
     /// Someone I let in: a request accepted, written to, or the safety code compared.
@@ -350,6 +365,15 @@ impl State {
             _ => WritePolicy::Contacts,
         }
     }
+}
+
+/// Their Kick bio carried their code within [`PROOF_FRESH`].
+pub fn proof_fresh(c: &Contact, now: u64) -> bool {
+    c.kick_verified && now.saturating_sub(c.kick_verified_at) < PROOF_FRESH
+}
+
+pub fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 impl State {

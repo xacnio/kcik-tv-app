@@ -78,6 +78,21 @@ pub enum MessengerError {
     OtherKickAccount,
     #[error("this device is linked to another one, which holds the key")]
     NotHolder,
+    #[error("this Kick account isn't proven yet (its bio doesn't carry the code)")]
+    NotProven,
+    #[error("their Kick account isn't proven (its bio doesn't carry their code)")]
+    PeerNotProven,
+}
+
+/// Who a Kick account is on KCIKTV.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KickLookup {
+    /// The identity whose code is in the account's bio.
+    Found(ContactInfo),
+    /// Someone claims the account, but the bio carries no claimant's code: nobody to write to.
+    Unproven,
+    /// Nobody claims it.
+    Missing,
 }
 
 /// Called on the messenger's runtime.
@@ -360,6 +375,10 @@ impl Messenger {
         let changed = {
             let mut s = self.inner.state.lock().unwrap();
             let changed = s.kick_id != kick_id || s.kick_name != kick_name;
+            if s.kick_id != kick_id {
+                // Another account: its bio has to carry its own code.
+                s.own_proven_at = 0;
+            }
             s.kick_id = kick_id;
             s.kick_name = kick_name;
             changed
@@ -439,10 +458,26 @@ impl Messenger {
         }
     }
 
-    /// The KCIKTV user behind a Kick account, looked up on the relays. The identity found is pinned
-    /// (trust on first use); a later different one comes back flagged `key_changed` until verified.
-    /// Several identities claiming the account, none proven by the bio nor pinned: none.
-    pub async fn find_kick_user(&self, kick_id: i64, bio: Option<String>) -> Option<ContactInfo> {
+    /// Other identities claiming a Kick account on the relays (newest first), proven or not: turning
+    /// encrypted messages on asks whether the user's own account has a key elsewhere. Nothing is kept.
+    pub async fn kick_claims(&self, kick_id: i64) -> Vec<String> {
+        let events = self.inner.query(vec![proto::directory_filter_by_kick(kick_id)], Duration::from_secs(6)).await;
+        let mut newest: HashMap<PublicKey, u64> = HashMap::new();
+        for p in events.iter().filter_map(proto::parse_directory) {
+            if p.directory.kick_id == kick_id && p.identity != self.inner.identity_pk {
+                let at = newest.entry(p.identity).or_default();
+                *at = (*at).max(p.created_at);
+            }
+        }
+        let mut out: Vec<(PublicKey, u64)> = newest.into_iter().collect();
+        out.sort_by_key(|(_, at)| std::cmp::Reverse(*at));
+        out.into_iter().map(|(pk, _)| pk.to_hex()).collect()
+    }
+
+    /// The KCIKTV user behind a Kick account, looked up on the relays: only the identity whose code
+    /// is in the account's bio (`bio`, as Kick shows it now). Claims nobody proved are no one: anyone
+    /// can sign a claim, so writing to one could reach someone else.
+    pub async fn find_kick_user(&self, kick_id: i64, bio: Option<String>) -> KickLookup {
         let events = self.inner.query(vec![proto::directory_filter_by_kick(kick_id)], Duration::from_secs(6)).await;
         let mut newest: HashMap<PublicKey, Profile> = HashMap::new();
         for e in &events {
@@ -459,26 +494,19 @@ impl Messenger {
             }
         }
         if newest.is_empty() {
-            return None;
+            return KickLookup::Missing;
         }
-        // The one whose code is in the account's bio is the account's owner, whoever came first.
-        let proven = bio.as_deref().and_then(|bio| newest.values().find(|p| proto::bio_has_code(bio, &proto::bio_code(&p.identity, kick_id))).cloned());
-        let pinned = self.inner.state.lock().unwrap().kick_pins.get(&kick_id).cloned();
-        let chosen = match proven.clone().or_else(|| pinned.as_ref().and_then(|pin| newest.values().find(|p| &p.identity.to_hex() == pin).cloned())) {
-            Some(p) => p,
-            None if newest.len() == 1 => newest.values().next().cloned()?,
-            // Several claim the account and none is proven or trusted: anyone can sign a claim, so none.
-            None => return None,
+        let Some(chosen) = bio.as_deref().and_then(|bio| newest.values().find(|p| proto::bio_has_code(bio, &proto::bio_code(&p.identity, kick_id))).cloned()) else {
+            return KickLookup::Unproven;
         };
+        let pinned = self.inner.state.lock().unwrap().kick_pins.get(&kick_id).cloned();
         let changed = pinned.as_ref().map(|pin| pin != &chosen.identity.to_hex()).unwrap_or(false);
         // The user looked them up: trusted first for the account.
-        let mut info = self.inner.apply_profile(&chosen, changed, true);
-        if proven.is_some() {
-            info = self.inner.mark_kick_verified(&info.identity).unwrap_or(info);
-            self.inner.release(&info.identity);
-        }
+        let info = self.inner.apply_profile(&chosen, changed, true);
+        let info = self.inner.mark_kick_verified(&info.identity).unwrap_or(info);
+        self.inner.release(&info.identity);
         self.inner.subscribe_contacts();
-        Some(info)
+        KickLookup::Found(info)
     }
 
     /// The code this user puts in their Kick bio (none before the Kick account is known).
@@ -487,21 +515,66 @@ impl Messenger {
         (kick_id > 0).then(|| proto::bio_code(&self.inner.identity_pk, kick_id))
     }
 
-    /// A contact's Kick bio, as Kick shows it now: proven when it carries their code.
+    /// A contact's Kick bio, as Kick shows it now: proven when it carries their code, unproven when
+    /// it doesn't (the code has to stay there). Messages held from them come in once proven.
     pub fn check_kick_bio(&self, peer: &str, bio: &str) -> bool {
         let Ok(pk) = PublicKey::from_hex(peer) else { return false };
-        let kick_id = match self.inner.state.lock().unwrap().contact_or_stranger(peer) {
-            Some(c) if c.kick_id > 0 => c.kick_id,
+        let (kick_id, was) = match self.inner.state.lock().unwrap().contact_or_stranger(peer) {
+            Some(c) if c.kick_id > 0 => (c.kick_id, c.kick_verified),
             _ => return false,
         };
         if !proto::bio_has_code(bio, &proto::bio_code(&pk, kick_id)) {
+            if was {
+                let info = {
+                    let mut s = self.inner.state.lock().unwrap();
+                    s.contact_or_stranger_mut(peer).map(|c| {
+                        c.kick_verified = false;
+                        contact_info(peer, c)
+                    })
+                };
+                self.inner.dirty.store(true, Ordering::Relaxed);
+                if let Some(info) = info {
+                    self.inner.listener.on_contact(info);
+                }
+            }
             return false;
         }
         if let Some(info) = self.inner.mark_kick_verified(peer) {
-            self.inner.listener.on_contact(info);
+            self.inner.listener.on_contact(info.clone());
+            self.inner.release(peer);
+            // A stranger's held messages are a request now that they are proven: shown (and told once).
+            let request = {
+                let s = self.inner.state.lock().unwrap();
+                !was && !s.knows(peer) && s.requests.get(peer).is_some_and(|l| !l.is_empty())
+            };
+            if request {
+                self.inner.listener.on_request(info);
+            }
         }
-        self.inner.release(peer);
         true
+    }
+
+    /// Whether this user's own Kick bio carried their code when last read.
+    pub fn own_proven(&self) -> bool {
+        self.inner.state.lock().unwrap().own_proven()
+    }
+
+    /// This user's own Kick bio, as Kick shows it now: without the code nothing is sent or let in.
+    /// Proven, what was held from proven contacts comes in.
+    pub fn check_own_bio(&self, bio: &str) -> bool {
+        let Some(code) = self.my_kick_code() else { return false };
+        let proven = proto::bio_has_code(bio, &code);
+        let held: Vec<String> = {
+            let mut s = self.inner.state.lock().unwrap();
+            let was = s.own_proven();
+            s.own_proven_at = if proven { Timestamp::now().as_secs() } else { 0 };
+            if proven && !was { s.requests.keys().cloned().collect() } else { Vec::new() }
+        };
+        self.inner.dirty.store(true, Ordering::Relaxed);
+        for peer in held {
+            self.inner.release(&peer);
+        }
+        proven
     }
 
     /// Messages held from people not proven yet, newest request first.
@@ -510,7 +583,8 @@ impl Messenger {
         let mut out: Vec<RequestInfo> = s
             .requests
             .iter()
-            .filter(|(_, m)| !m.is_empty())
+            // Held from the unproven (or a contact whose proof is being read again): not shown.
+            .filter(|(peer, m)| !m.is_empty() && !s.knows(peer) && s.contact_or_stranger(peer).is_some_and(|c| c.kick_verified))
             .map(|(peer, m)| RequestInfo {
                 // A stranger's profile lives in memory only: until it is looked up again, the identity alone.
                 contact: s.contact_or_stranger(peer).map(|c| contact_info(peer, c)).unwrap_or_else(|| contact_info(peer, &Contact::default())),
@@ -614,7 +688,11 @@ impl Inner {
             s.write_policy = Some(policy);
             s.allow_unverified = policy == WritePolicy::Everyone;
             if policy == WritePolicy::Nobody {
-                s.requests.clear();
+                // Strangers' go; contacts' wait for their proof.
+                let strangers: Vec<String> = s.requests.keys().filter(|p| !s.knows(p)).cloned().collect();
+                for p in strangers {
+                    s.requests.remove(&p);
+                }
             }
             s.requests.keys().cloned().collect()
         };
@@ -697,6 +775,16 @@ impl Messenger {
     /// status follows as relays take it.
     pub fn send(&self, peer: &str, text: &str, reply_to: Option<String>) -> Result<Message, MessengerError> {
         let peer_pk = PublicKey::from_hex(peer).map_err(|_| MessengerError::UnknownContact)?;
+        // Both accounts proven by their Kick bios, or nothing goes.
+        {
+            let s = self.inner.state.lock().unwrap();
+            if !s.own_proven() {
+                return Err(MessengerError::NotProven);
+            }
+            if !s.contact_or_stranger(peer).is_some_and(|c| c.kick_verified) {
+                return Err(MessengerError::PeerNotProven);
+            }
+        }
         // Writing to them lets their answers in.
         let (held, was_stranger) = {
             let mut s = self.inner.state.lock().unwrap();
@@ -1277,6 +1365,10 @@ fn merge_grant(s: &mut State, g: &proto::LinkGrant) {
             x.devices = c.devices.clone();
         }
         x.verified |= c.verified;
+        if c.kick_verified && !x.kick_verified {
+            // Read on the device that sent it: as fresh as this grant.
+            x.kick_verified_at = Timestamp::now().as_secs();
+        }
         x.kick_verified |= c.kick_verified;
         // Someone talked to there is let in here too.
         x.accepted |= talked;
@@ -2589,12 +2681,14 @@ impl Inner {
         if !mine {
             let held = {
                 let mut s = self.state.lock().unwrap();
+                // A contact unproven (or not read lately): held until their bio is read again.
+                let known = s.knows(peer);
                 if s.may_write(peer) {
                     None
-                } else if s.policy() == WritePolicy::Nobody {
+                } else if !known && s.policy() == WritePolicy::Nobody {
                     // Nobody new may reach me: dropped, not even a request.
                     Some(None)
-                } else if !s.requests.contains_key(peer) && !self.take_new_request() {
+                } else if !known && !s.requests.contains_key(peer) && !self.take_new_request() {
                     // Too many new strangers this hour: dropped (a flood can't fill the list).
                     Some(None)
                 } else {
@@ -2695,6 +2789,7 @@ mod tests {
         let ali_seen = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true);
         let berk_seen = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false, true);
         assert_eq!(ali_seen.kick_name, "ali");
+        prove(&ali, &berk);
 
         let sent = ali.send(&berk_seen.identity, "selam berk", None).unwrap();
         // Berk's directory carries his ML-KEM key: the wrap to him is the post-quantum one.
@@ -2759,6 +2854,7 @@ mod tests {
         let berk_dir = berk.inner.directory.lock().unwrap().clone().unwrap();
         let ali_seen = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true);
         let berk_seen = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false, true);
+        prove(&ali, &berk);
         let drain = |m: &Messenger| -> Vec<(String, Event)> { m.inner.outbox.lock().unwrap().drain().map(|(_, (p, _, w))| (p, w)).collect() };
         // A relay takes all that waits.
         let flush = |m: &Messenger| -> Vec<Event> {
@@ -2836,6 +2932,7 @@ mod tests {
         let berk_dir = berk.inner.directory.lock().unwrap().clone().unwrap();
         let ali_id = berk.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true).identity;
         let berk_id = ali.inner.apply_profile(&proto::parse_directory(&berk_dir).unwrap(), false, true).identity;
+        prove(&ali, &berk);
         assert!(berk.contact(&ali_id).unwrap().key_required);
         let pass = |from: &Messenger, to: &Messenger| {
             let out: Vec<Event> = from.inner.outbox.lock().unwrap().drain().map(|(_, (_, _, w))| w).collect();
@@ -2885,6 +2982,7 @@ mod tests {
         let cem_dir = cem.inner.directory.lock().unwrap().clone().unwrap();
         let ali_for_cem = cem.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true).identity;
         let cem_id = ali.inner.apply_profile(&proto::parse_directory(&cem_dir).unwrap(), false, true).identity;
+        prove(&ali, &cem);
         // (Everyone counts as requests: no stranger writes straight in.)
         assert_eq!(ali.write_policy(), WritePolicy::Contacts);
         for k in ["0000", "1111", "2222", "1234"] {
@@ -2988,7 +3086,9 @@ mod tests {
         desk.inner.on_wrap(proto::seal_link_grant(&phone_dev, &to, &o.secret, &second).unwrap());
         let got = desk.messages(&peer, None, 10);
         assert_eq!(got.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["selam", "naber"]);
-        // Written to there: let in here too (no request).
+        // Written to there: let in here too (no request), once this account's bio is read here.
+        assert!(!desk.inner.state.lock().unwrap().may_write(&peer));
+        assert!(desk.check_own_bio(&desk.my_kick_code().unwrap()));
         assert!(desk.inner.state.lock().unwrap().may_write(&peer));
         assert!(desk.inner.state.lock().unwrap().link.is_none(), "every part came");
         // The phone's directory is the device list; no directory is signed here.
@@ -3023,6 +3123,16 @@ mod tests {
         // Someone else's code proves nothing.
         let ali_code = ali.my_kick_code().unwrap();
         assert!(!berk.check_kick_bio(&ali_id, &code));
+        assert!(berk.check_kick_bio(&ali_id, &ali_code));
+        // Berk's own bio isn't read yet: nothing goes out.
+        assert!(matches!(berk.send(&ali_id, "selam", None), Err(MessengerError::NotProven)));
+        assert!(!berk.check_own_bio("just a streamer"));
+        assert!(berk.check_own_bio(&format!("just a streamer {code}")));
+        assert!(ali.check_own_bio(&ali_code));
+        // The code has to stay: taken out of Ali's bio, Berk can't write to him until it is back.
+        assert!(!berk.check_kick_bio(&ali_id, "just ali"));
+        assert!(!berk.contact(&ali_id).unwrap().kick_verified);
+        assert!(matches!(berk.send(&ali_id, "selam", None), Err(MessengerError::PeerNotProven)));
         assert!(berk.check_kick_bio(&ali_id, &ali_code));
 
         // Presence: Berk comes on screen; the ephemeral wrap reaches Ali (who let him in: a Kick
@@ -3088,7 +3198,21 @@ mod tests {
         let y_dir = y.inner.directory.lock().unwrap().clone().unwrap();
         let x_id = y.inner.apply_profile(&proto::parse_directory(&x_dir).unwrap(), false, true).identity;
         let y_id = x.inner.apply_profile(&proto::parse_directory(&y_dir).unwrap(), false, true).identity;
+        prove(&x, &y);
         (x, y, x_id, y_id)
+    }
+
+    /// What the apps read from Kick: both bios carry their codes, each proven to the other.
+    fn prove(a: &Messenger, b: &Messenger) {
+        for m in [a, b] {
+            assert!(m.check_own_bio(&format!("bio {}", m.my_kick_code().unwrap())));
+        }
+        for (m, other) in [(a, b), (b, a)] {
+            let id = other.me().identity;
+            if m.contact(&id).is_some() {
+                assert!(m.check_kick_bio(&id, &other.my_kick_code().unwrap()));
+            }
+        }
     }
 
     fn pass(from: &Messenger, to: &Messenger) {
@@ -3096,6 +3220,38 @@ mod tests {
         for w in out {
             to.inner.on_relay_event(RelayEvent::Event { relay: 0, sub: SUB_INBOX.into(), event: Box::new(w) });
         }
+    }
+
+    #[test]
+    fn proofs_must_stay_in_the_bio() {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let (ali, berk, ali_id, berk_id) = pair("fresh-ali", "fresh-berk", &rt);
+        ali.send(&berk_id, "selam", None).unwrap();
+        pass(&ali, &berk);
+        berk.send(&ali_id, "aleykümselam", None).unwrap();
+        pass(&berk, &ali);
+        assert_eq!(ali.messages(&berk_id, None, 10).len(), 2);
+
+        // Berk's proof wasn't read in a day: what he writes waits (not a request: he is a contact).
+        ali.inner.state.lock().unwrap().contacts.get_mut(&berk_id).unwrap().kick_verified_at = Timestamp::now().as_secs() - crate::store::PROOF_FRESH - 1;
+        berk.send(&ali_id, "orda mısın", None).unwrap();
+        pass(&berk, &ali);
+        assert_eq!(ali.messages(&berk_id, None, 10).len(), 2);
+        assert!(ali.requests().is_empty());
+        // Read again, still there: it comes in.
+        assert!(ali.check_kick_bio(&berk_id, &berk.my_kick_code().unwrap()));
+        assert_eq!(ali.messages(&berk_id, None, 10).len(), 3);
+
+        // Ali takes his own code out: nothing goes out, nothing comes in, until it is back.
+        assert!(!ali.check_own_bio("no code"));
+        assert!(matches!(ali.send(&berk_id, "x", None), Err(MessengerError::NotProven)));
+        berk.send(&ali_id, "hala burda", None).unwrap();
+        pass(&berk, &ali);
+        assert_eq!(ali.messages(&berk_id, None, 10).len(), 3);
+        assert!(ali.check_own_bio(&ali.my_kick_code().unwrap()));
+        assert_eq!(ali.messages(&berk_id, None, 10).len(), 4);
+        ali.reset();
+        berk.reset();
     }
 
     #[test]
@@ -3147,21 +3303,30 @@ mod tests {
         let (_, contact) = ali.inner.apply_sender(&cem_p);
         assert!(!contact);
         let ali_for_cem = cem.inner.apply_profile(&proto::parse_directory(&ali_dir).unwrap(), false, true).identity;
+        assert!(cem.check_own_bio(&cem.my_kick_code().unwrap()));
+        assert!(ali.check_own_bio(&ali.my_kick_code().unwrap()));
+        // Ali's bio not read on Cem's side: Cem can't write to him.
+        let cem_kick = cem.contact(&ali_for_cem).unwrap();
+        assert!(!cem_kick.kick_verified);
+        assert!(cem.check_kick_bio(&ali_for_cem, &ali.my_kick_code().unwrap()));
         cem.send(&ali_for_cem, "merhaba", None).unwrap();
         pass(&cem, &ali);
+        // Cem isn't proven to Ali yet: held out of sight (no request) until his bio is read.
+        assert!(ali.requests().is_empty());
+        assert!(ali.check_kick_bio(&cem_id, &cem.my_kick_code().unwrap()));
         let req = ali.requests();
         assert_eq!(req.len(), 1);
         assert_eq!(req[0].contact.kick_name, "cem");
         {
             let s = ali.inner.state.lock().unwrap();
             assert!(!s.contacts.contains_key(&cem_id), "a stranger is not written");
-            assert!(!s.kick_pins.contains_key(&3), "nor trusted for the account");
+            assert_eq!(s.kick_pins.get(&3), Some(&cem_id), "proven by the bio: trusted for the account");
         }
-        // Someone else claiming Cem's account: held as a stranger too, nothing pinned.
+        // Someone else claiming Cem's account: held as a stranger too, the pin stays Cem's.
         let fake = Keys::generate();
         let fake_dir = Directory::new(3, "cem", vec![Device { pk: Keys::generate().public_key().to_hex(), name: "x".into(), added: 1, kem: None }]);
         ali.inner.apply_sender(&proto::parse_directory(&proto::directory_event(&fake, &fake_dir).unwrap()).unwrap());
-        assert!(!ali.inner.state.lock().unwrap().kick_pins.contains_key(&3));
+        assert_eq!(ali.inner.state.lock().unwrap().kick_pins.get(&3), Some(&cem_id));
         // Let in: a contact now, trusted for the account.
         ali.accept_request(&cem_id);
         {

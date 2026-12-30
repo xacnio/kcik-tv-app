@@ -1822,6 +1822,13 @@
     <string name="secure_presence">Mostrar cuándo estoy en línea</string>
     <string name="secure_presence_desc">Solo se comparte dentro de un chat abierto, en pequeños paquetes cifrados. Si está desactivado, tampoco ves el de los demás.</string>
     <string name="secure_bio_copied">Código copiado</string>
+    <string name="secure_kick_unproven_found">\@%1$s usa KCIKTV pero no ha demostrado su cuenta (no hay código en su biografía de Kick)</string>
+    <string name="secure_own_unproven_desc">Hasta que este código esté en tu biografía de Kick (y se quede ahí), no puedes enviar ni recibir mensajes cifrados y nadie puede encontrarte.</string>
+    <string name="secure_bio_check">Comprobar de nuevo</string>
+    <string name="secure_bio_check_failed">No se pudo leer tu biografía de Kick. Inténtalo de nuevo en un momento.</string>
+    <string name="secure_own_unproven_bar">Primero demuestra tu cuenta: hasta que tu código esté en tu biografía de Kick, no puedes enviar ni recibir mensajes cifrados.</string>
+    <string name="secure_own_prove">Demostrar tu cuenta</string>
+    <string name="secure_peer_unproven_bar">La biografía de Kick de @%1$s no contiene su código de KCIKTV; no puedes escribirle hasta que vuelva a estar.</string>
     <string name="secure_read_receipts">Confirmaciones de lectura</string>
     <string name="secure_read_receipts_desc">Los demás ven cuándo lees sus mensajes. Si está desactivado, tampoco ves las suyas; \"entregado\" se sigue mostrando.</string>
     <string name="secure_key_export">Exportar clave</string>

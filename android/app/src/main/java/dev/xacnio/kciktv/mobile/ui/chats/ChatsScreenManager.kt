@@ -263,6 +263,7 @@ class ChatsScreenManager(private val activity: MobilePlayerActivity) {
                             activity.secureChatScreen.open(r.contact)
                         }
                         is SecureInbox.Lookup.NoKcik -> fail(activity.getString(R.string.secure_not_found, r.name))
+                        is SecureInbox.Lookup.Unproven -> fail(activity.getString(R.string.secure_kick_unproven_found, r.name))
                         SecureInbox.Lookup.NoUser -> fail(activity.getString(R.string.secure_user_not_found))
                         SecureInbox.Lookup.Off, null -> {
                             dialog.dismiss()

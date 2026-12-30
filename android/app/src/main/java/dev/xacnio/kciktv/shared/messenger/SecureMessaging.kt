@@ -65,6 +65,10 @@ object SecureMessaging {
     const val EXTRA_OPEN_PEER = "kciktv_secure_peer"
     /** Tapped "message request": the encrypted messages sheet, with the requests. */
     const val EXTRA_OPEN_REQUESTS = "kciktv_secure_requests"
+    /** The own Kick bio read again at most this often from the inbox (or a held message). */
+    const val OWN_BIO_RECHECK = 10 * 60_000L
+    /** ...and on coming back to the app, once it is this old. */
+    private const val OWN_BIO_FOREGROUND = 6 * 3600_000L
 
     interface Listener {
         fun onMessage(peer: String, message: SecureMessage) {}
@@ -76,6 +80,8 @@ object SecureMessaging {
         fun onRequest(contact: SecureContact) {}
         /** Instant push turned on, off, or failed. */
         fun onPushChanged() {}
+        /** This user's own Kick bio was read (or is being read): [SecureMessenger.ownProven] may have changed. */
+        fun onOwnProof() {}
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -102,6 +108,10 @@ object SecureMessaging {
     private val checking = HashSet<String>()
     /** When each contact's bio was read last (peer → elapsed ms). */
     private val bioReadAt = HashMap<String, Long>()
+    /** When this user's own bio was read last (elapsed ms; 0: not yet for this messenger). Main thread. */
+    private var ownBioReadAt = 0L
+    /** Waiting on the own bio read under way (none: no read under way). Main thread. */
+    private var ownChecking: MutableList<(Boolean?) -> Unit>? = null
 
     /** The conversation on screen (no notification for it; its presence is asked for). */
     @Volatile var openPeer: String? = null
@@ -174,8 +184,10 @@ object SecureMessaging {
         override fun onRequest(contact: SecureContact) {
             main.post {
                 listeners.forEach { it.onRequest(contact) }
-                // Their Kick bio is checked (the request then shows they are who they say).
+                // Held until their Kick bio is read (again): unproven, or proven too long ago.
                 checkBio(contact.identity, false)
+                // Or held because this user's own bio isn't proven: it may carry the code by now.
+                if (messenger?.ownProven() == false) checkOwnBio(OWN_BIO_RECHECK)
                 // A new request (their first held message): told once, with no word of what it says.
                 val held = runCatching { messenger?.requests()?.firstOrNull { it.contact.identity == contact.identity }?.messages?.size }.getOrNull()
                 if (held == 1) notifyRequest(contact)
@@ -222,6 +234,8 @@ object SecureMessaging {
                 pushRegistered = true
                 SecurePush.reRegister(app)
             }
+            // The own Kick bio has to carry the code (and keep it): read on each start.
+            main.post { checkOwnBio(OWN_BIO_FOREGROUND) }
             m
         } catch (e: Exception) {
             Log.w(TAG, "open failed: ${e.javaClass.simpleName}")
@@ -258,6 +272,7 @@ object SecureMessaging {
             it.setPresent(true)
             // The chat left open while away: what came meanwhile is read now.
             openPeer?.let { p -> it.markRead(p) }
+            checkOwnBio(OWN_BIO_FOREGROUND)
         }
     }
 
@@ -296,6 +311,7 @@ object SecureMessaging {
         }
         messenger = null
         openFor = 0
+        ownBioReadAt = 0L
         relaysUp = 0
         relaysTotal = 0
     }
@@ -655,7 +671,18 @@ object SecureMessaging {
     /** Kick's account path for a name. */
     private fun slugOf(name: String) = name.trim().lowercase().replace('_', '-')
 
-    /** A contact's Kick bio containing their code proves the account. Once per ten minutes unless [force]. */
+    /** The Kick account [kickId]'s bio as Kick shows it now ("" when it has none), or null when it
+     *  couldn't be read (a failed read proves nothing and unproves nothing). Never logged. */
+    private suspend fun readBio(slug: String, kickId: Long): String? {
+        val details = ChannelRepository().getChannelDetails(slug).getOrNull() ?: return null
+        val user = details.user ?: return null
+        val owner = details.userId ?: user.id
+        if (owner != kickId) return null
+        return user.bio.orEmpty()
+    }
+
+    /** A contact's Kick bio containing their code proves the account; without it they are unproven
+     *  again (the code has to stay). Once per ten minutes unless [force]. */
     fun checkBio(peer: String, force: Boolean, done: ((Boolean) -> Unit)? = null) {
         val m = messenger ?: return
         val c = m.contact(peer) ?: return
@@ -669,14 +696,57 @@ object SecureMessaging {
         }
         listeners.forEach { it.onContact(c) }
         io.launch {
-            val details = ChannelRepository().getChannelDetails(slugOf(c.kickName)).getOrNull()
-            val owner = details?.userId ?: details?.user?.id
-            val bio = details?.user?.bio.takeIf { owner == c.kickId }
+            val bio = readBio(slugOf(c.kickName), c.kickId)
             withContext(Dispatchers.Main) {
                 val ok = if (bio != null) runCatching { messenger?.checkKickBio(peer, bio) == true }.getOrDefault(false) else c.kickVerified
                 synchronized(checking) { checking.remove(peer) }
-                messenger?.contact(peer)?.let { x -> listeners.forEach { it.onContact(x) } }
+                val x = messenger?.contact(peer)
+                x?.let { listeners.forEach { l -> l.onContact(it) } }
+                // A stranger proven just now: what they sent shows as a request, told once (a single
+                // held message is told by the request it raises).
+                if (ok && !c.kickVerified && x != null) {
+                    val held = runCatching { messenger?.requests()?.firstOrNull { it.contact.identity == peer }?.messages?.size }.getOrNull()
+                    if (held != null && held > 1) notifyRequest(x)
+                }
                 done?.invoke(ok)
+            }
+        }
+    }
+
+    /** Whether this user's own Kick bio is being read now. */
+    fun isCheckingOwn() = ownChecking != null
+
+    /** Reads this user's own Kick bio and tells the messenger whether it carries their code: without
+     *  it nothing is sent or let in, and nobody finds them. Skipped when read within [maxAgeMs] unless
+     *  [force]. Only a bio actually read counts: a failed read leaves the proof as it was. [done]: the
+     *  proof as read, or null when it couldn't be read (or was skipped). Main thread. */
+    fun checkOwnBio(maxAgeMs: Long, force: Boolean = false, done: ((Boolean?) -> Unit)? = null) {
+        val m = messenger ?: run { done?.invoke(null); return }
+        val p = AppPreferences(app)
+        val uid = openFor
+        val slug = p.userSlug ?: p.username?.let { slugOf(it) }
+        if (uid <= 0 || slug == null || m.myKickCode() == null) { done?.invoke(null); return }
+        ownChecking?.let { waiting ->
+            done?.let { waiting.add(it) }
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!force && ownBioReadAt != 0L && now - ownBioReadAt < maxAgeMs) { done?.invoke(null); return }
+        val waiting = ArrayList<(Boolean?) -> Unit>()
+        done?.let { waiting.add(it) }
+        ownChecking = waiting
+        listeners.forEach { it.onOwnProof() }
+        io.launch {
+            val bio = readBio(slug, uid)
+            withContext(Dispatchers.Main) {
+                ownChecking = null
+                // Signed in as someone else meanwhile: this bio isn't theirs.
+                val ok = if (bio != null && openFor == uid) {
+                    ownBioReadAt = android.os.SystemClock.elapsedRealtime()
+                    runCatching { messenger?.checkOwnBio(bio) }.getOrNull()
+                } else null
+                listeners.forEach { it.onOwnProof() }
+                waiting.forEach { it(ok) }
             }
         }
     }

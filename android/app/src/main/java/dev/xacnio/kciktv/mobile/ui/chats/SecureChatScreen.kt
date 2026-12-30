@@ -30,6 +30,7 @@ import dev.xacnio.kciktv.databinding.LayoutChatRoomBinding
 import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 import dev.xacnio.kciktv.shared.messenger.SecureMessaging
 import uniffi.kciktv_mobile.SecureContact
+import uniffi.kciktv_mobile.SecureException
 import uniffi.kciktv_mobile.SecureMessage
 import uniffi.kciktv_mobile.SecureStatus
 import java.text.SimpleDateFormat
@@ -47,6 +48,10 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
     private var covered = false
     private var replyTo: SecureMessage? = null
     private var blockedBar: LinearLayout? = null
+    /** Either Kick account not proven by its bio: why nothing can be written, and what to do. */
+    private var proofBar: LinearLayout? = null
+    /** The composer is away (blocked or unproven). */
+    private var locked = false
 
     val isOpen: Boolean get() = contact != null
 
@@ -79,6 +84,8 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
 
         override fun onRelays(connected: Int, total: Int) = applyContact()
 
+        override fun onOwnProof() = applyBlocked()
+
         override fun onPresence(peer: String, online: Boolean, lastSeen: Long) {
             if (peer == contact?.identity) applyContact()
         }
@@ -104,6 +111,7 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
         if (contact != null) detach()
         contact = c
         covered = false
+        locked = false
         v.roomName.text = c.kickName
         v.roomInput.setText("")
         v.roomLoading.visibility = View.GONE
@@ -118,8 +126,8 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
         SecureMessaging.addListener(listener)
         SecureMessaging.openPeer = c.identity
         SecureMessaging.clearNotification(c.identity)
-        // Not proven yet that the Kick account is theirs: their Kick bio may carry their code.
-        if (!c.kickVerified) SecureMessaging.checkBio(c.identity, false)
+        // Their Kick bio read again (at most every ten minutes): proven only while it carries their code.
+        SecureMessaging.checkBio(c.identity, false)
         v.root.removeCallbacks(presenceTick)
         v.root.postDelayed(presenceTick, 60_000)
         ChatAvatars.addListener(avatarsChanged)
@@ -278,6 +286,45 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
         }
         val column = v.root as LinearLayout
         column.addView(blockedBar, column.indexOfChild(inputRow) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        proofBar = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(12), dp(16), dp(14))
+            setBackgroundColor(0x14FFC857)
+            visibility = View.GONE
+            addView(TextView(activity).apply {
+                setTextColor(0xFFFFC857.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setLineSpacing(0f, 1.12f)
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(activity).apply {
+                setTextColor(0xFF53FC18.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                gravity = Gravity.CENTER
+                setPadding(dp(18), dp(8), dp(18), dp(8))
+                setOnClickListener {
+                    val c = contact ?: return@setOnClickListener
+                    val m = SecureMessaging.get(activity) ?: return@setOnClickListener
+                    if (!m.ownProven()) {
+                        // The encrypted messages sheet shows the code and checks the bio.
+                        hideKeyboard()
+                        SecureInbox.show(activity)
+                        return@setOnClickListener
+                    }
+                    SecureMessaging.checkBio(c.identity, true) { ok ->
+                        if (contact?.identity != c.identity) return@checkBio
+                        Toast.makeText(
+                            activity,
+                            if (ok) activity.getString(R.string.secure_kick_verified) else activity.getString(R.string.secure_bio_not_found, c.kickName),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        }
+        column.addView(proofBar, column.indexOfChild(blockedBar) + 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         v.roomBack.setOnClickListener { close() }
         v.roomChannel.setOnClickListener { showSafety() }
@@ -340,15 +387,11 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
                     it.setBackgroundColor(0x1FFFC857)
                     it.text = activity.getString(R.string.secure_key_changed, c.kickName)
                 }
-                !c.kickVerified && !c.verified -> {
-                    it.visibility = View.VISIBLE
-                    it.setTextColor(0xFF8C9099.toInt())
-                    it.setBackgroundColor(0x0DFFFFFF)
-                    it.text = activity.getString(R.string.secure_kick_unproven, c.kickName)
-                }
+                // Not proven (their bio lacks their code): said where the composer was.
                 else -> it.visibility = View.GONE
             }
         }
+        applyBlocked()
     }
 
     private fun lastSeenText(at: Long): String {
@@ -380,6 +423,12 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
             adapter.add(msg)
             v.roomEmpty.visibility = View.GONE
             scrollToBottom(smooth = true)
+        } catch (e: SecureException.NotProven) {
+            Toast.makeText(activity, R.string.secure_own_unproven_bar, Toast.LENGTH_LONG).show()
+            applyBlocked()
+        } catch (e: SecureException.PeerNotProven) {
+            Toast.makeText(activity, activity.getString(R.string.secure_peer_unproven_bar, c.kickName), Toast.LENGTH_LONG).show()
+            applyBlocked()
         } catch (e: Exception) {
             Toast.makeText(activity, R.string.secure_send_failed, Toast.LENGTH_SHORT).show()
         }
@@ -417,19 +466,43 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
         v.roomEmpty.visibility = if (adapter.itemCount == 0) View.VISIBLE else View.GONE
     }
 
+    /** Blocked, or either Kick account not proven by its bio (mine or theirs): read-only, the
+     *  composer gives way to why. */
     private fun applyBlocked() {
         val v = b ?: return
         val c = contact ?: return
         val blocked = SecureChatActions.prefs(activity, c.identity).blocked
+        val ownProven = SecureMessaging.get(activity)?.ownProven() == true
+        val selfUnproven = !blocked && !ownProven
+        val peerUnproven = !blocked && ownProven && !c.kickVerified
+        val lock = blocked || selfUnproven || peerUnproven
         val inputRow = v.roomSend.parent as View
-        inputRow.visibility = if (blocked) View.GONE else View.VISIBLE
+        inputRow.visibility = if (lock) View.GONE else View.VISIBLE
         blockedBar?.let { bar ->
             bar.visibility = if (blocked) View.VISIBLE else View.GONE
             (bar.getChildAt(0) as TextView).text = activity.getString(R.string.secure_blocked_bar, c.kickName)
         }
-        if (blocked) {
+        proofBar?.let { bar ->
+            bar.visibility = if (selfUnproven || peerUnproven) View.VISIBLE else View.GONE
+            val text = bar.getChildAt(0) as TextView
+            val button = bar.getChildAt(1) as TextView
+            if (selfUnproven) {
+                text.text = activity.getString(R.string.secure_own_unproven_bar)
+                button.text = activity.getString(R.string.secure_own_prove)
+                button.isEnabled = true
+                button.alpha = 1f
+            } else if (peerUnproven) {
+                val checking = SecureMessaging.isChecking(c.identity)
+                text.text = activity.getString(R.string.secure_peer_unproven_bar, c.kickName)
+                button.text = activity.getString(if (checking) R.string.secure_kick_checking else R.string.secure_bio_check)
+                button.isEnabled = !checking
+                button.alpha = if (checking) 0.6f else 1f
+            }
+        }
+        if (lock && !locked) {
             hideEmoji(); hideKeyboard(); setReply(null)
         }
+        locked = lock
     }
 
     private fun setReply(m: SecureMessage?) {
@@ -474,7 +547,8 @@ class SecureChatScreen(private val activity: MobilePlayerActivity) {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         val c = contact ?: return
-        if (!SecureChatActions.prefs(activity, c.identity).blocked) item(R.drawable.ic_reply, R.string.reply, 0xF2FFFFFF.toInt()) { setReply(m) }
+        // Read-only (blocked or unproven): nothing to answer with.
+        if (!locked) item(R.drawable.ic_reply, R.string.reply, 0xF2FFFFFF.toInt()) { setReply(m) }
         item(R.drawable.ic_copy, R.string.copy_message, 0xF2FFFFFF.toInt()) { copy(m) }
         item(R.drawable.ic_delete, R.string.secure_delete_for_me, 0xFFFF6B6B.toInt()) {
             if (SecureMessaging.get(activity)?.deleteMessage(c.identity, m.id) == true) {

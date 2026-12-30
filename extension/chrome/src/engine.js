@@ -27,8 +27,13 @@ const KEY_REPLIES_PER_HOUR = 10
 const STRANGER_LOOKUPS_PER_HOUR = 60
 /** Text held for one request at most (characters): what a stranger can make this browser store. */
 const HELD_CHARS = 16000
+/** How long a Kick bio proof lets messages straight in (ms). The code has to stay in the bio: past
+ *  this, what comes is held until the bio is read again. */
+export const PROOF_FRESH = 24 * 3600_000
 
 const nowS = () => Math.floor(Date.now() / 1000)
+/** Their Kick bio carried their code within PROOF_FRESH. */
+const proofFresh = (c, t = Date.now()) => !!c.kickVerified && t - (c.kickVerifiedAt || 0) < PROOF_FRESH
 /** Times (ms) in the last hour left in `list`: how many. */
 function recent(list, t = Date.now()) {
   while (list.length && t - list[0] > 3600_000) list.shift()
@@ -110,6 +115,9 @@ function fresh() {
     kemSentAt: 0,
     // Messages from people not proven yet (identity → messages), held until let in.
     requests: {},
+    // When this user's own Kick bio last carried their code (ms; 0: not proven). Unproven, nothing
+    // is sent or let in: the account could be anyone's.
+    ownProvenAt: 0,
     allowUnverified: false,
     // Strangers: as requests ('contacts') or not at all ('nobody'). Never straight in.
     writePolicy: 'contacts',
@@ -255,7 +263,8 @@ export class Engine {
     this.subscribeDirectories()
     // The key holder: the own directory first (another device may have changed it), then published.
     if (this.state.identitySk) this.refreshMine().then(() => this.publishDirectory(false))
-    this.refillStrangers()
+    // Done once the held requests' senders are known again (their bios can be read then).
+    this.refilled = this.refillStrangers().catch(() => {})
   }
 
   /** Who the waiting requests are from (their profiles live in memory only). */
@@ -426,10 +435,19 @@ export class Engine {
     return !!(c.verified || c.accepted || (st.conversations[peer] || []).some((m) => m.mine))
   }
 
-  /** Whether someone may write straight in: only those I know (strangers: requests), never the blocked. */
+  /** Whether someone may write straight in: only proven accounts talk (mine and theirs carry the code
+   *  in the Kick bio, theirs read within PROOF_FRESH), and only those I know (strangers: requests),
+   *  never the blocked. */
   mayWrite(peer) {
-    if ((this.state.blocked || []).includes(peer)) return false
+    if ((this.state.blocked || []).includes(peer) || !this.ownProven()) return false
+    const c = this.state.contacts[peer]
+    if (!c || !proofFresh(c)) return false
     return this.knows(peer)
+  }
+
+  /** This user's own Kick bio carries their code. */
+  ownProven() {
+    return (this.state.ownProvenAt || 0) > 0
   }
 
   /** Room for one more new request this hour (counted when there is). */
@@ -445,9 +463,11 @@ export class Engine {
   hold(peer, m) {
     const st = this.state
     const reqs = st.requests
+    // A contact unproven (or not read lately): held until their bio is read again.
+    const known = this.knows(peer)
     // Nobody new may reach me; or too many new strangers this hour: dropped.
-    if (st.writePolicy === 'nobody') return
-    if (!reqs[peer] && !this.takeNewRequest()) return
+    if (!known && st.writePolicy === 'nobody') return
+    if (!known && !reqs[peer] && !this.takeNewRequest()) return
     if (!reqs[peer] && Object.keys(reqs).length >= MAX_REQUESTS) {
       const oldest = Object.entries(reqs).sort((a, b) => (a[1].at(-1)?.at || 0) - (b[1].at(-1)?.at || 0))[0]
       if (oldest) delete reqs[oldest[0]]
@@ -478,7 +498,8 @@ export class Engine {
     const st = this.state
     // A stranger's profile lives in memory only: until it is looked up again, the identity alone.
     return Object.entries(st.requests)
-      .filter(([, list]) => list.length)
+      // Held from the unproven (or a contact whose proof is being read again): not shown.
+      .filter(([peer, list]) => list.length && !this.knows(peer) && !!this.contactOf(peer)?.kickVerified)
       .map(([peer, messages]) => ({ contact: view(peer, this.contactOf(peer) || blank()), messages }))
       .sort((a, b) => (b.messages.at(-1)?.at || 0) - (a.messages.at(-1)?.at || 0))
   }
@@ -648,10 +669,16 @@ export class Engine {
     st.writePolicy = p.policy === 'nobody' ? 'nobody' : 'contacts'
     st.blocked = p.blocked
     for (const b of p.blocked) delete st.requests[b]
-    if (st.writePolicy === 'nobody') st.requests = {}
+    if (st.writePolicy === 'nobody') this.dropStrangersHeld()
     this.save()
     if (keyChanged) this.publishDirectory(true)
     this.changed('contacts')
+  }
+
+  /** "Nobody new": strangers' held messages go; contacts' wait for their proof. */
+  dropStrangersHeld() {
+    const st = this.state
+    for (const p of Object.keys(st.requests)) if (!this.knows(p)) delete st.requests[p]
   }
 
   /** They say my message to them had a wrong (or no) key: it failed, and how many tries are left. */
@@ -688,7 +715,7 @@ export class Engine {
     if (policy === 'contacts' || policy === 'nobody') {
       if (st.writePolicy !== policy) {
         st.writePolicy = policy
-        if (policy === 'nobody') st.requests = {}
+        if (policy === 'nobody') this.dropStrangersHeld()
         privacy = true
       }
     }
@@ -759,6 +786,8 @@ export class Engine {
         kickVerified: !!c.kick_verified,
         keyChanged: false,
       }
+      // Read on the device that sent it: as fresh as this grant.
+      if (c.kick_verified) st.contacts[c.identity].kickVerifiedAt = old.kickVerified && old.kickVerifiedAt ? old.kickVerifiedAt : Date.now()
       this.strangers.delete(c.identity)
       if (!st.pins[c.kick_id]) st.pins[c.kick_id] = c.identity
     }
@@ -829,6 +858,8 @@ export class Engine {
       Object.assign(st, { contacts: {}, pins: {}, conversations: {}, unread: {} })
       this.strangers.clear()
     }
+    // Another account: its bio has to carry its own code.
+    if (!st.linked || st.linked.kickId !== kickId) st.ownProvenAt = 0
     const t = Math.floor(Date.now() / 1000)
     const me = this.devicePk
     const list = devices.filter((d) => d.pk !== me).map((d) => ({ pk: d.pk, name: d.name, added: d.added, kem: d.kem || null }))
@@ -968,8 +999,9 @@ export class Engine {
     this.subscribeDirectories()
   }
 
-  /** The KCIKTV user behind a Kick account (its id from kick.com), the user looking them up: their
-   *  contact, null (no one), or { ambiguous: n } when several claim it and none proved it. */
+  /** The KCIKTV user behind a Kick account (its id from kick.com), the user looking them up: only the
+   *  identity whose code is in the account's bio (`bio`, as kick.com shows it now). → their contact,
+   *  { unproven: true } (claimed, but no claimant's code in the bio: nobody to write to), or null (no one). */
   async findKickUser(kickId, bio) {
     if (!this.pool || !proto.kickIdOk(kickId)) return null
     const me = this.state.linked?.identity
@@ -982,24 +1014,32 @@ export class Engine {
       if (!old || p.createdAt > old.createdAt) newest.set(p.identity, p)
     }
     if (!newest.size) return null
+    // Claims nobody proved are no one: anyone can sign a claim, so writing to one could reach someone else.
+    const chosen = bio ? [...newest.values()].find((p) => proto.bioHasCode(bio, proto.bioCode(p.identity, kickId))) : null
+    if (!chosen) return { unproven: true }
     const pin = this.state.pins[kickId]
-    const all = [...newest.values()]
-    // The one whose code is in the account's bio owns it, whoever came first.
-    const proven = bio ? all.find((p) => proto.bioHasCode(bio, proto.bioCode(p.identity, kickId))) : null
-    const pinned = pin ? all.find((p) => p.identity === pin) : null
-    // Several claim it and none proved it: the newest may be anyone, so none is picked.
-    const chosen = proven || pinned || (all.length === 1 ? all[0] : null)
-    if (!chosen) return { ambiguous: all.length }
     const changed = !!pin && pin !== chosen.identity
-    let info = this.applyDirectory(chosen, changed, true)
-    if (proven && this.checkBio(chosen.identity, bio)) info = this.contact(chosen.identity)
+    // The user looked them up: trusted first for the account.
+    this.applyDirectory(chosen, changed, true)
+    this.markKickVerified(chosen.identity)
+    this.release(chosen.identity)
     this.subscribeDirectories()
-    return info
+    return view(chosen.identity, this.contactOf(chosen.identity))
+  }
+
+  /** Why nothing may go to `peer` now: 'not proven' (my bio), 'peer not proven' (theirs), or null. */
+  sendBlock(peer) {
+    if (!this.ownProven()) return 'not proven'
+    if (!this.contactOf(peer)?.kickVerified) return 'peer not proven'
+    return null
   }
 
   async send(peer, text, replyTo) {
     const st = this.state
     if (!st.linked) throw new Error('not linked')
+    // Both accounts proven by their Kick bios, or nothing goes.
+    const block = this.sendBlock(peer)
+    if (block) throw new Error(block)
     // Writing to a stranger (a request answered by writing) keeps them.
     const c = this.keep(peer)
     if (!c) throw new Error('unknown contact')
@@ -1197,17 +1237,51 @@ export class Engine {
     }
   }
 
-  /** A contact's Kick bio as kick.com shows it: their code in it proves the account. */
+  /** A contact's Kick bio as kick.com shows it now: proven when it carries their code, unproven when
+   *  it doesn't (the code has to stay there). Messages held from them come in once proven. */
   checkBio(peer, bio) {
     const c = this.contactOf(peer)
-    if (!c || !proto.kickIdOk(c.kickId) || !proto.bioHasCode(String(bio || ''), proto.bioCode(peer, c.kickId))) return false
-    c.kickVerified = true
-    c.kickVerifiedAt = Date.now()
-    this.state.pins[c.kickId] = peer
-    this.save()
+    if (!c || !proto.kickIdOk(c.kickId)) return false
+    const was = !!c.kickVerified
+    if (!proto.bioHasCode(String(bio || ''), proto.bioCode(peer, c.kickId))) {
+      if (was) {
+        c.kickVerified = false
+        this.save()
+        this.changed('contacts')
+      }
+      return false
+    }
+    this.markKickVerified(peer)
     this.changed('contacts')
     this.release(peer)
+    // A stranger's held messages are a request now that they are proven: shown (and told once).
+    if (!was && !this.knows(peer) && this.state.requests[peer]?.length) this.changed({ type: 'request', peer, proven: true })
     return true
+  }
+
+  /** Their code was in their bio just now: proven, and trusted for the Kick account. */
+  markKickVerified(peer) {
+    const c = this.contactOf(peer)
+    if (!c) return
+    c.kickVerified = true
+    c.kickVerifiedAt = Date.now()
+    if (proto.kickIdOk(c.kickId)) this.state.pins[c.kickId] = peer
+    this.save()
+  }
+
+  /** This user's own Kick bio as kick.com shows it now: without the code nothing is sent or let in.
+   *  Proven, what was held from proven contacts comes in. */
+  checkOwnBio(bio) {
+    const code = this.myKickCode()
+    if (!code) return false
+    const st = this.state
+    const proven = proto.bioHasCode(String(bio || ''), code)
+    const was = this.ownProven()
+    st.ownProvenAt = proven ? Date.now() : 0
+    this.save()
+    if (proven !== was) this.changed('proof')
+    if (proven && !was) for (const peer of Object.keys(st.requests)) this.release(peer)
+    return proven
   }
 
   /** This user's own code (the phone shows the same). */
@@ -1238,6 +1312,8 @@ export class Engine {
       // Only a directory signed after the link counts: an older one never listed this device.
       removed: !!st.linked && !st.identitySk && st.myDirectoryAt > st.linked.at && !st.myDevices.includes(this.devicePk),
       holder: !!st.identitySk,
+      // My bio carried my code when last read (else nothing is sent or let in).
+      ownProven: this.ownProven(),
       saveError: this.saveError,
     }
   }

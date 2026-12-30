@@ -32,6 +32,12 @@ pub enum SecureError {
     OtherKickAccount,
     #[error("too many devices")]
     TooManyDevices,
+    /// This user's Kick bio doesn't carry their code: nothing goes out.
+    #[error("this Kick account isn't proven yet")]
+    NotProven,
+    /// Theirs doesn't: nothing goes to them.
+    #[error("their Kick account isn't proven")]
+    PeerNotProven,
 }
 
 impl From<m::MessengerError> for SecureError {
@@ -43,9 +49,22 @@ impl From<m::MessengerError> for SecureError {
             m::MessengerError::NotAKey => SecureError::NotAKey,
             m::MessengerError::OtherKickAccount => SecureError::OtherKickAccount,
             m::MessengerError::TooManyDevices => SecureError::TooManyDevices,
+            m::MessengerError::NotProven => SecureError::NotProven,
+            m::MessengerError::PeerNotProven => SecureError::PeerNotProven,
             other => SecureError::Failed(other.to_string()),
         }
     }
+}
+
+/// Who a Kick account is on KCIKTV.
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum SecureLookup {
+    /// The identity whose code is in the account's bio.
+    Found { contact: SecureContact },
+    /// Someone claims the account, but its bio carries no claimant's code.
+    Unproven,
+    /// Nobody uses KCIKTV encrypted messages with it.
+    Missing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -451,9 +470,21 @@ impl SecureMessenger {
         self.inner.my_kick_code()
     }
 
-    /// A contact's Kick bio as Kick shows it: true (and marked) when it carries their code.
+    /// A contact's Kick bio as Kick shows it: true (and marked) when it carries their code; without
+    /// it they are unproven again (the code has to stay).
     pub fn check_kick_bio(&self, peer: String, bio: String) -> bool {
         self.inner.check_kick_bio(&peer, &bio)
+    }
+
+    /// Whether this user's own Kick bio carried their code when last read (else nothing is sent
+    /// or let in).
+    pub fn own_proven(&self) -> bool {
+        self.inner.own_proven()
+    }
+
+    /// This user's own Kick bio as Kick shows it now: true when it carries their code.
+    pub fn check_own_bio(&self, bio: String) -> bool {
+        self.inner.check_own_bio(&bio)
     }
 
     /// The app is on screen (or not).
@@ -540,12 +571,16 @@ impl SecureMessenger {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl SecureMessenger {
-    /// The KCIKTV user behind a Kick account, if they use encrypted messages (looked up on the relays).
-    /// `bio`: the account's Kick bio, when known (the one whose code is in it wins).
-    pub async fn find_kick_user(&self, kick_id: i64, bio: Option<String>) -> Option<SecureContact> {
+    /// The KCIKTV user behind a Kick account (looked up on the relays): only the one whose code is
+    /// in the account's Kick bio (`bio`, when known).
+    pub async fn find_kick_user(&self, kick_id: i64, bio: Option<String>) -> SecureLookup {
         let inner = self.inner.clone();
         // The query waits on relay answers the messenger runtime delivers.
-        RUNTIME.spawn(async move { inner.find_kick_user(kick_id, bio).await }).await.ok().flatten().map(Into::into)
+        match RUNTIME.spawn(async move { inner.find_kick_user(kick_id, bio).await }).await {
+            Ok(m::KickLookup::Found(c)) => SecureLookup::Found { contact: c.into() },
+            Ok(m::KickLookup::Unproven) => SecureLookup::Unproven,
+            Ok(m::KickLookup::Missing) | Err(_) => SecureLookup::Missing,
+        }
     }
 
     /// The identity sealed under `password` (text for a QR or to paste on another device).

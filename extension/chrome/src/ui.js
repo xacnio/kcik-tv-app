@@ -77,6 +77,8 @@ function onCmd(m) {
       if (m.list || m.autoStart) screen = { name: 'list' }
       if (typeof m.autoStart === 'string') autoStart = m.autoStart
       render()
+      // The own Kick bio is read again (by the worker, once in ten minutes): the code has to stay there.
+      ask('myBio')
     } else if (m.op === 'hidden') {
       panelShown = false
       closeMenu()
@@ -430,7 +432,7 @@ function renderList() {
     if (!r || r.error) return fail(T.failed)
     if (r.noUser) return fail(T.noUser)
     if (r.unreachable) return fail(T.kickUnreachable)
-    if (r.ambiguous) return fail(T.ambiguous(r.name))
+    if (r.unproven) return fail(T.unprovenUser(r.name))
     const contact = r.contact
     if (!contact) return fail(T.notFound(r.name))
     err.hidden = true
@@ -446,6 +448,8 @@ function renderList() {
   const chip = here ? el('button', { class: 'chip', onclick: () => start(here) }, svg('lock'), T.writeTo('@' + here)) : null
 
   const list = el('div', { class: 'list' })
+  // Not proven: nothing goes or comes until the code is in the Kick bio, first of all.
+  if (!state.ownProven) list.append(bioCard(true))
   const requests = state.requests || []
   if (requests.length) {
     list.append(el('div', { class: 'label' }, `${T.requests}  ${requests.length}`), el('div', { class: 'rdesc' }, T.requestsDesc))
@@ -604,18 +608,21 @@ function requestRow(r) {
   )
 }
 
-/** The user's own code for their Kick bio: copy it, edit the bio on Kick, see whether it is there. */
-function bioCard() {
+/** The user's own code for their Kick bio: copy it, edit the bio on Kick, see whether it is there.
+ *  `unproven`: the card on top of the list while it isn't (with "Check again"). */
+function bioCard(unproven) {
   const code = el('div', { class: 'biocode', title: T.copy })
   const status = el('span', { class: 'biostate' })
   const copyBtn = el('button', { class: 'secondary' }, T.copy)
+  const again = unproven ? el('button', { class: 'primary' }, T.checkAgain) : null
   const card = el(
     'div',
-    { class: 'bio', hidden: true },
-    el('div', { class: 'row-between' }, el('span', { class: 'otitle' }, T.bioTitle), status),
-    el('div', { class: 'odesc' }, T.bioDesc),
+    { class: 'bio' + (unproven ? ' unproven-me' : ''), hidden: true },
+    el('div', { class: 'row-between' }, el('span', { class: 'otitle' }, unproven ? T.ownProofTitle : T.bioTitle), status),
+    el('div', { class: 'odesc' }, unproven ? T.ownProofDesc : T.bioDesc),
     code,
     el('div', { class: 'rbtns' }, copyBtn, el('button', { class: 'secondary', onclick: () => { copy(); window.open('https://kick.com/settings/profile', '_blank', 'noopener') } }, T.bioEdit)),
+    again,
   )
   let text = ''
   const copy = () => {
@@ -626,17 +633,29 @@ function bioCard() {
   }
   code.addEventListener('click', copy)
   copyBtn.addEventListener('click', copy)
+  const show = (b) => {
+    if (!b || b.present == null) return
+    const ok = !!b.present
+    status.textContent = ok ? T.bioPresent : T.bioMissing
+    status.classList.toggle('ok', ok)
+  }
   ask('myCode').then(async (r) => {
     if (!r || !r.code) return
     text = r.code
     code.textContent = r.code
     card.hidden = false
     // Read by the worker from kick.com (the page can't answer in its place).
-    const b = await ask('myBio')
-    if (!b || b.present == null) return
-    const ok = !!b.present
-    status.textContent = ok ? T.bioPresent : T.bioMissing
-    status.classList.toggle('ok', ok)
+    show(await ask('myBio'))
+  })
+  again?.addEventListener('click', async () => {
+    again.disabled = true
+    status.classList.remove('ok')
+    status.textContent = T.checking
+    const b = await ask('myBio', { force: true })
+    again.disabled = false
+    if (b && b.proven) return render()
+    if (!b || b.present == null) status.textContent = T.kickUnreachable
+    else show(b)
   })
   return card
 }
@@ -823,11 +842,17 @@ function keyMode(peer) {
 /** A message: reply, copy, delete here. */
 function messageMenu(x, y, w, m) {
   popMenu(x, y, [
-    w.contact && !w.contact.blocked ? { icon: 'reply', label: T.reply, run: () => setReply(w, m) } : null,
+    canWrite(w) ? { icon: 'reply', label: T.reply, run: () => setReply(w, m) } : null,
     { icon: 'copy', label: T.copy, run: () => navigator.clipboard.writeText(plainText(m.text)).catch(() => {}) },
     'sep',
     { icon: 'trash', label: T.deleteForMe, danger: true, run: () => ask('deleteMessage', { peer: w.peer, id: m.id }) },
   ])
+}
+
+/** Both Kick accounts proven (and not blocked): the composer is there. */
+function canWrite(w) {
+  const c = w.contact
+  return !!(c && !c.blocked && state && state.ownProven && c.kickVerified)
 }
 
 function setReply(w, m) {
@@ -858,7 +883,17 @@ function sendFrom(w) {
     w.reply = null
     renderWin(w, true)
   }
-  ask('send', { peer: w.peer, text, replyTo })
+  const peer = w.peer
+  const typed = text
+  ask('send', { peer, text, replyTo }).then(async (r) => {
+    if (!r || (r.error !== 'not proven' && r.error !== 'peer not proven') || w.peer !== peer) return
+    // Not proven (mine or theirs): the text comes back, and the bar in the composer's place says why.
+    if (!w.ta.value) w.ta.value = typed
+    await refreshState()
+    const c = await ask('contact', { peer })
+    if (c && c.contact) w.contact = c.contact
+    renderWin(w, false)
+  })
 }
 
 // ---- a chat window (this frame is one; the kick.com script lays the row out and slides them)
@@ -938,6 +973,13 @@ async function openIn() {
   w.unread = 0
   w.presence = await ask('presence', { peer: w.peer })
   renderWin(w, true)
+  // Their Kick bio is read again (by the worker, once in ten minutes): the code has to stay there.
+  const peer = w.peer
+  ask('bio', { peer }).then((b) => {
+    if (!b || !b.contact || w.peer !== peer || !w.contact || b.contact.kickVerified === w.contact.kickVerified) return
+    w.contact = b.contact
+    renderWin(w, false)
+  })
 }
 
 async function attach(peer, opts = {}) {
@@ -963,14 +1005,6 @@ async function attach(peer, opts = {}) {
   }
   if (!w.contact) return
   tell('meta', { peer, name: w.contact.kickName || '' })
-  // Not proven yet: their Kick bio may carry their code (kick.com's word, read by the worker).
-  if (!w.contact.kickVerified) {
-    const b = await ask('bio', { peer })
-    if (b && b.ok && b.contact) {
-      w.contact = b.contact
-      renderWin(w, false)
-    }
-  }
 }
 
 /** "Encrypted message" on a profile or a user card: who the name is, then their chat. */
@@ -987,7 +1021,7 @@ async function lookup(name) {
   if (r.noUser) return bad(T.noUser)
   if (r.unreachable) return bad(T.kickUnreachable)
   if (r.name) w.name = r.name
-  if (r.ambiguous) return bad(T.ambiguous(r.name))
+  if (r.unproven) return bad(T.unprovenUser(r.name))
   if (!r.contact) return bad(T.notFound(r.name))
   // The kick.com script answers with 'attach' (or closes this one when their window is open).
   tell('rekey', { peer: r.contact.identity })
@@ -1020,6 +1054,12 @@ async function onWinChanged(what) {
     return
   }
   if (what === 'contacts') return syncWin(w)
+  if (what === 'proof') {
+    // The own Kick bio was read: the composer comes or goes.
+    await refreshState()
+    if (!w.min && w.mode === 'chat') renderWin(w, false)
+    return
+  }
   if (what === 'linked') {
     await refreshState()
     if (!state.linked || state.removed) closeWin()
@@ -1211,7 +1251,7 @@ function renderWin(w, scroll) {
       e.preventDefault()
       messageMenu(e.clientX, e.clientY, w, m)
     })
-    bubble.addEventListener('dblclick', () => c && !c.blocked && setReply(w, m))
+    bubble.addEventListener('dblclick', () => canWrite(w) && setReply(w, m))
     list.append(el('div', { class: 'msg ' + (m.mine ? 'mine' : 'theirs') + (grouped ? ' grouped' : '') }, bubble))
     prev = m
   }
@@ -1236,11 +1276,30 @@ function renderWin(w, scroll) {
         el('button', { class: 'icon sm', title: T.cancel, onmousedown: (e) => e.preventDefault(), onclick: () => setReply(w, null) }, svg('close')),
       )
     : ''
+  // Unproven (my Kick bio or theirs without the code): the chat stays, read-only, with "Check again".
+  const checkBtn = (run) => {
+    const b = el('button', { class: 'pchip' }, T.checkAgain)
+    b.addEventListener('click', async () => {
+      b.disabled = true
+      b.textContent = T.checking
+      await run()
+      renderWin(w, false)
+    })
+    return b
+  }
+  const writable = canWrite(w)
   const bottom =
     c && c.blocked
       ? el('div', { class: 'blockedbar' }, el('span', {}, T.blockedBar), el('button', { class: 'pchip', onclick: () => ask('block', { peer: w.peer, on: false }) }, T.unblock))
-      : el('div', { class: 'compose' }, smile, w.ta, el('button', { class: 'send', onclick: () => sendFrom(w) }, svg('arrow')))
-  fill(w.el, head, warn || '', list, c && !c.blocked && w.emojiOpen ? emojiPanel(w).box : '', c && !c.blocked ? replyBar : '', bottom)
+      : c && !(state && state.ownProven)
+        ? el('div', { class: 'blockedbar proofbar' }, el('span', {}, T.ownUnprovenBar), checkBtn(async () => { await ask('myBio', { force: true }); await refreshState() }))
+        : c && !c.kickVerified
+          ? el('div', { class: 'blockedbar proofbar' }, el('span', {}, T.peerUnprovenBar(name)), checkBtn(async () => {
+              const b = await ask('bio', { peer: w.peer, force: true })
+              if (b && b.contact) w.contact = b.contact
+            }))
+          : el('div', { class: 'compose' }, smile, w.ta, el('button', { class: 'send', onclick: () => sendFrom(w) }, svg('arrow')))
+  fill(w.el, head, warn || '', list, writable && w.emojiOpen ? emojiPanel(w).box : '', writable ? replyBar : '', bottom)
   w.list = list
   if (scroll || keep == null) list.scrollTop = list.scrollHeight
   else list.scrollTop = keep
@@ -1645,6 +1704,11 @@ svg.flag { width: 14px; height: 14px; color: #8C9099; }
 .replybar .quote { flex: 1; margin: 0; }
 .replybar + .compose { border-top: 0; }
 .blockedbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-top: 1px solid rgba(255,255,255,.07); font-size: 12.5px; color: #8C9099; }
+.proofbar { color: #FFC857; background: rgba(255,200,87,.07); line-height: 1.4; }
+.proofbar .pchip { flex: none; }
+.pchip:disabled { opacity: .6; }
+.bio.unproven-me { border-color: rgba(255,200,87,.35); background: rgba(255,200,87,.07); }
+.bio.unproven-me .primary { height: 38px; border-radius: 19px; font-size: 13px; margin-top: 8px; }
 .enone { grid-column: 1 / -1; padding: 28px 12px; text-align: center; font-size: 12.5px; color: #8C9099; }
 ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
 `

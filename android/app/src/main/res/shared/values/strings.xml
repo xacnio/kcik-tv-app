@@ -1822,6 +1822,13 @@
     <string name="secure_presence">Show when I\'m online</string>
     <string name="secure_presence_desc">Only shared inside an open chat, in small encrypted packets. When off, you don\'t see others\' either.</string>
     <string name="secure_bio_copied">Code copied</string>
+    <string name="secure_kick_unproven_found">\@%1$s uses KCIKTV but hasn\'t proven their account (no code in their Kick bio)</string>
+    <string name="secure_own_unproven_desc">Until this code is in your Kick bio (and stays there), you can\'t send or receive encrypted messages, and nobody can find you.</string>
+    <string name="secure_bio_check">Check again</string>
+    <string name="secure_bio_check_failed">Couldn\'t read your Kick bio. Try again in a moment.</string>
+    <string name="secure_own_unproven_bar">Prove your account first: until your code is in your Kick bio, you can\'t send or receive encrypted messages.</string>
+    <string name="secure_own_prove">Prove your account</string>
+    <string name="secure_peer_unproven_bar">\@%1$s\'s Kick bio doesn\'t carry their KCIKTV code; you can\'t message until it\'s back.</string>
     <string name="secure_read_receipts">Read receipts</string>
     <string name="secure_read_receipts_desc">Let others see when you read their messages. When off, you don\'t see theirs either; \"delivered\" still shows.</string>
     <string name="secure_key_export">Export key</string>

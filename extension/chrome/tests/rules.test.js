@@ -55,7 +55,7 @@ globalThis.indexedDB = {
   },
 }
 
-const { Engine } = await import('../src/engine.js')
+const { Engine, PROOF_FRESH } = await import('../src/engine.js')
 
 const key = () => {
   const sk = generateSecretKey()
@@ -87,8 +87,13 @@ async function linkedEngine() {
   e.state.linked = { identity: me.pk, kickId: 1, kickName: 'me_here', by: phone.pk, at: 1 }
   e.state.myDevices = [phone.pk, e.devicePk]
   e.pool = fakePool()
+  // What the worker reads from kick.com: the own bio carries the code.
+  expect(e.checkOwnBio('bio ' + e.myKickCode())).toBe(true)
   return { e, me, changes }
 }
+
+/** Their Kick bio read just now, with their code in it. */
+const provenNow = () => ({ kickVerified: true, kickVerifiedAt: Date.now() })
 
 /** Someone: an identity, a device and their signed directory. */
 function person(kickId, kickName, at = now()) {
@@ -211,8 +216,16 @@ test('someone writing first neither pins the Kick account nor is kept (F2, F8)',
   expect(e.state.contacts[s.id.pk]).toBeUndefined()
   expect(e.strangers.has(s.id.pk)).toBe(true)
   expect(e.state.requests[s.id.pk].map((m) => m.text)).toEqual(['hello'])
+  // Not proven yet: held out of sight (not even a request) until their bio is read.
+  expect(e.requests()).toEqual([])
+  expect(e.checkBio(s.id.pk, 'just a streamer')).toBe(false)
+  expect(e.requests()).toEqual([])
+  expect(e.checkBio(s.id.pk, 'hi ' + proto.bioCode(s.id.pk, 900))).toBe(true)
   expect(e.requests()[0].contact.kickName).toBe('famous')
-  // Accepting is the user's doing: kept and pinned now.
+  // Proven by the bio: trusted for the account, still not kept.
+  expect(e.state.pins[900]).toBe(s.id.pk)
+  expect(e.state.contacts[s.id.pk]).toBeUndefined()
+  // Accepting is the user's doing: kept now.
   await e.acceptRequest(s.id.pk)
   expect(e.state.contacts[s.id.pk].accepted).toBe(true)
   expect(e.state.pins[900]).toBe(s.id.pk)
@@ -233,30 +246,33 @@ test('"nobody new": a stranger is dropped without a lookup, nothing kept (F2)', 
   expect(e.strangers.size + Object.keys(e.state.contacts).length + Object.keys(e.state.requests).length).toBe(0)
 })
 
-test('several unproven claims on one Kick account: none is picked (F2)', async () => {
+test('a Kick account is only the identity whose code is in its bio (F2)', async () => {
   const { e } = await linkedEngine()
   const [a, b] = [person(77, 'claimed'), person(77, 'claimed')]
   e.pool = fakePool([a.dir(), b.dir()])
-  expect(await e.findKickUser(77, '')).toEqual({ ambiguous: 2 })
+  expect(await e.findKickUser(77, '')).toEqual({ unproven: true })
   expect(e.state.pins[77]).toBeUndefined()
   // The bio decides.
   const r = await e.findKickUser(77, 'hi ' + proto.bioCode(b.id.pk, 77))
   expect(r.identity).toBe(b.id.pk)
   expect(r.kickVerified).toBe(true)
   expect(e.state.pins[77]).toBe(b.id.pk)
-  // Pinned now: picked again without the bio.
-  expect((await e.findKickUser(77, '')).identity).toBe(b.id.pk)
-  // One claim alone: picked and pinned (the user looked it up).
+  // Pinned, but the code gone from the bio: no one.
+  expect(await e.findKickUser(77, 'hi')).toEqual({ unproven: true })
+  // One claim alone, no code: no one either.
   const c = person(78, 'single')
   e.pool = fakePool([c.dir()])
-  expect((await e.findKickUser(78, '')).identity).toBe(c.id.pk)
-  expect(e.state.pins[78]).toBe(c.id.pk)
+  expect(await e.findKickUser(78, '')).toEqual({ unproven: true })
+  expect(e.state.pins[78]).toBeUndefined()
+  // Nobody claims it.
+  e.pool = fakePool([])
+  expect(await e.findKickUser(79, '')).toBeNull()
 })
 
 test('a forged copy is not "seen"; the inbox only moves for wraps that opened, never far ahead (F4)', async () => {
   const { e, me } = await linkedEngine()
   const s = person(902, 'friend')
-  e.state.contacts[s.id.pk] = { kickId: 902, kickName: 'friend', devices: [s.dev.pk], directoryAt: 1, verified: false, keyChanged: false, accepted: true }
+  e.state.contacts[s.id.pk] = { kickId: 902, kickName: 'friend', devices: [s.dev.pk], directoryAt: 1, verified: false, keyChanged: false, accepted: true, ...provenNow() }
   // As a relay hands them over (parsed JSON: no "already verified" mark from nostr-tools).
   const real = JSON.parse(JSON.stringify(proto.sealMessage(s.dev.sk, s.id.pk, me.pk, 'real', null, [e.devicePk]).wraps[0].event))
   const forged = { ...real, content: 'junk', sig: real.sig.replace(/^./, (c) => (c === '0' ? '1' : '0')) }
@@ -279,7 +295,7 @@ test('a forged copy is not "seen"; the inbox only moves for wraps that opened, n
 test('message times are capped, and deleted messages stay deleted (F9)', async () => {
   const { e, me } = await linkedEngine()
   const s = person(903, 'pal')
-  e.state.contacts[s.id.pk] = { kickId: 903, kickName: 'pal', devices: [s.dev.pk], directoryAt: 1, verified: false, keyChanged: false, accepted: true }
+  e.state.contacts[s.id.pk] = { kickId: 903, kickName: 'pal', devices: [s.dev.pk], directoryAt: 1, verified: false, keyChanged: false, accepted: true, ...provenNow() }
   const rumor = { kind: proto.KIND_DM, created_at: now() + 86400, content: 'from the future', tags: [['p', me.pk], [proto.FROM_TAG, s.id.pk]], pubkey: s.dev.pk }
   const w1 = wrapAt(s.dev, rumor, e.devicePk, now())
   await e.onWrap(w1)
@@ -294,7 +310,7 @@ test('message times are capped, and deleted messages stay deleted (F9)', async (
 test('an older control from a device is dropped; push URLs only from those who may write (F7, F9)', async () => {
   const { e, me } = await linkedEngine()
   const s = person(904, 'buddy')
-  e.state.contacts[s.id.pk] = { kickId: 904, kickName: 'buddy', devices: [s.dev.pk], directoryAt: 1, verified: false, keyChanged: false }
+  e.state.contacts[s.id.pk] = { kickId: 904, kickName: 'buddy', devices: [s.dev.pk], directoryAt: 1, verified: false, keyChanged: false, ...provenNow() }
   const push = (url, at) => {
     const rumor = { kind: proto.KIND_CONTROL, created_at: at, content: JSON.stringify({ t: 'push', url }), tags: [['p', me.pk], [proto.FROM_TAG, s.id.pk]], pubkey: s.dev.pk }
     return wrapAt(s.dev, rumor, e.devicePk, now())
@@ -356,4 +372,117 @@ test('a failed save is shown, not swallowed (F8)', async () => {
   expect(changes).toContain('saveError')
   await e.save(true)
   expect(e.saveError).toBeNull()
+})
+
+// ---- Kick bio proofs: only proven accounts talk, and the code has to stay in the bio
+
+/** A contact I wrote to, proven by their bio just now. */
+function friend(e, kickId, kickName) {
+  const s = person(kickId, kickName)
+  e.state.contacts[s.id.pk] = { kickId, kickName, devices: [s.dev.pk], directoryAt: 1, verified: false, keyChanged: false, accepted: true, ...provenNow() }
+  return s
+}
+const from = (e, me, s, text) => e.onWrap(proto.sealMessage(s.dev.sk, s.id.pk, me.pk, text, null, [e.devicePk]).wraps[0].event)
+const texts = (e, s) => (e.state.conversations[s.id.pk] || []).map((m) => m.text)
+
+test('proofs must stay in the bio', async () => {
+  const { e, me } = await linkedEngine()
+  const berk = friend(e, 950, 'berk')
+  await from(e, me, berk, 'selam')
+  expect(texts(e, berk)).toEqual(['selam'])
+
+  // Berk's proof wasn't read in a day: what he writes waits (not a request: he is a contact).
+  e.state.contacts[berk.id.pk].kickVerifiedAt = Date.now() - PROOF_FRESH - 1000
+  await from(e, me, berk, 'orda mısın')
+  expect(texts(e, berk)).toEqual(['selam'])
+  expect(e.requests()).toEqual([])
+  // Read again, still there: it comes in.
+  expect(e.checkBio(berk.id.pk, proto.bioCode(berk.id.pk, 950))).toBe(true)
+  expect(texts(e, berk)).toEqual(['selam', 'orda mısın'])
+
+  // My own code taken out: nothing goes out, nothing comes in, until it is back.
+  expect(e.checkOwnBio('no code')).toBe(false)
+  expect(e.snapshot().ownProven).toBe(false)
+  await expect(e.send(berk.id.pk, 'x')).rejects.toThrow('not proven')
+  expect(e.sendBlock(berk.id.pk)).toBe('not proven')
+  await from(e, me, berk, 'hala burda')
+  expect(texts(e, berk)).toEqual(['selam', 'orda mısın'])
+  expect(e.checkOwnBio('bio ' + e.myKickCode())).toBe(true)
+  expect(texts(e, berk)).toEqual(['selam', 'orda mısın', 'hala burda'])
+
+  // Their code taken out: unproven again, nothing goes to them until it is back.
+  expect(e.checkBio(berk.id.pk, 'just berk')).toBe(false)
+  expect(e.contact(berk.id.pk).kickVerified).toBe(false)
+  expect(e.sendBlock(berk.id.pk)).toBe('peer not proven')
+  await expect(e.send(berk.id.pk, 'x')).rejects.toThrow('peer not proven')
+  await from(e, me, berk, 'kod gitti')
+  expect(texts(e, berk)).toEqual(['selam', 'orda mısın', 'hala burda'])
+  expect(e.requests()).toEqual([])
+  expect(e.checkBio(berk.id.pk, proto.bioCode(berk.id.pk, 950))).toBe(true)
+  expect(texts(e, berk)).toEqual(['selam', 'orda mısın', 'hala burda', 'kod gitti'])
+  expect((await e.send(berk.id.pk, 'tamam')).status).toBe('sent')
+})
+
+test('unproven, nothing is sent or let in', async () => {
+  const { e, me } = await linkedEngine()
+  const ali = friend(e, 951, 'ali')
+  e.state.ownProvenAt = 0
+  // Never read: a contact's message waits, nothing goes.
+  await from(e, me, ali, 'selam')
+  expect(texts(e, ali)).toEqual([])
+  await expect(e.send(ali.id.pk, 'selam')).rejects.toThrow('not proven')
+  expect(e.pool.published).toEqual([])
+  expect(e.checkOwnBio('just a streamer')).toBe(false)
+  expect(texts(e, ali)).toEqual([])
+  expect(e.checkOwnBio('just a streamer ' + e.myKickCode().toUpperCase())).toBe(true)
+  expect(texts(e, ali)).toEqual(['selam'])
+})
+
+test('"nobody new" keeps what contacts wrote while their proof is read again', async () => {
+  const { e, me } = await linkedEngine()
+  const ali = friend(e, 952, 'ali')
+  e.state.contacts[ali.id.pk].kickVerifiedAt = Date.now() - PROOF_FRESH - 1000
+  const s = person(953, 'stranger')
+  e.rememberStranger(s.id.pk, { kickId: 953, kickName: 'stranger', devices: [s.dev.pk], directoryAt: 1, verified: false, keyChanged: false })
+  e.deliver(s.id.pk, { id: 'a'.repeat(64), text: 'hi', createdAt: now() }, false)
+  await from(e, me, ali, 'bekle')
+  expect(Object.keys(e.state.requests).sort()).toEqual([ali.id.pk, s.id.pk].sort())
+  e.setSettings({ policy: 'nobody' })
+  expect(Object.keys(e.state.requests)).toEqual([ali.id.pk])
+  // A contact still waits under "nobody new" (a stranger is dropped).
+  await from(e, me, ali, 'hala')
+  expect(e.state.requests[ali.id.pk].map((m) => m.text)).toEqual(['bekle', 'hala'])
+  expect(e.checkBio(ali.id.pk, proto.bioCode(ali.id.pk, 952))).toBe(true)
+  expect(texts(e, ali)).toEqual(['bekle', 'hala'])
+})
+
+test('a stranger proven by the bio is a request, told once', async () => {
+  const { e, me, changes } = await linkedEngine()
+  const s = person(954, 'cem')
+  e.pool = fakePool([s.dir()])
+  await from(e, me, s, 'merhaba')
+  await from(e, me, s, 'naber')
+  expect(e.requests()).toEqual([])
+  expect(changes.filter((w) => w && w.type === 'request' && w.proven)).toEqual([])
+  expect(e.checkBio(s.id.pk, proto.bioCode(s.id.pk, 954))).toBe(true)
+  expect(e.checkBio(s.id.pk, proto.bioCode(s.id.pk, 954))).toBe(true)
+  expect(changes.filter((w) => w && w.type === 'request' && w.proven)).toEqual([{ type: 'request', peer: s.id.pk, proven: true }])
+  expect(e.requests()[0].messages.map((m) => m.text)).toEqual(['merhaba', 'naber'])
+  // Someone else claiming Cem's account: held as a stranger too, the pin stays Cem's.
+  const fake = person(954, 'cem')
+  e.pool = fakePool([fake.dir()])
+  await from(e, me, fake, 'ben cem')
+  expect(e.state.pins[954]).toBe(s.id.pk)
+  expect(e.requests().length).toBe(1)
+})
+
+test('another Kick account must prove itself again', async () => {
+  const { e } = await linkedEngine()
+  e.state.linked = null
+  e.createIdentity({ id: 1, name: 'me_here' })
+  e.state.ownProvenAt = Date.now()
+  e.createIdentity({ id: 1, name: 'me_here' })
+  expect(e.ownProven()).toBe(true)
+  e.createIdentity({ id: 2, name: 'someone_else' })
+  expect(e.ownProven()).toBe(false)
 })

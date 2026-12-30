@@ -1822,6 +1822,13 @@
     <string name="secure_presence">Zeigen, wenn ich online bin</string>
     <string name="secure_presence_desc">Wird nur in einem geöffneten Chat in kleinen verschlüsselten Paketen geteilt. Wenn aus, siehst du den Status anderer auch nicht.</string>
     <string name="secure_bio_copied">Code kopiert</string>
+    <string name="secure_kick_unproven_found">\@%1$s nutzt KCIKTV, hat das Konto aber nicht bestätigt (kein Code in der Kick-Bio)</string>
+    <string name="secure_own_unproven_desc">Solange dieser Code nicht in deiner Kick-Bio steht (und dort bleibt), kannst du keine verschlüsselten Nachrichten senden oder empfangen, und niemand kann dich finden.</string>
+    <string name="secure_bio_check">Erneut prüfen</string>
+    <string name="secure_bio_check_failed">Deine Kick-Bio konnte nicht gelesen werden. Versuche es gleich noch einmal.</string>
+    <string name="secure_own_unproven_bar">Bestätige zuerst dein Konto: Solange dein Code nicht in deiner Kick-Bio steht, kannst du keine verschlüsselten Nachrichten senden oder empfangen.</string>
+    <string name="secure_own_prove">Konto bestätigen</string>
+    <string name="secure_peer_unproven_bar">Die Kick-Bio von @%1$s enthält den KCIKTV-Code nicht; du kannst erst schreiben, wenn er wieder dort steht.</string>
     <string name="secure_read_receipts">Lesebestätigungen</string>
     <string name="secure_read_receipts_desc">Andere sehen, wann du ihre Nachrichten gelesen hast. Wenn aus, siehst du ihre auch nicht; \"zugestellt\" wird weiter angezeigt.</string>
     <string name="secure_key_export">Schlüssel exportieren</string>

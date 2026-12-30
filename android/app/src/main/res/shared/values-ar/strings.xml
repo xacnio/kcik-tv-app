@@ -1822,6 +1822,13 @@
     <string name="secure_presence">إظهار عندما أكون متصلًا</string>
     <string name="secure_presence_desc">تتم المشاركة فقط داخل محادثة مفتوحة وبحزم صغيرة مشفرة. عند الإيقاف لن ترى حالة الآخرين أيضًا.</string>
     <string name="secure_bio_copied">تم نسخ الرمز</string>
+    <string name="secure_kick_unproven_found">\@%1$s يستخدم KCIKTV لكنه لم يثبت حسابه (لا يوجد رمز في نبذته على Kick)</string>
+    <string name="secure_own_unproven_desc">ما لم يكن هذا الرمز في نبذتك على Kick (ويبقى فيها)، لا يمكنك إرسال الرسائل المشفرة أو استلامها، ولا يمكن لأحد العثور عليك.</string>
+    <string name="secure_bio_check">تحقق مرة أخرى</string>
+    <string name="secure_bio_check_failed">تعذرت قراءة نبذتك على Kick. حاول مرة أخرى بعد قليل.</string>
+    <string name="secure_own_unproven_bar">أثبت حسابك أولًا: ما لم يكن رمزك في نبذتك على Kick، لا يمكنك إرسال الرسائل المشفرة أو استلامها.</string>
+    <string name="secure_own_prove">أثبت حسابك</string>
+    <string name="secure_peer_unproven_bar">نبذة @%1$s على Kick لا تحتوي على رمز KCIKTV الخاص به؛ لا يمكنك مراسلته حتى يعود الرمز.</string>
     <string name="secure_read_receipts">إيصالات القراءة</string>
     <string name="secure_read_receipts_desc">يرى الآخرون متى قرأت رسائلهم. عند الإيقاف لن ترى إيصالاتهم أيضًا؛ ويظل \"تم التسليم\" ظاهرًا.</string>
     <string name="secure_key_export">تصدير المفتاح</string>

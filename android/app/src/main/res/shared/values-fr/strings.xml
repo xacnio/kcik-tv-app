@@ -1822,6 +1822,13 @@
     <string name="secure_presence">Montrer quand je suis en ligne</string>
     <string name="secure_presence_desc">Partagé uniquement dans une conversation ouverte, en petits paquets chiffrés. Désactivé, tu ne vois pas non plus celui des autres.</string>
     <string name="secure_bio_copied">Code copié</string>
+    <string name="secure_kick_unproven_found">\@%1$s utilise KCIKTV mais n\'a pas prouvé son compte (aucun code dans sa bio Kick)</string>
+    <string name="secure_own_unproven_desc">Tant que ce code n\'est pas dans ta bio Kick (et qu\'il y reste), tu ne peux ni envoyer ni recevoir de messages chiffrés, et personne ne peut te trouver.</string>
+    <string name="secure_bio_check">Vérifier à nouveau</string>
+    <string name="secure_bio_check_failed">Impossible de lire ta bio Kick. Réessaie dans un instant.</string>
+    <string name="secure_own_unproven_bar">Prouve d\'abord ton compte : tant que ton code n\'est pas dans ta bio Kick, tu ne peux ni envoyer ni recevoir de messages chiffrés.</string>
+    <string name="secure_own_prove">Prouver ton compte</string>
+    <string name="secure_peer_unproven_bar">La bio Kick de @%1$s ne contient pas son code KCIKTV ; tu ne peux pas lui écrire tant qu\'il n\'est pas revenu.</string>
     <string name="secure_read_receipts">Confirmations de lecture</string>
     <string name="secure_read_receipts_desc">Les autres voient quand tu lis leurs messages. Désactivé, tu ne vois pas non plus les leurs ; « distribué » reste affiché.</string>
     <string name="secure_key_export">Exporter la clé</string>

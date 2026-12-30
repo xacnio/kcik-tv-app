@@ -14,7 +14,7 @@ use gpui::{
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::switch::Switch;
-use kciktv_messenger::{ContactInfo, ConversationInfo, Message, MessageStatus, WritePolicy};
+use kciktv_messenger::{ContactInfo, ConversationInfo, Message, MessageStatus, MessengerError, WritePolicy};
 
 /// Pixels per QR module on screen (phone cameras want them big and sharp).
 const QR_MODULE: f32 = 6.;
@@ -807,6 +807,11 @@ impl ChatsPage {
                     .composer
                     .update(cx, |i, cx| i.set_value("", window, cx));
             }
+            Err(MessengerError::NotProven) => self.sec.send_error = Some(t("secure_proof_own_bar")),
+            Err(MessengerError::PeerNotProven) => {
+                let name = secure::contact(&peer).map(|c| c.kick_name).unwrap_or_default();
+                self.sec.send_error = Some(tf("secure_proof_peer_bar", &[&name]))
+            }
             Err(_) => self.sec.send_error = Some(t("secure_send_failed")),
         }
         cx.notify();
@@ -844,6 +849,9 @@ impl ChatsPage {
                     Some(Lookup::NotFound(name)) => {
                         page.add_error = Some(tf("secure_not_found", &[&name]))
                     }
+                    Some(Lookup::NotProven(name)) => {
+                        page.add_error = Some(tf("secure_proof_not_proven", &[&name]))
+                    }
                     Some(Lookup::NoUser) => page.add_error = Some(t("secure_user_not_found")),
                     Some(Lookup::Off) | None => page.add_error = Some(t("secure_open_failed")),
                 }
@@ -878,6 +886,9 @@ impl ChatsPage {
                     }
                     Some(Lookup::NotFound(name)) => {
                         page.sec.find_error = Some(tf("secure_not_found", &[&name]))
+                    }
+                    Some(Lookup::NotProven(name)) => {
+                        page.sec.find_error = Some(tf("secure_proof_not_proven", &[&name]))
                     }
                     Some(Lookup::NoUser) => page.sec.find_error = Some(t("secure_user_not_found")),
                     Some(Lookup::Off) | None => page.sec.find_error = Some(t("secure_open_failed")),
@@ -1383,18 +1394,20 @@ impl ChatsPage {
             };
             let copied = self.sec.copied == Some("bio");
             let copy_code = code.clone();
-            cards.push(
+            // Without the code in the bio nothing goes out or comes in: this card first, saying so.
+            let unproven = present == Some(false);
+            let bio_card =
                 card()
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(theme::S2))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .child(card_title("badge-check", t("secure_bio_title"))),
-                            )
+                            .child(div().flex_1().child(if unproven {
+                                card_title("shield-alert", t("secure_proof_own_title"))
+                            } else {
+                                card_title("badge-check", t("secure_bio_title"))
+                            }))
                             .child(status)
                             .child(
                                 kit::refresh_button("secure-bio-refresh", busy)
@@ -1402,7 +1415,7 @@ impl ChatsPage {
                                     .on_click(|_, _, _| secure::refresh_own_bio()),
                             ),
                     )
-                    .child(paragraph(t("secure_bio_desc")))
+                    .child(paragraph(if unproven { t("secure_proof_own_desc") } else { t("secure_bio_desc") }))
                     .child(
                         div()
                             .px(px(theme::S3))
@@ -1449,10 +1462,24 @@ impl ChatsPage {
                                     t("secure_bio_edit"),
                                 )
                                 .on_click(|_, _, cx| cx.open_url(secure::profile_settings_url())),
-                            ),
+                            )
+                            .when(unproven, |d| {
+                                d.child(
+                                    widgets::primary_button_icon(
+                                        "secure-bio-check",
+                                        Some("refresh-cw"),
+                                        t("secure_proof_check"),
+                                    )
+                                    .on_click(|_, _, _| secure::refresh_own_bio()),
+                                )
+                            }),
                     )
-                    .into_any_element(),
-            );
+                    .into_any_element();
+            if unproven {
+                cards.insert(0, bio_card);
+            } else {
+                cards.push(bio_card);
+            }
         }
 
         cards.push(
@@ -2281,8 +2308,54 @@ impl ChatsPage {
                     .child(input)
                     .child(send),
             );
+        // Either account unproven by its Kick bio: read-only, with a way to read the bio again.
+        let unproven = if !secure::own_proven() {
+            Some((t("secure_proof_own_bar"), None))
+        } else if !contact.kick_verified {
+            Some((tf("secure_proof_peer_bar", &[&name]), Some(peer.to_string())))
+        } else {
+            None
+        };
         // Blocked: no box, a way to unblock instead.
-        let composer: AnyElement = if prefs.blocked {
+        let composer: AnyElement = if let Some((text, peer_check)) = unproven.filter(|_| !prefs.blocked) {
+            let checking = peer_check.as_deref().is_some_and(secure::is_checking) || (peer_check.is_none() && secure::own_bio().1);
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(theme::S3))
+                .px(px(theme::S4))
+                .py(px(theme::S3))
+                .border_t_1()
+                .border_color(theme::edge())
+                .child(ui::icon("shield-alert", 16.).text_color(theme::warning()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_sm()
+                        .text_color(theme::muted())
+                        .child(text),
+                )
+                .child(if checking {
+                    widgets::busy_button("secure-proof-check", t("secure_proof_check")).into_any_element()
+                } else {
+                    widgets::button_icon("secure-proof-check", Some("refresh-cw"), t("secure_proof_check"))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            match &peer_check {
+                                Some(p) => secure::check_bio(p, true),
+                                // Mine: the card on the encrypted messages page says where the code goes.
+                                None => {
+                                    secure::refresh_own_bio();
+                                    this.show(Shown::SecureHome, window, cx);
+                                }
+                            }
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                })
+                .into_any_element()
+        } else if prefs.blocked {
             let unblock = peer.to_string();
             div()
                 .flex()
