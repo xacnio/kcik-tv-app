@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 const GITHUB: &str = "https://github.com/xacnio";
 const SPONSOR: &str = "https://github.com/sponsors/xacnio";
-const PRIVACY: &str = "https://github.com/xacnio/kcik-tv-app/blob/master/privacy_policy.md";
+const PRIVACY: &str = "https://xacnio.github.io/kcik-tv-app/#/privacy";
 
 /// (name, licence, link)
 const LICENCES: &[(&str, &str, &str)] = &[
