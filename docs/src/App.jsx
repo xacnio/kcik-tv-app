@@ -798,9 +798,16 @@ const isExtension = (a) => {
   return n.endsWith('.crx') || (n.endsWith('.zip') && /(extension|chrome)/.test(n));
 };
 
-// The newest release that carries a matching asset.
-const findAsset = (releases, match) => {
-  for (const r of releases) {
+// Each app releases under its own tags: Android `v…` (or `android-v…`), desktop `desktop-v…`, the extension
+// `extension-v…`.
+const tagOf = (r) => (r.tag_name || '').trim().toLowerCase();
+const isDesktopTag = (r) => tagOf(r).startsWith('desktop-');
+const isExtensionTag = (r) => tagOf(r).startsWith('extension-');
+const isAndroidTag = (r) => tagOf(r).startsWith('v') || tagOf(r).startsWith('android-');
+
+// The newest release of one app that carries its file.
+const findAsset = (releases, ofApp, match) => {
+  for (const r of releases.filter(ofApp)) {
     const asset = r.assets?.find(match);
     if (asset) return { release: r, asset };
   }
@@ -829,8 +836,39 @@ const MarkdownBody = ({ children }) => (
   </ReactMarkdown>
 );
 
-const PastVersionItem = ({ release }) => {
-  const apk = release.assets?.find(isApk);
+// One tab per app, each with its own releases (see tagOf).
+const PLATFORMS = [
+  {
+    key: 'android',
+    label: 'Android',
+    icon: AndroidLogo,
+    ofApp: isAndroidTag,
+    match: isApk,
+    file: 'APK',
+    none: 'No Android release yet.',
+  },
+  {
+    key: 'desktop',
+    label: 'Desktop',
+    icon: Desktop,
+    ofApp: isDesktopTag,
+    match: isDesktop,
+    file: 'Windows',
+    none: 'No desktop release yet. The first one shows here when it is out.',
+  },
+  {
+    key: 'extension',
+    label: 'Extension',
+    icon: GoogleChromeLogo,
+    ofApp: isExtensionTag,
+    match: isExtension,
+    file: 'Zip',
+    none: 'No extension release yet. The first one shows here when it is out.',
+  },
+];
+
+const PastVersionItem = ({ release, platform }) => {
+  const file = release.assets?.find(platform.match);
   return (
     <details className="group border-t border-white/[0.06] first:border-t-0">
       <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-3.5 [&::-webkit-details-marker]:hidden">
@@ -841,29 +879,84 @@ const PastVersionItem = ({ release }) => {
           </div>
           <div className="mt-0.5 text-[12px] text-muted">
             {formatDate(release.published_at)}
-            {apk && ` · ${formatBytes(apk.size)}`}
+            {file && ` · ${formatBytes(file.size)}`}
           </div>
         </div>
-        {apk && (
+        {file && (
           <a
-            href={apk.browser_download_url}
+            href={file.browser_download_url}
             onClick={(e) => e.stopPropagation()}
             className="btn btn-quiet hidden h-8 px-3 text-[12px] sm:inline-flex"
           >
-            <DownloadSimple size={14} /> APK
+            <DownloadSimple size={14} /> {platform.file}
           </a>
         )}
         <CaretDown size={16} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
       </summary>
       <div className="border-t border-white/[0.06] px-5 py-4">
-        {apk && (
-          <a href={apk.browser_download_url} className="btn btn-quiet mb-4 h-8 px-3 text-[12px] sm:hidden">
-            <DownloadSimple size={14} /> {apk.name}
+        {file && (
+          <a href={file.browser_download_url} className="btn btn-quiet mb-4 h-8 px-3 text-[12px] sm:hidden">
+            <DownloadSimple size={14} /> {file.name}
           </a>
         )}
         {release.body ? <MarkdownBody>{release.body}</MarkdownBody> : <p className="text-sm text-muted">No release notes.</p>}
       </div>
     </details>
+  );
+};
+
+/** Release notes per platform: the newest release with that platform's file, and the ones before it. */
+const ReleaseNotes = ({ releases }) => {
+  const [key, setKey] = useState('android');
+  const platform = PLATFORMS.find((p) => p.key === key);
+  const own = releases.filter(platform.ofApp);
+  const [latest, ...past] = own;
+  return (
+    <Reveal className="mt-14">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-[15px] font-semibold">What&apos;s new</h3>
+        <div className="flex gap-1.5" role="tablist" aria-label="Platform">
+          {PLATFORMS.map(({ key: k, label, icon: Icon }) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={k === key}
+              onClick={() => setKey(k)}
+              className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors ${
+                k === key ? 'bg-white/[0.11] text-white' : 'text-muted hover:bg-white/[0.05] hover:text-white'
+              }`}
+            >
+              <Icon size={14} weight="fill" /> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {latest ? (
+        <>
+          <div className="panel mt-3 max-h-80 overflow-y-auto p-5">
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+              <span className="font-mono text-white">{latest.tag_name}</span>
+              {latest.prerelease && <span className="tag h-5 bg-surface-hi px-2 text-[10.5px] text-muted">Beta</span>}
+              <span>{formatDate(latest.published_at)}</span>
+            </div>
+            {latest.body ? <MarkdownBody>{latest.body}</MarkdownBody> : <p className="text-sm text-muted">No release notes.</p>}
+          </div>
+          {past.length > 0 && (
+            <details className="group/past mt-6">
+              <summary className="flex cursor-pointer list-none items-center gap-2 text-sm text-muted transition-colors hover:text-white [&::-webkit-details-marker]:hidden">
+                Previous {platform.label.toLowerCase()} versions ({past.length})
+                <CaretDown size={15} className="transition-transform group-open/past:rotate-180" />
+              </summary>
+              <div className="panel mt-4 overflow-hidden">
+                {past.map((r) => <PastVersionItem key={r.id} release={r} platform={platform} />)}
+              </div>
+            </details>
+          )}
+        </>
+      ) : (
+        <div className="panel mt-3 p-5 text-sm text-muted">{platform.none}</div>
+      )}
+    </Reveal>
   );
 };
 
@@ -932,11 +1025,9 @@ const DownloadSection = () => {
       });
   }, []);
 
-  const latestRelease = releases[0];
-  const pastReleases = releases.slice(1);
-  const android = findAsset(releases, isApk);
-  const desktop = findAsset(releases, isDesktop);
-  const extension = findAsset(releases, isExtension);
+  const android = findAsset(releases, isAndroidTag, isApk);
+  const desktop = findAsset(releases, isDesktopTag, isDesktop);
+  const extension = findAsset(releases, isExtensionTag, isExtension);
 
   return (
     <section id="download" className="scroll-mt-24 py-24 sm:py-32">
@@ -989,31 +1080,7 @@ const DownloadSection = () => {
         </Reveal>
 
         <div className="mx-auto max-w-4xl">
-          {latestRelease?.body && (
-            <Reveal className="mt-14">
-              <div className="flex items-baseline justify-between gap-4">
-                <h3 className="text-[15px] font-semibold">What&apos;s new</h3>
-                <span className="truncate font-mono text-[12px] text-muted">{latestRelease.tag_name}</span>
-              </div>
-              <div className="panel mt-3 max-h-80 overflow-y-auto p-5">
-                <MarkdownBody>{latestRelease.body}</MarkdownBody>
-              </div>
-            </Reveal>
-          )}
-
-          {pastReleases.length > 0 && (
-            <Reveal className="mt-6">
-              <details className="group/past">
-                <summary className="flex cursor-pointer list-none items-center gap-2 text-sm text-muted transition-colors hover:text-white [&::-webkit-details-marker]:hidden">
-                  Previous versions ({pastReleases.length})
-                  <CaretDown size={15} className="transition-transform group-open/past:rotate-180" />
-                </summary>
-                <div className="panel mt-4 overflow-hidden">
-                  {pastReleases.map((r) => <PastVersionItem key={r.id} release={r} />)}
-                </div>
-              </details>
-            </Reveal>
-          )}
+          {releases.length > 0 && <ReleaseNotes releases={releases} />}
         </div>
       </div>
     </section>

@@ -118,7 +118,8 @@ jobs:
             echo "is_prerelease=false" >> $GITHUB_OUTPUT
           fi
 
-          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          # Android tags only (v…): the desktop app and the extension release under desktop-v… and extension-v….
+          PREV_TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo "")
           if [ -n "$PREV_TAG" ]; then
             CHANGES=$(git log --pretty=format:"- %s" "$PREV_TAG"..HEAD)
           else

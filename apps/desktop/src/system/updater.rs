@@ -51,10 +51,22 @@ pub struct Asset {
     pub digest: Option<String>,
 }
 
+/// The tag prefix of desktop releases. Android (`v…`) and the extension (`extension-v…`) release under their own.
+pub const TAG_PREFIX: &str = "desktop-";
+
 impl Release {
-    /// `v2.4.6-beta-4d98436` → `2.4.6-beta-4d98436`.
+    /// A desktop release (`desktop-v0.2.0`), not an Android or extension one.
+    pub fn is_desktop(&self) -> bool {
+        let tag = self.tag_name.trim();
+        tag.get(..TAG_PREFIX.len())
+            .is_some_and(|p| p.eq_ignore_ascii_case(TAG_PREFIX))
+    }
+
+    /// `desktop-v0.2.0-beta` → `0.2.0-beta`; `v2.4.6-beta-4d98436` → `2.4.6-beta-4d98436`.
     pub fn version(&self) -> &str {
-        self.tag_name.trim().trim_start_matches(['v', 'V'])
+        let tag = self.tag_name.trim();
+        let tag = if self.is_desktop() { &tag[TAG_PREFIX.len()..] } else { tag };
+        tag.trim_start_matches(['v', 'V'])
     }
 
     /// The Windows desktop build (`KCIKTV_…x64….zip`), if this release has one.
@@ -275,7 +287,8 @@ pub fn check(cx: &mut App) {
             s.checked_at = Some(Instant::now());
             match result {
                 Some(Ok(mut releases)) => {
-                    releases.retain(|r| !r.draft);
+                    // Only desktop releases: the Android and extension ones have tags of their own.
+                    releases.retain(|r| !r.draft && r.is_desktop());
                     releases.sort_by(|a, b| b.published_at.cmp(&a.published_at));
                     let beta = beta_channel();
                     let on_channel: Vec<&Release> =
@@ -896,5 +909,14 @@ mod tests {
             "KCIKTV_2.4.6_windows_x64.zip"
         );
         assert_eq!(safe_name("a/b:c.zip"), "abc.zip");
+        let tagged = |tag: &str| Release {
+            tag_name: tag.into(),
+            ..Default::default()
+        };
+        assert!(tagged("desktop-v0.2.0").is_desktop());
+        assert!(tagged("Desktop-v0.2.0-beta").is_desktop());
+        assert_eq!(tagged("desktop-v0.2.0-beta").version(), "0.2.0-beta");
+        assert!(!tagged("v2.4.6-beta-4d98436").is_desktop());
+        assert!(!tagged("extension-v0.2.0").is_desktop());
     }
 }

@@ -11,13 +11,22 @@ class UpdateRepository {
     private val owner = "Xacnio"
     private val repo = "kcik-tv-app"
 
+    /**
+     * Android releases only. The desktop app and the extension release under tags of their own
+     * (`desktop-v…`, `extension-v…`); Android keeps `v…` (or `android-v…`).
+     */
+    private fun isAndroid(release: GithubRelease): Boolean {
+        val tag = release.tagName.trim().lowercase()
+        return tag.startsWith("v") || tag.startsWith("android-")
+    }
+
     suspend fun getLatestRelease(channel: String): Result<GithubRelease?> = withContext(Dispatchers.IO) {
         try {
             // Default page size (30) is enough to find the latest release.
             val response = githubService.getReleases(owner, repo)
             
             if (response.isSuccessful) {
-                var releases = response.body() ?: emptyList()
+                var releases = (response.body() ?: emptyList()).filter(::isAndroid)
                 
                 releases = releases.sortedByDescending { it.publishedAt }
 
@@ -40,7 +49,7 @@ class UpdateRepository {
         try {
             val response = githubService.getReleases(owner, repo)
             if (response.isSuccessful) {
-                Result.success(response.body())
+                Result.success(response.body()?.filter(::isAndroid))
             } else {
                 Result.failure(Exception("API error: ${response.code()}"))
             }

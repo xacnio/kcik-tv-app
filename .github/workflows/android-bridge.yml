@@ -1,0 +1,67 @@
+name: Android bridge APK
+
+# The desktop app and the extension release under tags of their own (desktop-v…, extension-v…), Android under v….
+# Android builds from before that split take the newest release of the repository as their update, whatever its tag.
+# So every desktop and extension release also carries the newest Android APK: an old Android build that finds it
+# updates to a build that tells the tags apart, and does not see these releases again. The site and the desktop
+# updater go by the tag, so they ignore this APK.
+#
+# Runs when such a release is created (drafts too: create it as a draft, then publish, so it never goes out without
+# the APK) or published. A release made by a workflow with GITHUB_TOKEN starts no other workflow: run this one by
+# hand then (Actions > Android bridge APK > Run workflow, with the tag).
+
+on:
+  release:
+    types: [created, published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'A desktop-v… or extension-v… release tag'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  bridge:
+    name: Attach the Android APK
+    runs-on: ubuntu-latest
+    if: >-
+      startsWith(github.event.release.tag_name || inputs.tag, 'desktop-') ||
+      startsWith(github.event.release.tag_name || inputs.tag, 'extension-')
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find the newest Android release
+        id: android
+        run: |
+          ANDROID_TAG=$(gh release list --limit 100 --exclude-drafts --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | test("^(v|android-v)[0-9]"))] | sort_by(.publishedAt) | last | .tagName // empty')
+          if [ -z "$ANDROID_TAG" ]; then
+            echo "::error::No Android release found."
+            exit 1
+          fi
+          # The bridge has to lead to a build that tells the tags apart, or old builds would keep finding this release.
+          git fetch --tags --force
+          if ! git show "$ANDROID_TAG:android/app/src/main/java/dev/xacnio/kciktv/shared/data/repository/UpdateRepository.kt" \
+            | grep -q 'isAndroid'; then
+            echo "::error::$ANDROID_TAG does not tell the release tags apart yet. Release an Android build that does first."
+            exit 1
+          fi
+          echo "tag=$ANDROID_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Attach its APK
+        env:
+          ANDROID_TAG: ${{ steps.android.outputs.tag }}
+        run: |
+          mkdir -p bridge
+          gh release download "$ANDROID_TAG" --pattern '*.apk' --dir bridge
+          gh release upload "$TAG" bridge/*.apk --clobber
+          echo "Attached $(ls bridge) from $ANDROID_TAG to $TAG"
