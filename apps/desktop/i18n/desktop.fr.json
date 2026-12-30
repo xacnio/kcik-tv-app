@@ -650,7 +650,7 @@
   "settings_go_live": "Notifications de début de direct",
   "settings_go_live_hint": "Une notification Windows quand une chaîne suivie passe en direct (vérifié toutes les 2 minutes une fois connecté). Un clic ouvre le direct.",
   "about_links_title": "Liens kciktv://",
-  "about_links_desc": "Permet aux liens comme kciktv://xqc et aux clics sur les notifications de direct d'ouvrir cette application, même fermée. Enregistré pour votre utilisateur Windows uniquement ; aucun droit administrateur requis.",
+  "about_links_desc": "Permet aux liens comme kciktv://eddie et aux clics sur les notifications de direct d'ouvrir cette application, même fermée. Enregistré pour votre utilisateur Windows uniquement ; aucun droit administrateur requis.",
   "about_links_on": "Les liens kciktv:// ouvrent cette application",
   "about_links_other": "Les liens kciktv:// ouvrent une autre copie de KCIKTV",
   "about_links_off": "Les liens kciktv:// ne sont pas configurés",

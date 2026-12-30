@@ -108,25 +108,25 @@ mod tests {
     #[test]
     fn web_clip_decodes() {
         let json = r#"{"data":{"category":{"id":15,"name":"Just Chatting","slug":"just-chatting"},
-            "channel":{"id":668,"is_verified":true,"profile_picture":"https://p","slug":"xqc","username":"xQc"},
+            "channel":{"id":668,"is_verified":true,"profile_picture":"https://p","slug":"eddie","username":"Eddie"},
             "duration":30,"id":"clip_01H8","playback_url":"https://clips.kick.com/x/playlist.m3u8",
             "thumbnail_url":"https://clips.kick.com/x/thumbnail.png","title":"soda","views_count":357338,
             "video":{"id":"01a2","offset":4390}}}"#;
         let clip = serde_json::from_str::<WebClipResponse>(json).unwrap().data.unwrap();
         assert_eq!(clip.playback_url(), Some("https://clips.kick.com/x/playlist.m3u8"));
         assert_eq!(clip.view_count(), 357338);
-        assert_eq!(clip.channel.unwrap().username.as_deref(), Some("xQc"));
+        assert_eq!(clip.channel.unwrap().username.as_deref(), Some("Eddie"));
     }
 
     #[test]
     fn clip_play_decodes() {
         let json = r#"{"clip":{"id":"clip_01H8","channel_id":668,"title":"soda","clip_url":"https://c/x.m3u8",
             "video_url":"","duration":30,"started_at":"2023-08-17T06:05:29Z",
-            "channel":{"id":668,"username":"xQc","slug":"xqc","profile_picture":"https://p"}}}"#;
+            "channel":{"id":668,"username":"Eddie","slug":"eddie","profile_picture":"https://p"}}}"#;
         let reply: ClipPlayResponse = serde_json::from_str(json).unwrap();
         let clip = reply.clip.unwrap();
         assert_eq!(clip.id, "clip_01H8");
         assert_eq!(clip.playback_url(), Some("https://c/x.m3u8"));
-        assert_eq!(clip.channel.unwrap().slug.as_deref(), Some("xqc"));
+        assert_eq!(clip.channel.unwrap().slug.as_deref(), Some("eddie"));
     }
 }

@@ -436,7 +436,7 @@ impl ChannelPage {
             .filter_map(|(i, ((site, base, icon), handle))| {
                 let handle = handle.as_deref()?.trim();
                 let url = social_url(handle, base)?;
-                // A pasted URL or path ("xqcow1/", "channel/UC…") shows as its last part, or the site's name.
+                // A pasted URL or path ("eddie/", "channel/UC…") shows as its last part, or the site's name.
                 let shown = handle
                     .trim_end_matches('/')
                     .rsplit('/')

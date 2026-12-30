@@ -55,7 +55,7 @@ async fn main() {
         Some(s) => s,
         None => {
             let top = json("https://web.kick.com/api/v1/livestreams?limit=1&sort=viewer_count_desc").await;
-            top["data"]["livestreams"][0]["channel"]["slug"].as_str().unwrap_or("xqc").to_string()
+            top["data"]["livestreams"][0]["channel"]["slug"].as_str().unwrap_or("eddie").to_string()
         }
     };
     let channel = json(&format!("https://kick.com/api/v2/channels/{slug}")).await;

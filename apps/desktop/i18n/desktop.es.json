@@ -650,7 +650,7 @@
   "settings_go_live": "Avisos de inicio de directo",
   "settings_go_live_hint": "Una notificación de Windows cuando un canal que sigues empieza un directo (se comprueba cada 2 minutos con la sesión iniciada). Al pulsarla se abre el directo.",
   "about_links_title": "Enlaces kciktv://",
-  "about_links_desc": "Permite que enlaces como kciktv://xqc y los clics en los avisos de directo abran esta app aunque esté cerrada. Se guarda solo para tu usuario de Windows; no hacen falta permisos de administrador.",
+  "about_links_desc": "Permite que enlaces como kciktv://eddie y los clics en los avisos de directo abran esta app aunque esté cerrada. Se guarda solo para tu usuario de Windows; no hacen falta permisos de administrador.",
   "about_links_on": "Los enlaces kciktv:// abren esta app",
   "about_links_other": "Los enlaces kciktv:// abren otra copia de KCIKTV",
   "about_links_off": "Los enlaces kciktv:// no están configurados",

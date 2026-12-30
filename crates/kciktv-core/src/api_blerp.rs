@@ -2755,9 +2755,9 @@ mod tests {
 
     #[test]
     fn bodies() {
-        let page: serde_json::Value = serde_json::from_str(&page_body("xqc")).unwrap();
+        let page: serde_json::Value = serde_json::from_str(&page_body("eddie")).unwrap();
         assert_eq!(page["operationName"], "viewerBrowserExtension");
-        assert_eq!(page["variables"]["kickUsername"], "xqc");
+        assert_eq!(page["variables"]["kickUsername"], "eddie");
         assert!(page["query"].as_str().unwrap().contains("currentStreamerPage(kickUsername: $kickUsername)"));
         let earn: serde_json::Value = serde_json::from_str(&earn_body("65ab")).unwrap();
         assert_eq!(earn["operationName"], "earnSomeSnoots");

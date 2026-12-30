@@ -764,8 +764,8 @@ mod tests {
     #[test]
     fn critical_scope_proxies_only_geo_blocked_paths() {
         let s = ProxySettings { enabled: true, host: "1.2.3.4".into(), port: 1080, ..Default::default() };
-        assert!(s.applies_to(&url::Url::parse("https://kick.com/api/v2/channels/xqc").unwrap()));
-        assert!(!s.applies_to(&url::Url::parse("https://kick.com/emotes/xqc").unwrap()));
+        assert!(s.applies_to(&url::Url::parse("https://kick.com/api/v2/channels/eddie").unwrap()));
+        assert!(!s.applies_to(&url::Url::parse("https://kick.com/emotes/eddie").unwrap()));
         assert!(!s.applies_to(&url::Url::parse("https://example.com/api/v2/channels/x").unwrap()));
         assert!(!s.applies_to(&url::Url::parse("https://kick.com/api/v1/subcategories/slots").unwrap()));
         assert!(!s.applies_to(&url::Url::parse("https://kick.com/api/v1/livestreams").unwrap()));

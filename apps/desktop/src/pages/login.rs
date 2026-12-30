@@ -297,7 +297,7 @@ impl LoginPage {
                     let follow = http
                         .send(
                             Endpoint::FollowChannel {
-                                slug: "xqc".into(),
+                                slug: "eddie".into(),
                                 token: token.clone(),
                             }
                             .request(),
@@ -313,7 +313,7 @@ impl LoginPage {
                     );
                     let bridged = webview::kasada_fetch(
                         "POST",
-                        "https://kick.com/api/v2/channels/xqc/follow",
+                        "https://kick.com/api/v2/channels/eddie/follow",
                         vec![
                             ("Authorization".into(), token.clone()),
                             ("Accept".into(), "application/json".into()),
@@ -331,7 +331,7 @@ impl LoginPage {
                     let clip = http
                         .send(
                             Endpoint::CreateClipDraft {
-                                slug: "xqc".into(),
+                                slug: "eddie".into(),
                                 token,
                                 body: r#"{"duration":180}"#.into(),
                             }

@@ -650,7 +650,7 @@
   "settings_go_live": "Yayın başladı bildirimleri",
   "settings_go_live_hint": "Takip ettiğiniz bir kanal yayına başladığında Windows bildirimi (oturum açıkken 2 dakikada bir kontrol edilir). Bildirime tıklamak yayını açar.",
   "about_links_title": "kciktv:// bağlantıları",
-  "about_links_desc": "kciktv://xqc gibi bağlantıların ve yayın bildirimlerine tıklamaların, uygulama kapalıyken bile bu uygulamayı açmasını sağlar. Yalnızca Windows kullanıcınız için kaydedilir; yönetici izni gerekmez.",
+  "about_links_desc": "kciktv://eddie gibi bağlantıların ve yayın bildirimlerine tıklamaların, uygulama kapalıyken bile bu uygulamayı açmasını sağlar. Yalnızca Windows kullanıcınız için kaydedilir; yönetici izni gerekmez.",
   "about_links_on": "kciktv:// bağlantıları bu uygulamayı açıyor",
   "about_links_other": "kciktv:// bağlantıları başka bir KCIKTV kopyasını açıyor",
   "about_links_off": "kciktv:// bağlantıları ayarlanmamış",

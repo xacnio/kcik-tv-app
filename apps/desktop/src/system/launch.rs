@@ -39,8 +39,8 @@ pub fn from_args(args: &[String]) -> Option<Launch> {
         .and_then(|a| parse(a))
 }
 
-/// `xqc`, `kick.com/xqc`, `https://kick.com/xqc/videos/<uuid>?t=90`, `kick.com/xqc/clips/<id>`,
-/// `kick.com/xqc?clip=<id>`, `kick.com/category/<slug>`, `kciktv://xqc`, … Anything else is `None`.
+/// `eddie`, `kick.com/eddie`, `https://kick.com/eddie/videos/<uuid>?t=90`, `kick.com/eddie/clips/<id>`,
+/// `kick.com/eddie?clip=<id>`, `kick.com/category/<slug>`, `kciktv://eddie`, … Anything else is `None`.
 pub fn parse(input: &str) -> Option<Launch> {
     let s = input.trim().trim_matches('"');
     if s.is_empty() {
@@ -580,25 +580,25 @@ mod tests {
             parse("kciktv-notify://chats/secure/not-an-id"),
             Some(Launch::Chats(Goal::SecureHome))
         );
-        assert_eq!(parse("kciktv-notify://xqc"), watch("xqc"));
+        assert_eq!(parse("kciktv-notify://eddie"), watch("eddie"));
         let args: Vec<String> = vec![Goal::Mentions.link(), "--single-instance".into()];
         assert_eq!(from_args(&args), Some(Launch::Chats(Goal::Mentions)));
     }
 
     #[test]
     fn channels() {
-        assert_eq!(parse("xqc"), watch("xqc"));
-        assert_eq!(parse("XQC"), watch("xqc"));
-        assert_eq!(parse("https://kick.com/xqc"), watch("xqc"));
-        assert_eq!(parse("https://www.kick.com/xqc/"), watch("xqc"));
-        assert_eq!(parse("kick.com/xqc?ref=share"), watch("xqc"));
-        assert_eq!(parse("kciktv://xqc"), watch("xqc"));
-        assert_eq!(parse("kciktv://xqc/"), watch("xqc"));
+        assert_eq!(parse("eddie"), watch("eddie"));
+        assert_eq!(parse("EDDIE"), watch("eddie"));
+        assert_eq!(parse("https://kick.com/eddie"), watch("eddie"));
+        assert_eq!(parse("https://www.kick.com/eddie/"), watch("eddie"));
+        assert_eq!(parse("kick.com/eddie?ref=share"), watch("eddie"));
+        assert_eq!(parse("kciktv://eddie"), watch("eddie"));
+        assert_eq!(parse("kciktv://eddie/"), watch("eddie"));
         assert_eq!(
-            parse("https://kick.com/xqc/about"),
-            Some(Launch::Route(Route::Channel { slug: "xqc".into() }))
+            parse("https://kick.com/eddie/about"),
+            Some(Launch::Route(Route::Channel { slug: "eddie".into() }))
         );
-        assert_eq!(parse("https://example.com/xqc"), None);
+        assert_eq!(parse("https://example.com/eddie"), None);
         assert_eq!(parse("not a channel"), None);
         assert_eq!(parse("https://kick.com"), Some(Launch::Focus));
         assert_eq!(parse("kciktv://"), Some(Launch::Focus));
@@ -614,15 +614,15 @@ mod tests {
             })))
         };
         assert_eq!(
-            parse(&format!("https://kick.com/xqc/videos/{uuid}")),
-            video("xqc")
+            parse(&format!("https://kick.com/eddie/videos/{uuid}")),
+            video("eddie")
         );
         assert_eq!(parse(&format!("https://kick.com/videos/{uuid}")), video(""));
         assert_eq!(
-            parse(&format!("https://kick.com/xqc/videos/{uuid}?t=1h2m3s")),
+            parse(&format!("https://kick.com/eddie/videos/{uuid}?t=1h2m3s")),
             Some(Launch::VodAt {
                 uuid: uuid.into(),
-                channel_slug: "xqc".into(),
+                channel_slug: "eddie".into(),
                 seconds: 3723.
             })
         );
@@ -632,10 +632,10 @@ mod tests {
                 channel_slug: channel.into(),
             })))
         };
-        assert_eq!(parse("https://kick.com/xqc/clips/clip_01ABC"), clip("xqc"));
+        assert_eq!(parse("https://kick.com/eddie/clips/clip_01ABC"), clip("eddie"));
         assert_eq!(parse("https://kick.com/clips/clip_01ABC"), clip(""));
-        assert_eq!(parse("https://kick.com/xqc?clip=clip_01ABC"), clip("xqc"));
-        assert_eq!(parse("kciktv://xqc?clip=clip_01ABC"), clip("xqc"));
+        assert_eq!(parse("https://kick.com/eddie?clip=clip_01ABC"), clip("eddie"));
+        assert_eq!(parse("kciktv://eddie?clip=clip_01ABC"), clip("eddie"));
     }
 
     #[test]
@@ -661,7 +661,7 @@ mod tests {
     #[test]
     fn command_lines() {
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(from_args(&args(&["xqc"])), watch("xqc"));
+        assert_eq!(from_args(&args(&["eddie"])), watch("eddie"));
         assert_eq!(from_args(&args(&["--lang", "tr"])), None);
         assert_eq!(
             from_args(&args(&["--route", "drops"])),

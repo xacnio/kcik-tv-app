@@ -510,7 +510,7 @@
     <string name="clip_url_missing">Clip-URL fehlt</string>
 
     <!-- Search -->
-    <string name="search_channel_hint">Kanalname eingeben (z.B. xqc)</string>
+    <string name="search_channel_hint">Kanalname eingeben (z.B. eddie)</string>
     <string name="search_no_result">Kanal nicht gefunden</string>
     <string name="search_channels">Kanal suchen…</string>
     <string name="recent_searches">Letzte Suchen</string>

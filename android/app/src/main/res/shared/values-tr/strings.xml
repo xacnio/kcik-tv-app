@@ -510,7 +510,7 @@
     <string name="clip_url_missing">Klip bağlantısı eksik</string>
 
     <!-- Search -->
-    <string name="search_channel_hint">Kanal adı girin (örn: xqc)</string>
+    <string name="search_channel_hint">Kanal adı girin (örn: eddie)</string>
     <string name="search_no_result">Kanal bulunamadı</string>
     <string name="search_channels">Kanal ara…</string>
     <string name="recent_searches">Son Aramalar</string>

@@ -176,29 +176,29 @@ mod tests {
             Some("https://example.com/a")
         );
         assert_eq!(
-            link_in("kick.com/xqc").as_deref(),
-            Some("https://kick.com/xqc")
+            link_in("kick.com/eddie").as_deref(),
+            Some("https://kick.com/eddie")
         );
         assert_eq!(link_in("hello"), None);
         assert_eq!(link_in("https://x"), None);
         assert_eq!(host("https://www.YouTube.com/watch?v=1"), "youtube.com");
         assert!(
-            matches!(kick_route("https://kick.com/xqc"), Some(Route::Channel { slug }) if slug == "xqc")
+            matches!(kick_route("https://kick.com/eddie"), Some(Route::Channel { slug }) if slug == "eddie")
         );
         assert!(matches!(
-            kick_route("https://kick.com/xqc/videos/abc-123"),
-            Some(Route::Vod(VodTarget::Video { uuid, channel_slug })) if uuid == "abc-123" && channel_slug == "xqc"
+            kick_route("https://kick.com/eddie/videos/abc-123"),
+            Some(Route::Vod(VodTarget::Video { uuid, channel_slug })) if uuid == "abc-123" && channel_slug == "eddie"
         ));
         assert!(matches!(
-            kick_route("https://kick.com/xqc?clip=clip_01AB"),
+            kick_route("https://kick.com/eddie?clip=clip_01AB"),
             Some(Route::Vod(VodTarget::Clip { id, .. })) if id == "clip_01AB"
         ));
         assert!(matches!(
-            kick_route("https://kick.com/xqc/clips/clip_9"),
+            kick_route("https://kick.com/eddie/clips/clip_9"),
             Some(Route::Vod(VodTarget::Clip { .. }))
         ));
         assert!(kick_route("https://kick.com/terms-of-service").is_none());
-        assert!(kick_route("https://example.com/xqc").is_none());
+        assert!(kick_route("https://example.com/eddie").is_none());
         let rules = "1. Be nice (see https://kick.com/rules). 2. No spam: www.example.org";
         let spans = link_spans(rules);
         assert_eq!(spans.len(), 2);
@@ -210,19 +210,19 @@ mod tests {
     fn hosts_are_read_like_a_browser() {
         // A backslash is a slash to the browser: evil.com, never youtube.com.
         assert_eq!(host("https://evil.com\\@youtube.com/"), "");
-        assert!(kick_route("https://evil.com\\@kick.com/xqc").is_none());
+        assert!(kick_route("https://evil.com\\@kick.com/eddie").is_none());
         // Userinfo is not the host.
         assert_eq!(host("https://youtube.com@evil.com/"), "evil.com");
         assert_eq!(host("https://youtube.com:pw@evil.com:8080/x"), "evil.com");
-        assert!(kick_route("https://kick.com@evil.com/xqc").is_none());
+        assert!(kick_route("https://kick.com@evil.com/eddie").is_none());
         assert_eq!(host("https://evil.com#@youtube.com"), "evil.com");
         assert_eq!(host("https://evil.com?@youtube.com"), "evil.com");
         // Case and trailing dots.
         assert_eq!(host("HTTPS://WWW.YouTube.COM/x"), "youtube.com");
         assert_eq!(host("https://youtube.com./x"), "youtube.com");
         assert!(matches!(
-            kick_route("HTTPS://KICK.COM/xqc"),
-            Some(Route::Channel { slug }) if slug == "xqc"
+            kick_route("HTTPS://KICK.COM/eddie"),
+            Some(Route::Channel { slug }) if slug == "eddie"
         ));
         // IDN as punycode, so a look-alike never matches a trusted name.
         assert_eq!(host("https://пример.рф/"), "xn--e1afmkfd.xn--p1ai");
@@ -232,7 +232,7 @@ mod tests {
         assert!(!prefs.trusts(&host("https://evil.com\\@youtube.com/")));
         // Not web links at all.
         assert_eq!(host("javascript:alert(1)"), "");
-        assert!(kick_route("file:///kick.com/xqc").is_none());
+        assert!(kick_route("file:///kick.com/eddie").is_none());
         assert!(matches!(
             kick_route("https://kick.com/search?query=a+b%26c"),
             Some(Route::Search { query }) if query == "a b&c"

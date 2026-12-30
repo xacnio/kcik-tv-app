@@ -651,7 +651,7 @@
   "settings_go_live": "Go-live notifications",
   "settings_go_live_hint": "A Windows notification when a channel you follow goes live (checked every 2 minutes while signed in). Clicking it opens the stream.",
   "about_links_title": "kciktv:// links",
-  "about_links_desc": "Lets links like kciktv://xqc, and clicks on go-live notifications, open this app even when it is closed. Saved for your Windows user only; no administrator rights needed.",
+  "about_links_desc": "Lets links like kciktv://eddie, and clicks on go-live notifications, open this app even when it is closed. Saved for your Windows user only; no administrator rights needed.",
   "about_links_on": "kciktv:// links open this app",
   "about_links_other": "kciktv:// links open another copy of KCIKTV",
   "about_links_off": "kciktv:// links are not set up",

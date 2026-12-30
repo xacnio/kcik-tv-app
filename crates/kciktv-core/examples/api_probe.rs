@@ -22,7 +22,7 @@ fn report<T>(name: &str, r: kciktv_core::Result<T>, line: impl FnOnce(&T) -> Str
 
 #[tokio::main]
 async fn main() {
-    let slug = std::env::args().nth(1).unwrap_or_else(|| "xqc".into());
+    let slug = std::env::args().nth(1).unwrap_or_else(|| "eddie".into());
     let http = Arc::new(HttpClient::new());
     let api = KickApi::new(http);
 

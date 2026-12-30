@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn reads_the_moderators_answer_loosely() {
         let v: serde_json::Value = serde_json::from_str(
-            r#"{"data":[{"id":1,"slug":"Jahrein","user":{"username":"Jahrein","profile_pic":"p"}},{"channel":{"slug":"xqc","user":{"username":"xQc"}}},{"id":3}]}"#,
+            r#"{"data":[{"id":1,"slug":"Jahrein","user":{"username":"Jahrein","profile_pic":"p"}},{"channel":{"slug":"eddie","user":{"username":"Eddie"}}},{"id":3}]}"#,
         )
         .unwrap();
         let c = candidates_from_moderators(&v);
@@ -195,8 +195,8 @@ mod tests {
         assert_eq!(c[0].slug, "jahrein");
         assert_eq!(c[0].name.as_deref(), Some("Jahrein"));
         assert_eq!(c[0].profile_picture.as_deref(), Some("p"));
-        assert_eq!(c[1].slug, "xqc");
-        assert_eq!(c[1].name.as_deref(), Some("xQc"));
+        assert_eq!(c[1].slug, "eddie");
+        assert_eq!(c[1].name.as_deref(), Some("Eddie"));
         let list: serde_json::Value = serde_json::from_str(r#"[{"channel_slug":"a"}]"#).unwrap();
         assert_eq!(candidates_from_moderators(&list)[0].slug, "a");
     }

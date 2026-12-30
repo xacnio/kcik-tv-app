@@ -39,13 +39,13 @@ fn livestreams_list() {
 
 #[test]
 fn channel_detail_live() {
-    let c: ChannelDetail = decode(include_str!("fixtures/channel_xqc.json"));
-    assert_eq!((c.id, c.user_id, c.slug.as_str()), (668, Some(676), "xqc"));
+    let c: ChannelDetail = decode(include_str!("fixtures/channel_eddie.json"));
+    assert_eq!((c.id, c.user_id, c.slug.as_str()), (668, Some(676), "eddie"));
     assert_eq!(c.chatroom_id(), Some(668));
     // Sent as a string.
     assert_eq!(c.followers_count, Some(2_074_395));
     assert!(c.playback_url.as_deref().is_some_and(|u| u.contains(".m3u8")));
-    assert_eq!(c.username(), "xQc");
+    assert_eq!(c.username(), "Eddie");
     assert!(c.is_live());
     let ls = c.livestream.as_ref().unwrap();
     assert_eq!(ls.id, 145_522_588);
@@ -85,7 +85,7 @@ fn channel_detail_other_and_offline() {
 
 #[test]
 fn channel_livestream() {
-    let w: LivestreamResponseWrapper = decode(include_str!("fixtures/channel_livestream_xqc.json"));
+    let w: LivestreamResponseWrapper = decode(include_str!("fixtures/channel_livestream_eddie.json"));
     let l = w.data.expect("live");
     assert_eq!(l.id, 145_522_588);
     assert!(l.viewers.unwrap_or(0) > 0);
@@ -149,7 +149,7 @@ fn channel_clips() {
     assert_eq!(c.category_id, Some(15));
     assert!(c.view_count() > 0 && c.duration.unwrap_or(0) > 0);
     assert!(c.clip_url.is_some() && c.thumbnail_url.is_some());
-    assert_eq!(c.channel.as_ref().and_then(|ch| ch.slug.as_deref()), Some("xqc"));
+    assert_eq!(c.channel.as_ref().and_then(|ch| ch.slug.as_deref()), Some("eddie"));
     assert!(c.creator.as_ref().and_then(|cr| cr.username.as_deref()).is_some());
     assert_eq!(c.category.as_ref().and_then(|cat| cat.parent_category.as_deref()), Some("irl"));
     assert_eq!(c.started_at.as_deref().and_then(kciktv_core::format::parse_iso_millis), None);
@@ -191,7 +191,7 @@ fn search() {
     let r: MultiSearchResponse = decode(include_str!("fixtures/search.json"));
     let items = r.items();
     assert_eq!(items.len(), 10);
-    assert!(matches!(&items[0], SearchResultItem::Channel { slug, .. } if slug == "xqc"));
+    assert!(matches!(&items[0], SearchResultItem::Channel { slug, .. } if slug == "eddie"));
 
     let r: MultiSearchResponse = decode(include_str!("fixtures/search_mixed.json"));
     let items = r.items();
@@ -237,22 +237,22 @@ fn following_merge() {
         r#"{"nextCursor":2,"channels":[
             {"is_live":true,"channel_slug":"SLUG0","user_username":"dup","viewer_count":1,"session_title":"t"},
             {"is_live":false,"channel_slug":"off","user_username":"Off","banner_picture":"https://b/off.webp","session_title":null},
-            {"is_live":true,"channel_slug":"xqc","user_username":"xQc","viewer_count":5,"session_title":""},
+            {"is_live":true,"channel_slug":"eddie","user_username":"Eddie","viewer_count":5,"session_title":""},
             {"is_live":true,"channel_slug":"small","user_username":"Small","viewer_count":3,"session_title":"hi"}
         ]}"#
         .replace("SLUG0", &v1[0].channel.as_ref().unwrap().slug)
         .as_str(),
     );
-    let detail: ChannelDetail = decode(include_str!("fixtures/channel_xqc.json"));
+    let detail: ChannelDetail = decode(include_str!("fixtures/channel_eddie.json"));
     let merged = merge_following(v1, &v2, std::slice::from_ref(&detail), true);
     let slugs: Vec<&str> = merged.channels.iter().map(|c| c.slug.as_str()).collect();
-    // No duplicate from v1, live first by viewers (xqc via its detail), offline last.
+    // No duplicate from v1, live first by viewers (eddie via its detail), offline last.
     assert_eq!(slugs.len(), 5);
     assert_eq!(slugs.last(), Some(&"off"));
     assert_eq!(merged.channels.last().unwrap().thumbnail_url.as_deref(), Some("https://b/off.webp"));
     let live: Vec<i64> = merged.channels.iter().filter(|c| c.is_live).map(|c| c.viewer_count).collect();
     assert!(live.windows(2).all(|w| w[0] >= w[1]));
-    let x = merged.channels.iter().find(|c| c.slug == "xqc").unwrap();
+    let x = merged.channels.iter().find(|c| c.slug == "eddie").unwrap();
     assert_eq!(x.chatroom_id, Some(668));
     assert_eq!(merged.next_cursor.as_deref(), Some("2"));
     // A later page keeps v2's order.

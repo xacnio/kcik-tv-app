@@ -121,7 +121,7 @@ test('directories: Kick name, id, ML-KEM key and time are checked (F3)', () => {
   const p = person(42, 'ali_42')
   expect(proto.parseDirectory(p.dir())).not.toBeNull()
   expect(proto.parseDirectory(p.dir(5))).toBeNull()
-  expect(proto.parseDirectory(p.dir('xQc\u202e'))).toBeNull()
+  expect(proto.parseDirectory(p.dir('Eddie\u202e'))).toBeNull()
   expect(proto.parseDirectory(p.dir('Verified ✓'))).toBeNull()
   expect(proto.parseDirectory(p.dir('a'))).toBeNull()
   expect(proto.parseDirectory(p.dir('a'.repeat(26)))).toBeNull()
@@ -194,11 +194,11 @@ test('a new Kick name drops the Kick proof (F1)', async () => {
   // Only the case changed: still the same account.
   e.applyDirectory(proto.parseDirectory(p.dir('Streamer_A', 500, now() - 50)), false, false)
   expect(c.kickVerified).toBe(true)
-  e.applyDirectory(proto.parseDirectory(p.dir('xQc', 500, now() - 10)), false, false)
+  e.applyDirectory(proto.parseDirectory(p.dir('Eddie', 500, now() - 10)), false, false)
   expect(c.kickVerified).toBe(false)
   expect(c.kickVerifiedAt).toBeUndefined()
   expect(c.keyChanged).toBe(true)
-  expect(c.kickName).toBe('xQc')
+  expect(c.kickName).toBe('Eddie')
 })
 
 test('someone writing first neither pins the Kick account nor is kept (F2, F8)', async () => {

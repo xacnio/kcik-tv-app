@@ -411,9 +411,9 @@ mod tests {
         assert_eq!(best_image_url(Some("https://x/a.jpg"), Some(set)).as_deref(), Some("https://x/a.jpg?h=160"));
         assert_eq!(best_image_url(Some("https://x/a.jpg"), Some("")).as_deref(), Some("https://x/a.jpg"));
         assert_eq!(best_image_url(None, None), None);
-        // Java: "xqc".hashCode() == 118922, 118922 % 6 + 1 == 3.
-        assert_eq!(java_hash("xqc"), 118_922);
-        assert_eq!(default_avatar_url("xqc"), "https://kick.com/img/default-profile-pictures/default-avatar-3.webp");
+        // Java: "eddie".hashCode() == 96354177, 96354177 % 6 + 1 == 4.
+        assert_eq!(java_hash("eddie"), 96_354_177);
+        assert_eq!(default_avatar_url("eddie"), "https://kick.com/img/default-profile-pictures/default-avatar-4.webp");
         assert_eq!(cdn_sized("https://c/x.png", 128, 75), "https://c/x.png?width=128,format=webp,quality=75");
         assert_eq!(cdn_sized("https://c/x.png?a=1", 128, 75), "https://c/x.png?a=1");
     }

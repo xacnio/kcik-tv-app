@@ -8,7 +8,7 @@ fn snippet(body: &str) -> String {
 
 #[tokio::main]
 async fn main() {
-    let slug = std::env::args().nth(1).unwrap_or_else(|| "xqc".into());
+    let slug = std::env::args().nth(1).unwrap_or_else(|| "eddie".into());
     let client = HttpClient::new();
 
     // The channel answers with the ids the other calls need.

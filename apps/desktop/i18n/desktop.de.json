@@ -650,7 +650,7 @@
   "settings_go_live": "Benachrichtigungen bei Streamstart",
   "settings_go_live_hint": "Eine Windows-Benachrichtigung, wenn ein gefolgter Kanal live geht (alle 2 Minuten geprüft, solange du angemeldet bist). Ein Klick öffnet den Stream.",
   "about_links_title": "kciktv://-Links",
-  "about_links_desc": "Damit Links wie kciktv://xqc und Klicks auf Live-Benachrichtigungen diese App öffnen, auch wenn sie geschlossen ist. Nur für deinen Windows-Benutzer gespeichert; keine Administratorrechte nötig.",
+  "about_links_desc": "Damit Links wie kciktv://eddie und Klicks auf Live-Benachrichtigungen diese App öffnen, auch wenn sie geschlossen ist. Nur für deinen Windows-Benutzer gespeichert; keine Administratorrechte nötig.",
   "about_links_on": "kciktv://-Links öffnen diese App",
   "about_links_other": "kciktv://-Links öffnen eine andere KCIKTV-Kopie",
   "about_links_off": "kciktv://-Links sind nicht eingerichtet",

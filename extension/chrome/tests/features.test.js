@@ -215,7 +215,7 @@ test('a scope runs its cleanups once, newest first, and late ones at once', () =
 
 test('kick.com addresses are read without the DOM', () => {
   expect(parseRoute('https://kick.com/').kind).toBe('home')
-  expect(parseRoute('https://kick.com/xQc').channel).toBe('xQc')
+  expect(parseRoute('https://kick.com/Eddie').channel).toBe('Eddie')
   expect(parseRoute('https://kick.com/some-one/videos').kind).toBe('channel')
   expect(parseRoute('https://kick.com/category/just-chatting').kind).toBe('category')
   expect(parseRoute('https://kick.com/video/abc').kind).toBe('video')

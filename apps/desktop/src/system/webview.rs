@@ -2304,7 +2304,7 @@ mod tests {
         assert_eq!(cookie_escape("123|abc-_.~"), "123%7Cabc-_.~");
         for ok in [
             "about:blank",
-            "https://blerp.com/x/xqc",
+            "https://blerp.com/x/eddie",
             "https://api.blerp.com/graphql",
             "https://kick.com/",
             "https://id.kick.com/oauth/authorize?x=1",

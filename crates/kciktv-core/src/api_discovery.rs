@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn web_clip_pages() {
         let body = r#"{"data":{"clips":[{"category":{"id":15,"name":"Just Chatting","slug":"just-chatting"},
-            "channel":{"id":668,"is_verified":true,"profile_picture":"https://x/p.webp","slug":"xqc","username":"xQc"},
+            "channel":{"id":668,"is_verified":true,"profile_picture":"https://x/p.webp","slug":"eddie","username":"Eddie"},
             "created_at":"2026-12-27T22:34:27.5095Z","creator":{"id":1,"slug":"a","username":"A"},"duration":48,
             "id":"clip_01","is_mature":false,"playback_url":"https://clips.kick.com/c/playlist.m3u8",
             "thumbnail_url":"https://clips.kick.com/c/thumbnail.webp","title":"t","views_count":1318}],
@@ -420,7 +420,7 @@ mod tests {
         assert_eq!(clip.duration, Some(48));
         assert_eq!(clip.clip_url.as_deref(), Some("https://clips.kick.com/c/playlist.m3u8"));
         let channel = clip.channel.as_ref().unwrap();
-        assert_eq!((channel.slug.as_deref(), channel.is_verified), (Some("xqc"), Some(true)));
+        assert_eq!((channel.slug.as_deref(), channel.is_verified), (Some("eddie"), Some(true)));
         let end: ChannelClipsResponse = serde_json::from_str::<WebClips>(r#"{"data":{"clips":[],"cursor":null}}"#).unwrap().into();
         assert!(end.clips.is_empty() && end.next_cursor.is_none());
         assert_eq!(web_clip_sort("view"), "views");

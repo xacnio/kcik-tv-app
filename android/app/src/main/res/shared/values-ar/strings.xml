@@ -510,7 +510,7 @@
     <string name="clip_url_missing">رابط المقطع مفقود</string>
 
     <!-- Search -->
-    <string name="search_channel_hint">أدخل اسم القناة (مثال: xqc)</string>
+    <string name="search_channel_hint">أدخل اسم القناة (مثال: eddie)</string>
     <string name="search_no_result">القناة غير موجودة</string>
     <string name="search_channels">البحث عن قناة…</string>
     <string name="recent_searches">عمليات البحث الأخيرة</string>

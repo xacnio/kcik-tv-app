@@ -1696,7 +1696,7 @@ fn links_row(failed: bool, cx: &mut Context<SettingsPage>) -> AnyElement {
                 .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(tx!("about_links_title", "kciktv:// links")))
                 .child(div().text_xs().text_color(theme::muted()).child(tx!(
                     "about_links_desc",
-                    "Lets links like kciktv://xqc, and clicks on go-live notifications, open this app even when it is closed. Saved for your Windows user only; no administrator rights needed."
+                    "Lets links like kciktv://eddie, and clicks on go-live notifications, open this app even when it is closed. Saved for your Windows user only; no administrator rights needed."
                 )))
                 .child(div().text_xs().child(hint)),
         );
