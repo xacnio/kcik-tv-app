@@ -165,6 +165,11 @@ fn new_code() -> (String, String) {
     (id.to_string().to_uppercase(), code.to_string())
 }
 
+/// The QR's side on screen, its quiet zone included.
+fn qr_side(modules: &[Vec<bool>]) -> f32 {
+    QR_MODULE * (modules.len() + crate::ui::qr::QUIET * 2) as f32
+}
+
 fn qr_modules(text: &str) -> Vec<Vec<bool>> {
     let Ok(code) = qrcode::QrCode::new(text.as_bytes()) else {
         return Vec::new();
@@ -1087,27 +1092,16 @@ impl LoginPage {
     }
 
     fn qr_view(&self) -> AnyElement {
+        // One image with whole pixels per module (boxes per run came out uneven and cameras failed).
+        let side = qr_side(&self.qr);
         let mut grid = div()
-            .flex()
-            .flex_col()
-            .p(px(QR_MODULE * 3.))
+            .flex_none()
+            .size(px(side))
             .bg(gpui::white())
-            .rounded(px(theme::R_LG + 2.));
-        for row in &self.qr {
-            let mut line = div().flex().h(px(QR_MODULE));
-            // Runs of one colour as one box: far fewer elements than a box per module.
-            let mut i = 0;
-            while i < row.len() {
-                let dark = row[i];
-                let mut n = 1;
-                while i + n < row.len() && row[i + n] == dark {
-                    n += 1;
-                }
-                let run = div().w(px(QR_MODULE * n as f32)).h_full();
-                line = line.child(if dark { run.bg(gpui::black()) } else { run });
-                i += n;
-            }
-            grid = grid.child(line);
+            .rounded(px(theme::R_LG + 2.))
+            .overflow_hidden();
+        if let Some(pic) = crate::ui::qr::image(&self.qr) {
+            grid = grid.child(gpui::img(pic).size(px(side)));
         }
         theme::glass_card_r(theme::R_LG + 10.)
             .p(px(10.))
@@ -1245,7 +1239,7 @@ impl LoginPage {
             .gap(px(theme::S3))
             .items_center()
             .child(self.qr_view())
-            .child(div().w(px(QR_MODULE * (self.qr.len() as f32 + 6.))).child(
+            .child(div().w(px(qr_side(&self.qr))).child(
                 crate::account::rewards::accent_bar(left as f32 / CODE_TTL.as_secs() as f32, 4.),
             ));
         div()

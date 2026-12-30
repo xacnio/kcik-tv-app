@@ -13,6 +13,7 @@ pub(crate) mod images;
 pub(crate) mod kit;
 pub(crate) mod link_prompt;
 pub(crate) mod picture_view;
+pub(crate) mod qr;
 pub(crate) mod shortcuts;
 pub(crate) mod sidebar;
 pub(crate) mod theme;

@@ -19,7 +19,7 @@ use kciktv_messenger::{ContactInfo, ConversationInfo, Message, MessageStatus, Me
 /// Pixels per QR module on screen (phone cameras want them big and sharp).
 const QR_MODULE: f32 = 6.;
 /// The QR quiet zone in modules (the standard asks for 4; scanners look for it).
-const QR_QUIET: usize = 4;
+const QR_QUIET: usize = ui::qr::QUIET;
 /// The shortest password an exported key accepts.
 const MIN_PASSWORD: usize = 10;
 /// The emoji panel's grid height (the panel is ~320 px with its search and tabs).
@@ -325,43 +325,6 @@ fn qr_modules(text: &str) -> Vec<Vec<bool>> {
         .collect()
 }
 
-/// A QR code as one sharp image (with its quiet zone), made once per code.
-fn qr_image(modules: &[Vec<bool>]) -> Option<std::sync::Arc<gpui::Image>> {
-    use std::sync::Arc;
-    thread_local! {
-        static LAST: std::cell::RefCell<Option<(Vec<Vec<bool>>, std::sync::Arc<gpui::Image>)>> = const { std::cell::RefCell::new(None) };
-    }
-    if let Some(hit) = LAST.with(|l| l.borrow().as_ref().filter(|(m, _)| m == modules).map(|(_, i)| i.clone())) {
-        return Some(hit);
-    }
-    // Several whole pixels per module so it stays crisp when scaled for the screen.
-    const SCALE: usize = 16;
-    let n = modules.len();
-    if n == 0 {
-        return None;
-    }
-    let side = (n + QR_QUIET * 2) * SCALE;
-    let mut pic = image::GrayImage::from_pixel(side as u32, side as u32, image::Luma([255]));
-    for (y, row) in modules.iter().enumerate() {
-        for (x, dark) in row.iter().enumerate() {
-            if !*dark {
-                continue;
-            }
-            for dy in 0..SCALE {
-                for dx in 0..SCALE {
-                    let px_ = ((x + QR_QUIET) * SCALE + dx) as u32;
-                    let py_ = ((y + QR_QUIET) * SCALE + dy) as u32;
-                    pic.put_pixel(px_, py_, image::Luma([0]));
-                }
-            }
-        }
-    }
-    let mut png = Vec::new();
-    pic.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
-    let made = Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png));
-    LAST.with(|l| *l.borrow_mut() = Some((modules.to_vec(), made.clone())));
-    Some(made)
-}
 
 fn qr_view(modules: &[Vec<bool>]) -> AnyElement {
     let side = QR_MODULE * (modules.len() + QR_QUIET * 2) as f32;
@@ -371,7 +334,7 @@ fn qr_view(modules: &[Vec<bool>]) -> AnyElement {
         .bg(gpui::white())
         .rounded(px(theme::R_MD))
         .overflow_hidden();
-    match qr_image(modules) {
+    match ui::qr::image(modules) {
         Some(pic) => tile.child(gpui::img(pic).size(px(side))).into_any_element(),
         None => tile.into_any_element(),
     }
