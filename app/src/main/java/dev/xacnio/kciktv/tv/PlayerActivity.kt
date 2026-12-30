@@ -3263,7 +3263,6 @@ class PlayerActivity : FragmentActivity() {
             SelectionItem("cat_player", getString(R.string.settings_category_player)),
             SelectionItem("cat_appearance", getString(R.string.settings_category_appearance)),
             // Direct items for faster access
-            SelectionItem("update_channel", getString(R.string.setting_update_channel)),
             SelectionItem("about", getString(R.string.setting_about))
         )
         
@@ -3273,7 +3272,6 @@ class PlayerActivity : FragmentActivity() {
                 "cat_general" -> showGeneralSettings()
                 "cat_player" -> showPlayerSettings()
                 "cat_appearance" -> showAppearanceSettings()
-                "update_channel" -> { lastSubSettingsFocusId = null; showUpdateChannelSidebar() }
                 "about" -> { lastSubSettingsFocusId = null; showAboutSidebar() }
             }
         }
@@ -3552,18 +3550,6 @@ class PlayerActivity : FragmentActivity() {
         }
     }
 
-    private fun showUpdateChannelSidebar() {
-        val items = listOf(
-            SelectionItem("stable", getString(R.string.stable), prefs.updateChannel == "stable"),
-            SelectionItem("beta", getString(R.string.beta), prefs.updateChannel == "beta")
-        )
-        showSidebar(getString(R.string.sidebar_title_update_channel), items, "settings_sub", animate = sidebarContext != "settings_sub", initialFocusId = lastSubSettingsFocusId ?: items.find { it.isSelected }?.id) { item ->
-            lastSubSettingsFocusId = item.id
-            prefs.updateChannel = item.id
-            (binding.sidebarRecyclerView.adapter as? GenericSelectionAdapter)?.updateSingleSelection(item.id)
-        }
-    }
-
     private fun checkForUpdates(manual: Boolean = false) {
         if (manual) showError(getString(R.string.checking_updates))
         
@@ -3572,7 +3558,7 @@ class PlayerActivity : FragmentActivity() {
             // Skip auto-checks in Debug mode
             if ((!prefs.autoUpdateEnabled || BuildConfig.DEBUG) && !manual) return@launch
             
-            updateRepository.getLatestRelease(prefs.updateChannel).onSuccess { release ->
+            updateRepository.getLatestRelease().onSuccess { release ->
                 if (release != null) {
                     val currentVersion = BuildConfig.VERSION_NAME
                     val newVersion = release.tagName.replace("v", "")

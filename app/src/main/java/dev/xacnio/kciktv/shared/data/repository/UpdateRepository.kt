@@ -19,42 +19,34 @@ class UpdateRepository {
     private val owner = "Xacnio"
     private val repo = "kcik-tv-app"
 
-    suspend fun getLatestRelease(channel: String): Result<GithubRelease?> = withContext(Dispatchers.IO) {
-        try {
-            // Fetch list of releases (default page size is 30, sufficient for finding latest)
-            val response = githubService.getReleases(owner, repo)
-            
-            if (response.isSuccessful) {
-                var releases = response.body() ?: emptyList()
-                
-                // Explicitly sort by publishedAt descending to ensure we get the chrono-latest
-                releases = releases.sortedByDescending { it.publishedAt }
+    /**
+     * Android releases only. The desktop app and the extension release under tags of their own
+     * (`desktop-v…`, `extension-v…`); Android keeps `v…` (or `android-v…`).
+     */
+    private fun isAndroid(release: GithubRelease): Boolean {
+        val tag = release.tagName.trim().lowercase()
+        return (tag.startsWith("v") && tag.getOrNull(1)?.isDigit() == true) || tag.startsWith("android-")
+    }
 
-                if (channel == "stable") {
-                    // For stable, find the first one that is NOT a prerelease
-                    val stableRelease = releases.firstOrNull { !it.prerelease }
-                    Result.success(stableRelease)
-                } else {
-                    // For beta, just take the absolute newest (including prereleases)
-                    val newestRelease = releases.firstOrNull()
-                    Result.success(newestRelease)
-                }
-            } else {
-                Result.failure(Exception("API error: ${response.code()}"))
-            }
+    /** The Android releases, newest first. */
+    private suspend fun releases(): List<GithubRelease> {
+        val response = githubService.getReleases(owner, repo)
+        if (!response.isSuccessful) throw Exception("API error: ${response.code()}")
+        return (response.body() ?: emptyList()).filter(::isAndroid).sortedByDescending { it.publishedAt }
+    }
+
+    /** The newest Android release. There is one update channel: every release is for everyone. */
+    suspend fun getLatestRelease(): Result<GithubRelease?> = withContext(Dispatchers.IO) {
+        try {
+            Result.success(releases().firstOrNull())
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
-    
+
     suspend fun getAllReleases(): Result<List<GithubRelease>?> = withContext(Dispatchers.IO) {
         try {
-            val response = githubService.getReleases(owner, repo)
-            if (response.isSuccessful) {
-                Result.success(response.body())
-            } else {
-                Result.failure(Exception("API error: ${response.code()}"))
-            }
+            Result.success(releases())
         } catch (e: Exception) {
             Result.failure(e)
         }
