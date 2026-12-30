@@ -207,37 +207,49 @@ const HOP: usize = 480;
 /// Its delay, in samples: the STFT overlap and two frames of lookahead (`DfTract::delay`).
 const MODEL_DELAY: usize = 1_440;
 
-/// The loaded models, one per channel count: loading takes a moment, so it runs on its own thread (the sound
-/// goes on untouched meanwhile), once per run; each chain starts from a copy.
-static MODELS: OnceLock<Mutex<HashMap<usize, Option<DfTract>>>> = OnceLock::new();
+/// A ready model per channel count. A chain takes one for itself and the next is loaded behind it (on its own
+/// thread, the sound going on untouched meanwhile): copies of one model can't run at once, as `DfTract`'s clone
+/// shares its feature buffers.
+#[derive(Default)]
+struct Stock {
+    ready: Option<DfTract>,
+    loading: bool,
+    failed: bool,
+}
+
+static MODELS: OnceLock<Mutex<HashMap<usize, Stock>>> = OnceLock::new();
+/// The model's files, read once.
+static PARAMS: OnceLock<DfParams> = OnceLock::new();
 
 fn model(channels: usize) -> Option<DfTract> {
     let models = MODELS.get_or_init(Default::default);
     let mut models = models.try_lock().ok()?;
-    match models.get(&channels) {
-        Some(model) => model.clone(),
-        None => {
-            models.insert(channels, None);
-            let started = std::thread::Builder::new().name("denoise-load".into()).spawn(move || {
-                let at = std::time::Instant::now();
-                let loaded = DfTract::new(DfParams::default(), &RuntimeParams::default_with_ch(channels));
-                match &loaded {
-                    Ok(_) => log::info!("noise suppression model ready in {:.2}s", at.elapsed().as_secs_f64()),
-                    Err(e) => log::warn!("noise suppression model: {e:#}"),
-                }
-                if let Ok(model) = loaded {
-                    if let Some(models) = MODELS.get() {
-                        models
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .insert(channels, Some(model));
-                    }
-                }
-            });
-            if started.is_err() {
-                models.remove(&channels);
-            }
-            None
+    let stock = models.entry(channels).or_default();
+    let model = stock.ready.take();
+    if !stock.loading && !stock.failed {
+        stock.loading = std::thread::Builder::new()
+            .name("denoise-load".into())
+            .spawn(move || load(channels))
+            .is_ok();
+    }
+    model
+}
+
+fn load(channels: usize) {
+    let at = std::time::Instant::now();
+    let params = PARAMS.get_or_init(DfParams::default).clone();
+    let loaded = DfTract::new(params, &RuntimeParams::default_with_ch(channels));
+    match &loaded {
+        Ok(_) => log::info!("noise suppression model ready in {:.2}s", at.elapsed().as_secs_f64()),
+        Err(e) => log::warn!("noise suppression model: {e:#}"),
+    }
+    if let Some(models) = MODELS.get() {
+        let mut models = models.lock().unwrap_or_else(|e| e.into_inner());
+        let stock = models.entry(channels).or_default();
+        stock.loading = false;
+        match loaded {
+            Ok(model) => stock.ready = Some(model),
+            Err(_) => stock.failed = true,
         }
     }
 }
@@ -463,13 +475,18 @@ mod tests {
             equalizer: None,
             denoise: level,
         };
-        let mut chain = Chain::default();
         // The model loads on its own thread: wait for it before the sound that counts.
         let at = std::time::Instant::now();
-        while model(2).is_none() {
+        let mut denoise = DenoiseChain::new(2);
+        while denoise.model.is_none() {
             assert!(at.elapsed().as_secs() < 120, "model loads");
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            denoise.model = model(2);
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        let mut chain = Chain {
+            eq: None,
+            denoise: Some(denoise),
+        };
         for chunk in samples.chunks_mut(1_000) {
             chain.process(&effects, chunk, 2, 48_000);
         }
