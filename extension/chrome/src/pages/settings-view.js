@@ -128,9 +128,10 @@ export function createSettingsView(api) {
       el(
         'div',
         { class: 'kv-group' },
-        CATEGORIES.map((c) => {
+        // Empty categories stay hidden until a feature lands in them; General always has the master switch and reset.
+        CATEGORIES.filter((c) => c.id === 'general' || featuresIn(c.id).length).map((c) => {
           const n = featuresIn(c.id).length
-          return row(c.icon, t(c.name), el('span', { class: 'kv-cnt' + (n ? '' : ' zero') }, String(n)), () => go({ name: 'category', cat: c.id }))
+          return row(c.icon, t(c.name), n ? el('span', { class: 'kv-cnt' }, String(n)) : null, () => go({ name: 'category', cat: c.id }))
         }),
       ),
     )

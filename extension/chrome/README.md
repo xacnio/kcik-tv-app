@@ -80,6 +80,8 @@ pages (it starts and stops as Kick navigates). The content ctx: `settings`, `onS
 `onRoute`, `observe(selector, cb)`, `waitFor(selector)`, `css(text)`, `on(target, type, fn)`,
 `interval`, `timeout`, `onCleanup`, `signal`, `t`.
 
+Store listing text, permission justifications and the reviewer notes: `STORE.md`.
+
 ## Build
 
 ```sh
@@ -108,7 +110,8 @@ history.
 - Storage: sealed with a non-extractable AES-GCM key kept in IndexedDB (storage key `kcm`, apart
   from the feature settings). Presence, read receipts and who may write stay there too; the settings
   view reads and writes them through the worker.
-- Relays: damus, nos.lol, primal (the app's defaults). Connected only while the feature is on.
+- Relays: damus, nos.lol, primal, nostr.oxtr.dev (the app's defaults; the manifest's CSP
+  allows exactly these, checked by `tests/manifest.test.js`). Connected only while the feature is on.
 
 ### Link
 

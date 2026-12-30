@@ -3,7 +3,7 @@
   "name": "KCIKTV",
   "short_name": "KCIKTV",
   "version": "0.2.0",
-  "description": "Extra features for kick.com, starting with end-to-end encrypted messages between KCIKTV users.",
+  "description": "Unofficial, not affiliated with Kick. Extra features for kick.com, starting with end-to-end encrypted messages.",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon16.png",
@@ -67,6 +67,6 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' wss: https:"
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' wss://relay.damus.io wss://nos.lol wss://relay.primal.net wss://nostr.oxtr.dev https:"
   }
 }
