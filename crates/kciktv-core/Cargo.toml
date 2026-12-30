@@ -17,6 +17,8 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 # Browser TLS/HTTP2 fingerprints (BoringSSL, built with cmake + NASM): see the `browser-tls` feature.
 wreq = { version = "=6.0.0-rc.31", optional = true, features = ["gzip", "brotli", "socks"] }
 wreq-util = { version = "=3.0.0-rc.14", optional = true }
+# Reading wreq bodies chunk by chunk (capped reads).
+http-body-util = { version = "0.1", optional = true }
 tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 url = "2"
@@ -30,4 +32,4 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 # Derives the FFI types kciktv-mobile hands to Kotlin.
 uniffi = ["dep:uniffi"]
 # Chrome's TLS/HTTP2 fingerprint: Cloudflare rate-limits non-browser fingerprints on kick.com (429 after ~100 requests).
-browser-tls = ["dep:wreq", "dep:wreq-util"]
+browser-tls = ["dep:wreq", "dep:wreq-util", "dep:http-body-util"]

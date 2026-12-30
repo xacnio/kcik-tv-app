@@ -4689,6 +4689,7 @@ name = "kciktv-core"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "http-body-util",
  "log",
  "reqwest",
  "serde",
@@ -4745,7 +4746,9 @@ dependencies = [
  "tokio",
  "tray-icon",
  "ureq",
+ "url",
  "urlencoding",
+ "usvg",
  "uuid",
  "webview2-com",
  "windows 0.61.3",

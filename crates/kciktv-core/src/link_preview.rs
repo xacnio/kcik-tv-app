@@ -24,13 +24,16 @@ impl LinkPreview {
     }
 }
 
-/// The most of a page that is read: the meta tags are in its head.
-const MAX_HTML: usize = 768 * 1024;
+/// The most of a page that is read (decoded): the meta tags are in its head.
+const MAX_HTML: usize = 1024 * 1024;
 
 impl KickApi {
-    /// Fetches `url` like a link-preview bot (so sites answer with meta tags); HTML pages only.
+    /// Fetches `url` like a link-preview bot (so sites answer with meta tags); HTML pages only. Public
+    /// addresses only: the link comes from a stranger.
     pub async fn link_preview(&self, url: &str) -> Result<LinkPreview> {
         let request = Request::get(url)
+            .public_only()
+            .max_body_truncated(MAX_HTML)
             .header("User-Agent", "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)")
             .header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
             .header("Accept-Language", "en-US,en;q=0.8")

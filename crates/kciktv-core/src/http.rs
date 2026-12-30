@@ -3,6 +3,7 @@
 
 use crate::error::{Error, Result};
 use std::future::Future;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -71,6 +72,19 @@ pub struct Request {
     pub direct: bool,
     /// Through the proxy even outside its scope (a retry after Kick refused it here).
     pub force_proxy: bool,
+    /// The most body bytes read (after decompression).
+    pub max_body: Option<BodyLimit>,
+    /// Only to public addresses: no loopback, private, link-local or CGNAT targets, checked after DNS and on
+    /// every redirect (pages a stranger links to).
+    pub public_only: bool,
+}
+
+/// A cap on a reply's body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BodyLimit {
+    pub bytes: usize,
+    /// Keep the first `bytes` and stop reading, instead of failing.
+    pub truncate: bool,
 }
 
 impl Request {
@@ -123,6 +137,21 @@ impl Request {
     /// Sent without the proxy whatever its scope.
     pub fn direct(mut self) -> Self {
         self.direct = true;
+        self
+    }
+    /// Fails once the body passes `bytes`.
+    pub fn max_body(mut self, bytes: usize) -> Self {
+        self.max_body = Some(BodyLimit { bytes, truncate: false });
+        self
+    }
+    /// Reads at most `bytes` of the body and keeps those.
+    pub fn max_body_truncated(mut self, bytes: usize) -> Self {
+        self.max_body = Some(BodyLimit { bytes, truncate: true });
+        self
+    }
+    /// See [`Request::public_only`].
+    pub fn public_only(mut self) -> Self {
+        self.public_only = true;
         self
     }
     pub fn full_url(&self) -> String {
@@ -304,6 +333,8 @@ pub fn is_session_check(url: &url::Url) -> bool {
 
 pub struct HttpClient {
     direct: net::Client,
+    /// For [`Request::public_only`]: filtered DNS, checked redirects, never a proxy. Made on first use.
+    public: std::sync::OnceLock<net::Client>,
     proxied: RwLock<Option<(ProxySettings, net::Client)>>,
     unauthorized: RwLock<Option<Arc<dyn UnauthorizedHandler>>>,
     last_unauthorized: Mutex<Option<Instant>>,
@@ -335,6 +366,7 @@ impl HttpClient {
     pub fn new() -> Self {
         HttpClient {
             direct: builder().build().expect("TLS backend"),
+            public: std::sync::OnceLock::new(),
             proxied: RwLock::new(None),
             unauthorized: RwLock::new(None),
             last_unauthorized: Mutex::new(None),
@@ -396,11 +428,12 @@ impl HttpClient {
         let again = relay.as_ref().map(|_| req.clone());
         let geo_retry = self.proxy_fallback(&req).then(|| req.clone());
         let what = format!("{} {}", format!("{:?}", req.method).to_uppercase(), req.url);
+        let limit = req.max_body;
         let started = Instant::now();
         let (reply, headers) = self.dispatch(req).await?;
         let head_at = started.elapsed();
         let status = reply.status().as_u16();
-        let body = reply.text().await.map_err(Error::from_reqwest)?;
+        let body = read_text(reply, limit).await?;
         if started.elapsed() > Duration::from_secs(3) {
             // Where a slow request spent its time: before the answer began, or in its body.
             log::warn!("slow {what}: {status} headers after {head_at:?}, done after {:?}", started.elapsed());
@@ -415,7 +448,7 @@ impl HttpClient {
             req.force_proxy = true;
             let (reply, headers) = self.dispatch(req).await?;
             let status = reply.status().as_u16();
-            let body = reply.text().await.map_err(Error::from_reqwest)?;
+            let body = read_text(reply, limit).await?;
             return Ok((HttpReply { status, headers, body }, true));
         }
         if let (Some(relay), Some(req)) = (relay, again) {
@@ -442,9 +475,10 @@ impl HttpClient {
 
     /// Like [`send`](Self::send), for binary bodies (pictures): the status and the raw bytes.
     pub async fn send_bytes(&self, req: Request) -> Result<BytesReply> {
+        let limit = req.max_body;
         let (reply, _) = self.dispatch(req).await?;
         let status = reply.status().as_u16();
-        let bytes = reply.bytes().await.map_err(Error::from_reqwest)?.to_vec();
+        let bytes = read_body(reply, limit).await?;
         Ok(BytesReply { status, bytes })
     }
 
@@ -465,7 +499,12 @@ impl HttpClient {
                 pairs.append_pair(k, v);
             }
         }
-        let client = {
+        let client = if req.public_only {
+            if !public_target(&url) {
+                return Err(Error::Config(format!("refused: {} is not a public address", url.host_str().unwrap_or(""))));
+            }
+            self.public_client()?
+        } else {
             let proxied = self.proxied.read().unwrap();
             match proxied.as_ref() {
                 Some((settings, client))
@@ -509,6 +548,19 @@ impl HttpClient {
         Ok((reply, headers))
     }
 
+    fn public_client(&self) -> Result<net::Client> {
+        if let Some(c) = self.public.get() {
+            return Ok(c.clone());
+        }
+        let client = builder()
+            .no_proxy()
+            .dns_resolver(Arc::new(PublicResolver))
+            .redirect(public_redirects())
+            .build()
+            .map_err(|e| Error::Config(e.to_string()))?;
+        Ok(self.public.get_or_init(|| client).clone())
+    }
+
     fn report_unauthorized(&self, auth_header: Option<String>, url: &url::Url) {
         if auth_header.as_deref().is_none_or(str::is_empty) {
             return;
@@ -531,6 +583,178 @@ impl HttpClient {
             h.on_unauthorized(auth_header, url.to_string());
         }
     }
+}
+
+fn too_big(limit: usize) -> Error {
+    Error::Other(format!("the answer is over {limit} bytes"))
+}
+
+/// The body, read up to `limit` (decoded bytes) when there is one.
+async fn read_body(mut reply: net::Response, limit: Option<BodyLimit>) -> Result<Vec<u8>> {
+    let Some(limit) = limit else {
+        return Ok(reply.bytes().await.map_err(Error::from_reqwest)?.to_vec());
+    };
+    if !limit.truncate && reply.content_length().is_some_and(|n| n > limit.bytes as u64) {
+        return Err(too_big(limit.bytes));
+    }
+    let mut out = Vec::new();
+    while out.len() <= limit.bytes && next_chunk(&mut reply, &mut out).await? {}
+    if out.len() > limit.bytes {
+        if !limit.truncate {
+            return Err(too_big(limit.bytes));
+        }
+        out.truncate(limit.bytes);
+    }
+    Ok(out)
+}
+
+/// [`read_body`] as text. Uncapped keeps the client's own charset handling.
+async fn read_text(reply: net::Response, limit: Option<BodyLimit>) -> Result<String> {
+    if limit.is_none() {
+        return reply.text().await.map_err(Error::from_reqwest);
+    }
+    let bytes = read_body(reply, limit).await?;
+    Ok(match String::from_utf8(bytes) {
+        Ok(s) => s,
+        Err(e) => String::from_utf8_lossy(e.as_bytes()).into_owned(),
+    })
+}
+
+/// Appends the next piece of the body to `out`; `false` at its end.
+#[cfg(not(feature = "browser-tls"))]
+async fn next_chunk(reply: &mut net::Response, out: &mut Vec<u8>) -> Result<bool> {
+    match reply.chunk().await.map_err(Error::from_reqwest)? {
+        Some(chunk) => {
+            out.extend_from_slice(&chunk);
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
+#[cfg(feature = "browser-tls")]
+async fn next_chunk(reply: &mut net::Response, out: &mut Vec<u8>) -> Result<bool> {
+    use http_body_util::BodyExt;
+    loop {
+        match reply.frame().await {
+            None => return Ok(false),
+            Some(Err(e)) => return Err(Error::from_reqwest(e)),
+            Some(Ok(frame)) => {
+                // Trailers carry no body.
+                if let Ok(data) = frame.into_data() {
+                    out.extend_from_slice(&data);
+                    return Ok(true);
+                }
+            }
+        }
+    }
+}
+
+/// Whether `ip` is on the public internet (not loopback, private, link-local, CGNAT, ULA, multicast, reserved).
+pub fn is_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_public_v4(v4),
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_public_v4(v4);
+            }
+            let s = v6.segments();
+            let embedded = |hi: u16, lo: u16| Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8);
+            // NAT64 and 6to4 carry an IPv4 address.
+            if s[0] == 0x0064 && s[1] == 0xff9b {
+                return is_public_v4(embedded(s[6], s[7]));
+            }
+            if s[0] == 0x2002 {
+                return is_public_v4(embedded(s[1], s[2]));
+            }
+            !(v6.is_unspecified()
+                || v6.is_loopback()
+                || v6.is_multicast()
+                || s[..6].iter().all(|x| *x == 0)
+                || (s[0] & 0xfe00) == 0xfc00
+                || (s[0] & 0xffc0) == 0xfe80
+                || (s[0] & 0xffc0) == 0xfec0
+                || (s[0] == 0x2001 && s[1] == 0x0db8))
+        }
+    }
+}
+
+fn is_public_v4(ip: Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    !(a == 0
+        || ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || ip.is_documentation()
+        || (a == 100 && (b & 0xc0) == 64)
+        || (a == 192 && b == 0 && c == 0)
+        || (a == 198 && (b & 0xfe) == 18)
+        || a >= 240)
+}
+
+/// Whether a URL host may be public: IP literals must be, `localhost` never is (names are checked again after DNS).
+pub fn is_public_host(host: &str) -> bool {
+    let h = host.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_ascii_lowercase();
+    if h.is_empty() || h == "localhost" || h.ends_with(".localhost") {
+        return false;
+    }
+    match h.parse::<IpAddr>() {
+        Ok(ip) => is_public_ip(ip),
+        Err(_) => true,
+    }
+}
+
+/// An http(s) URL whose host passes [`is_public_host`].
+pub fn public_target(url: &url::Url) -> bool {
+    matches!(url.scheme(), "http" | "https") && url.host_str().is_some_and(is_public_host)
+}
+
+/// DNS that drops non-public answers, so a name can't lead to this machine or its network.
+struct PublicResolver;
+
+impl net::dns::Resolve for PublicResolver {
+    fn resolve(&self, name: net::dns::Name) -> net::dns::Resolving {
+        let host = name.as_str().to_string();
+        Box::pin(async move {
+            let addrs: Vec<SocketAddr> =
+                tokio::net::lookup_host((host.as_str(), 0)).await?.filter(|a| is_public_ip(a.ip())).collect();
+            if addrs.is_empty() {
+                return Err(format!("{host} has no public address").into());
+            }
+            Ok(Box::new(addrs.into_iter()) as net::dns::Addrs)
+        })
+    }
+}
+
+const PUBLIC_MAX_REDIRECTS: usize = 5;
+
+#[cfg(feature = "browser-tls")]
+fn public_redirects() -> net::redirect::Policy {
+    net::redirect::Policy::custom(|attempt| {
+        let next = url::Url::parse(&attempt.uri.to_string()).ok();
+        if attempt.previous.len() > PUBLIC_MAX_REDIRECTS {
+            attempt.error("too many redirects")
+        } else if next.as_ref().is_some_and(public_target) {
+            attempt.follow()
+        } else {
+            attempt.error("redirected to a non-public address")
+        }
+    })
+}
+
+#[cfg(not(feature = "browser-tls"))]
+fn public_redirects() -> net::redirect::Policy {
+    net::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() > PUBLIC_MAX_REDIRECTS {
+            attempt.error("too many redirects")
+        } else if public_target(attempt.url()) {
+            attempt.follow()
+        } else {
+            attempt.error("redirected to a non-public address")
+        }
+    })
 }
 
 #[cfg(test)]
@@ -564,5 +788,79 @@ mod tests {
         assert!(!relayable("https://api.github.com/repos"));
         let r = Request::get("https://kick.com/a").query("b", "c d");
         assert_eq!(r.full_url(), "https://kick.com/a?b=c+d");
+    }
+
+    #[test]
+    fn public_addresses() {
+        for ok in ["example.com", "8.8.8.8", "[2606:4700::1111]", "1.1.1.1"] {
+            assert!(is_public_host(ok), "{ok}");
+        }
+        for bad in [
+            "localhost",
+            "LOCALHOST.",
+            "a.localhost",
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "[::1]",
+            "[::]",
+            "[fd00::1]",
+            "[fe80::1]",
+            "[::ffff:127.0.0.1]",
+            "[64:ff9b::a00:1]",
+            "[2002:c0a8:101::1]",
+            "",
+        ] {
+            assert!(!is_public_host(bad), "{bad}");
+        }
+        // The URL parser normalizes odd IPv4 spellings first.
+        for bad in ["http://2130706433/", "http://0x7f.1/", "http://127.1/", "file:///C:/x", "https://[::1]:8080/"] {
+            assert!(!public_target(&url::Url::parse(bad).unwrap()), "{bad}");
+        }
+        assert!(public_target(&url::Url::parse("https://example.com/a").unwrap()));
+    }
+
+    /// A one-shot local HTTP server answering `body` (headers as given), on a free port.
+    async fn serve_once(head: &'static str, body: Vec<u8>) -> u16 {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock.write_all(head.as_bytes()).await;
+            let _ = sock.write_all(&body).await;
+            let _ = sock.shutdown().await;
+        });
+        port
+    }
+
+    #[tokio::test]
+    async fn bodies_are_capped() {
+        let client = HttpClient::new();
+        let head = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n";
+        let port = serve_once(head, vec![b'a'; 300_000]).await;
+        let err = client.send_bytes(Request::get(format!("http://127.0.0.1:{port}/")).max_body(100_000)).await;
+        assert!(err.is_err());
+        let port = serve_once(head, vec![b'a'; 300_000]).await;
+        let reply = client.send(Request::get(format!("http://127.0.0.1:{port}/")).max_body_truncated(1000)).await.unwrap();
+        assert_eq!(reply.body.len(), 1000);
+        let port = serve_once(head, vec![b'a'; 500]).await;
+        let reply = client.send_bytes(Request::get(format!("http://127.0.0.1:{port}/")).max_body(1000)).await.unwrap();
+        assert_eq!(reply.bytes.len(), 500);
+    }
+
+    #[tokio::test]
+    async fn public_only_refuses_local_targets() {
+        let client = HttpClient::new();
+        for url in ["http://127.0.0.1:9/", "http://localhost:9/", "http://[::1]:9/", "http://192.168.0.1/", "file:///C:/Windows/win.ini"] {
+            let r = client.send(Request::get(url).public_only()).await;
+            assert!(matches!(r, Err(Error::Config(_))), "{url}: {r:?}");
+        }
     }
 }
