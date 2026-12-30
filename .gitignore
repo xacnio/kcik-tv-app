@@ -91,3 +91,5 @@ Thumbs.db
 /android/app/src/main/java/uniffi/
 /android/app/src/main/jniLibs/
 /artifacts/
+# Machine-local cargo settings (libclang path)
+/.cargo/config.toml

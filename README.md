@@ -49,7 +49,7 @@ vendor/              patched gpui, gpui-component and xattr
 
 ### Desktop
 
-You need Rust stable with the MSVC toolchain, plus LLVM. Set `LIBCLANG_PATH` in `.cargo/config.toml`; BoringSSL's bindgen needs it. The player depends on telecine, which Cargo fetches from GitHub at a pinned commit.
+You need Rust stable with the MSVC toolchain, plus LLVM. Set `LIBCLANG_PATH` in a local `.cargo/config.toml` (ignored by git); BoringSSL's bindgen needs it. The player depends on telecine, which Cargo fetches from GitHub at a pinned commit.
 
 ```powershell
 cargo run -p kciktv-desktop                     # debug
