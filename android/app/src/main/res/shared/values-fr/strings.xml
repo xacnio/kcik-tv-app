@@ -1242,7 +1242,7 @@
     <string name="recent_categories_label">Catégories Récentes</string>
 
     <!-- QR Login -->
-    <string name="qr_login_instructions">1. Assurez-vous d\'avoir l\'app Kick et d\'être connecté.\n2. Scannez le code QR avec votre téléphone.\n3. Vérifiez que le code à l\'écran correspond à celui sur votre téléphone.</string>
+    <string name="qr_login_instructions">1. Dans l\'app Kick, ouvrez Compte → TV Mode (ou utilisez le scanner QR de KCIKTV).\n2. Scannez le code QR depuis cet écran ; l\'appareil photo du téléphone ne fonctionne pas.\n3. Vérifiez que le code à l\'écran correspond à celui sur votre téléphone.</string>
 
     <!-- Browser / sharing -->
     <string name="browser_label_fallback">Navigateur</string>

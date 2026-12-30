@@ -1154,7 +1154,8 @@ impl LoginPage {
                 .into_any_element(),
         };
 
-        let link_url = url.clone();
+        // kick.com/tv/login is no web page any more and the Kick app only takes it from its
+        // own scanner (Account → TV Mode), so the link is for KCIKTV's TV approval, not a browser.
         let copy_url = url.clone();
         let info = div()
             .flex()
@@ -1226,14 +1227,6 @@ impl LoginPage {
                     .flex()
                     .flex_wrap()
                     .gap(px(theme::S2))
-                    .child(
-                        widgets::button_icon(
-                            "open-link",
-                            Some("external-link"),
-                            t("open_in_browser"),
-                        )
-                        .on_click(move |_, _, cx| cx.open_url(&link_url)),
-                    )
                     .child(
                         widgets::button_icon("new-code", Some("refresh-cw"), t("login_new_code"))
                             .on_click(cx.listener(|page, _: &ClickEvent, _, cx| {

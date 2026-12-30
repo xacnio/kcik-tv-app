@@ -1242,7 +1242,7 @@
     <string name="recent_categories_label">Son Kategoriler</string>
 
     <!-- QR Login -->
-    <string name="qr_login_instructions">1. Kick mobil uygulamanızın yüklü ve giriş yaptığınızdan emin olun.\n2. QR kodu telefonunuzla okutun.\n3. Ekrandaki kodun telefonunuzdakiyle eşleştiğini doğrulayın.</string>
+    <string name="qr_login_instructions">1. Kick mobil uygulamasında Hesap → TV Mode\'u açın (ya da KCIKTV\'nin QR tarayıcısını kullanın).\n2. QR kodu oradan okutun; telefonun kendi kamerası işe yaramaz.\n3. Ekrandaki kodun telefonunuzdakiyle eşleştiğini doğrulayın.</string>
 
     <!-- Browser / sharing -->
     <string name="browser_label_fallback">Tarayıcı</string>

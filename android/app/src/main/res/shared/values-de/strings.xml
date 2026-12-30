@@ -1242,7 +1242,7 @@
     <string name="recent_categories_label">Kürzliche Kategorien</string>
 
     <!-- QR Login -->
-    <string name="qr_login_instructions">1. Stellen Sie sicher, dass Sie die Kick-App haben und angemeldet sind.\n2. Scannen Sie den QR-Code mit Ihrem Telefon.\n3. Vergewissern Sie sich, dass der Code auf dem Bildschirm mit dem auf Ihrem Telefon übereinstimmt.</string>
+    <string name="qr_login_instructions">1. Öffnen Sie in der Kick-App Konto → TV Mode (oder nutzen Sie den QR-Scanner von KCIKTV).\n2. Scannen Sie den QR-Code dort; die normale Handykamera funktioniert nicht.\n3. Vergewissern Sie sich, dass der Code auf dem Bildschirm mit dem auf Ihrem Telefon übereinstimmt.</string>
 
     <!-- Browser / sharing -->
     <string name="browser_label_fallback">Browser</string>

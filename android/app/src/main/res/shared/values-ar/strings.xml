@@ -1242,7 +1242,7 @@
     <string name="recent_categories_label">الفئات الأخيرة</string>
 
     <!-- QR Login -->
-    <string name="qr_login_instructions">1. تأكد من تثبيت تطبيق Kick وتسجيل الدخول.\n2. امسح رمز QR بهاتفك.\n3. تحقق من تطابق الرمز على الشاشة مع الرمز على هاتفك.</string>
+    <string name="qr_login_instructions">1. في تطبيق Kick، افتح الحساب ← TV Mode (أو استخدم ماسح QR في KCIKTV).\n2. امسح رمز QR من هناك؛ كاميرا الهاتف العادية لا تعمل.\n3. تحقق من تطابق الرمز على الشاشة مع الرمز على هاتفك.</string>
 
     <!-- Browser / sharing -->
     <string name="browser_label_fallback">المتصفح</string>
