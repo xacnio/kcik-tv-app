@@ -1,6 +1,7 @@
 //! A short video decoded whole into small pictures, for a looping animation drawn by the UI (Kick's profile
 //! themes: four seconds of VP9). Not for playback: no sound, no clock, every frame kept in memory.
-//! telecine reads it from memory (WebM demux, VP9 / H.264 / HEVC on the GPU, scaled to BGRA there).
+//! telecine reads it from memory (WebM demux, VP9 / H.264 / HEVC on the GPU, or off Windows the CPU where the GPU
+//! has no decoder, scaled to BGRA).
 
 use anyhow::{bail, Context, Result};
 
@@ -16,7 +17,6 @@ pub struct Clip {
 /// Decodes the video in `bytes` (WebM, Matroska, MP4 or MPEG-TS), `width` pixels wide (never wider than it is),
 /// keeping every `step`th picture and at most `max_frames`.
 pub fn decode_clip_bytes(bytes: &[u8], width: u32, step: usize, max_frames: usize) -> Result<Clip> {
-    use windows::core::Interface;
     let step = step.max(1);
     let mut demuxer = telecine::Demuxer::new(std::io::Cursor::new(bytes))?;
     let (id, codec, src_w, src_h) = demuxer
@@ -28,13 +28,20 @@ pub fn decode_clip_bytes(bytes: &[u8], width: u32, step: usize, max_frames: usiz
         })
         .context("no video")?;
     let config = demuxer.tracks().iter().find(|t| t.id == id).map(|t| t.config.clone()).unwrap_or_default();
-    let d3d = crate::d3d::Device::create()?;
-    let raw = d3d.device.as_raw();
-    let device = unsafe {
-        <windows_telecine::Win32::Graphics::Direct3D11::ID3D11Device as windows_telecine::core::Interface>::from_raw_borrowed(&raw)
-    }
-    .context("device")?;
-    let mut decoder = telecine::VideoDecoder::new(device, codec)?;
+    #[cfg(windows)]
+    let (_d3d, mut decoder) = {
+        use windows::core::Interface;
+        let d3d = crate::d3d::Device::create()?;
+        let raw = d3d.device.as_raw();
+        let device = unsafe {
+            <windows_telecine::Win32::Graphics::Direct3D11::ID3D11Device as windows_telecine::core::Interface>::from_raw_borrowed(&raw)
+        }
+        .context("device")?;
+        let decoder = telecine::VideoDecoder::new(device, codec)?;
+        (d3d, decoder)
+    };
+    #[cfg(not(windows))]
+    let mut decoder = telecine::VideoDecoder::new(codec)?;
     if config.first() == Some(&1) {
         decoder.configure(&config)?;
     }
@@ -47,7 +54,7 @@ pub fn decode_clip_bytes(bytes: &[u8], width: u32, step: usize, max_frames: usiz
     let mut seen = 0usize;
     let mut take = |decoder: &mut telecine::VideoDecoder, frames: &mut Vec<Vec<u8>>| -> Result<bool> {
         while let Some(frame) = decoder.receive() {
-            let keep = seen % step == 0;
+            let keep = seen.is_multiple_of(step);
             seen += 1;
             if keep {
                 frames.push(reader.bgra(&frame, width, height)?.to_vec());

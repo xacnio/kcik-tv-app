@@ -1,6 +1,10 @@
 //! Times telecine's audio decoder on a file: making it, decoding, flushing, dropping.
 use std::time::Instant;
 
+// Off Windows the player names its telecine pin `telecine_unix` (see Cargo.toml).
+#[cfg(not(windows))]
+extern crate telecine_unix as telecine;
+
 fn main() -> anyhow::Result<()> {
     let path = std::env::args().nth(1).expect("a file");
     let bytes = std::fs::read(path)?;

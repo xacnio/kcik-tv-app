@@ -23,7 +23,9 @@ const AUDIO_BYTES: usize = 16 << 20;
 /// Surface the UI renders.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SurfaceInfo {
+    /// The shared texture's NT handle on Windows; 0 elsewhere.
     pub handle: isize,
+    /// Unique per surface; off Windows the id of the `kciktv_frames::Frame` holding the picture.
     pub id: u64,
     pub width: u32,
     pub height: u32,

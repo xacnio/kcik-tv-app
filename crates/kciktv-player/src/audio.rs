@@ -1,5 +1,5 @@
-//! Audio decode thread: decode (telecine, Media Foundation; it resamples to the sink's rate), apply effects and
-//! volume, write to the sink, and drive the clock from the sink's playback position.
+//! Audio decode thread: decode (telecine; it resamples to the sink's rate), apply effects and volume, write to the
+//! sink, and drive the clock from the sink's playback position.
 
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -10,7 +10,9 @@ use crate::packet::seconds;
 use crate::player::{AudioOutput, Session, LEAD_LIMIT};
 use crate::queue::Item;
 use crate::sink::{AudioSink, NullSink, SinkFormat};
-use crate::device::{ComScope, DeviceSink};
+#[cfg(windows)]
+use crate::device::ComScope;
+use crate::device::DeviceSink;
 
 /// Clock offsets below this are not corrected.
 const SYNC_SLACK: f64 = 0.02;
@@ -75,6 +77,7 @@ struct Audio<'a, 's> {
 
 pub(crate) fn run(session: &Session) -> Result<()> {
     let output = session.audio_out.clone().expect("audio output");
+    #[cfg(windows)]
     let _com = matches!(output, AudioOutput::Default | AudioOutput::Device(_)).then(ComScope::new);
     let mut audio = Audio {
         session,

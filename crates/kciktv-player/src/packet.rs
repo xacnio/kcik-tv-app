@@ -6,7 +6,7 @@ pub const NO_TIME: i64 = i64::MIN;
 
 /// Seconds of `ticks`, if it is a time.
 pub fn seconds(ticks: i64) -> Option<f64> {
-    (ticks != NO_TIME).then(|| ticks as f64 / TICKS)
+    (ticks != NO_TIME).then_some(ticks as f64 / TICKS)
 }
 
 #[derive(Clone, Debug)]

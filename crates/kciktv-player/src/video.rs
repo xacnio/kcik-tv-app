@@ -11,7 +11,8 @@ use crate::packet::{seconds, Packet};
 use crate::player::{Session, LEAD_LIMIT};
 use crate::queue::Item;
 
-#[path = "video_d3d.rs"]
+#[cfg_attr(windows, path = "video_d3d.rs")]
+#[cfg_attr(not(windows), path = "video_cpu.rs")]
 mod out;
 use out::Output;
 
@@ -24,9 +25,67 @@ const JUMP: f64 = 2.0;
 /// How long video waits for audio to set the clock.
 const AUDIO_GRACE: Duration = Duration::from_secs(1);
 
+/// telecine's decoder (H.264 / HEVC / VP9).
+struct Tele {
+    decoder: telecine::VideoDecoder,
+    /// Parameter sets given as Annex B extradata: they go before the first access unit.
+    prefix: Option<Vec<u8>>,
+}
+
+impl Tele {
+    fn open(track: &telecine::Track, output: &Output) -> Result<Self> {
+        let telecine::TrackKind::Video { codec, .. } = track.kind else { anyhow::bail!("not a video track") };
+        let extradata = track.config.clone();
+        let mut decoder = out::decoder(output, codec)?;
+        let mut prefix = None;
+        // avcC / hvcC (an MP4's) start with their version, 1; Annex B (a TS's, rarely given) with a start code.
+        if extradata.first() == Some(&1) {
+            decoder
+                .configure(&extradata)
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+        } else if !extradata.is_empty() {
+            prefix = Some(extradata);
+        }
+        Ok(Self { decoder, prefix })
+    }
+
+    /// One access unit, its time in 100 ns.
+    fn decode(&mut self, data: &[u8], time: i64) -> Result<()> {
+        let result = match self.prefix.take() {
+            Some(mut first) => {
+                first.extend_from_slice(data);
+                self.decoder.decode(&first, time)
+            }
+            None => self.decoder.decode(data, time),
+        };
+        result.map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
+    fn receive(&mut self) -> Option<telecine::DecodedFrame> {
+        self.decoder.receive()
+    }
+
+    fn flush(&mut self) -> Result<()> {
+        self.decoder.flush().map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
+    fn reset(&mut self) {
+        self.decoder.reset();
+    }
+}
+
+/// The size a picture shows at: its pixel aspect applied to the width (kept even).
+fn display_size(width: u32, height: u32, (num, den): (u32, u32)) -> (u32, u32) {
+    if num > 0 && den > 0 && num != den {
+        (((width as u64 * num as u64 / den as u64) as u32 + 1) & !1, height)
+    } else {
+        (width, height)
+    }
+}
+
 /// telecine's decoder, and whether the stream ended (what it holds is coming out).
 struct Dec {
-    tele: out::Tele,
+    tele: Tele,
     draining: bool,
     /// After a decode error: packets are skipped until a key frame.
     broken: bool,
@@ -65,7 +124,7 @@ pub(crate) fn run(session: &Session, source: &VideoSource) -> Result<()> {
     let inner = session.inner;
     let shared = &inner.shared;
     let mut output = Output::new()?;
-    let mut dec = Dec { tele: out::Tele::open(&source.track, &output)?, draining: false, broken: false };
+    let mut dec = Dec { tele: Tele::open(&source.track, &output)?, draining: false, broken: false };
     let frame_time = source.frame_rate.map_or(0.04, |r| 1.0 / r);
 
     let mut serial = inner.serial.load(Ordering::SeqCst);
@@ -100,7 +159,7 @@ pub(crate) fn run(session: &Session, source: &VideoSource) -> Result<()> {
                                         *shared.surface.lock().unwrap() = info;
                                     }
                                     shared.frames.fetch_add(1, Ordering::Relaxed);
-                                    shared.hardware.store(true, Ordering::Relaxed);
+                                    shared.hardware.store(out::hardware(&dec.tele.decoder), Ordering::Relaxed);
                                     if let Some(early) = due {
                                         shared
                                             .drift_us
