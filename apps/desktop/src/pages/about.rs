@@ -198,7 +198,6 @@ impl AboutPage {
 impl Render for AboutPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let status = updater::status();
-        let beta = updater::beta_channel();
 
         let header = theme::glass_card_r(theme::R_PANEL + 4.)
             .p(px(theme::S6))
@@ -264,24 +263,6 @@ impl Render for AboutPage {
                     ),
             ));
 
-        let channel = div()
-            .flex()
-            .items_center()
-            .gap(px(theme::S2))
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(theme::muted())
-                    .child(t("setting_update_channel")),
-            )
-            .child(
-                widgets::chip_icon("about-stable", Some("shield-check"), t("stable"), !beta)
-                    .on_click(|_, _, cx| updater::set_beta_channel(false, cx)),
-            )
-            .child(
-                widgets::chip_icon("about-beta", Some("flame"), t("beta"), beta)
-                    .on_click(|_, _, cx| updater::set_beta_channel(true, cx)),
-            );
         let line: Option<Div> = if status.checking {
             Some(status_line(
                 ui::spinner("about-check-spin", 16.).into_any_element(),
@@ -327,16 +308,13 @@ impl Render for AboutPage {
                 ui::icon("inbox", 16.)
                     .text_color(theme::dim())
                     .into_any_element(),
-                tf(
-                    "about_no_releases",
-                    &[&if beta { t("beta") } else { t("stable") }],
-                ),
+                t("about_no_desktop_releases"),
                 theme::muted(),
             ))
         } else {
             None
         };
-        let mut updates: Vec<AnyElement> = vec![channel.into_any_element()];
+        let mut updates: Vec<AnyElement> = Vec::new();
         updates.extend(line.map(|l| {
             div()
                 .w_full()

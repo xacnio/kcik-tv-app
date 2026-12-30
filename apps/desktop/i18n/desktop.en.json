@@ -63,6 +63,7 @@
   "about_licences": "Licences",
   "about_no_desktop_build": "The newest release (%s) has no desktop build yet.",
   "about_no_releases": "No %s releases yet.",
+  "about_no_desktop_releases": "No desktop releases yet.",
   "about_release_notes": "Release notes",
   "about_release_page": "Release page",
   "about_source": "Source on GitHub",

@@ -120,8 +120,6 @@ fn same_version(a: &str, b: &str) -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 struct Saved {
-    /// `stable` or `beta`; `None`: beta for pre-release or 0.x builds, else stable.
-    channel: Option<String>,
     last_seen_version: Option<String>,
     /// Checks at start and every 6 hours (`None`: on).
     auto_check: Option<bool>,
@@ -150,17 +148,6 @@ fn save() {
     }
 }
 
-/// `true` for the beta channel (pre-releases too).
-pub fn beta_channel() -> bool {
-    match SAVED.read().unwrap().channel.as_deref() {
-        Some(c) => c == "beta",
-        None => {
-            let v = current_version();
-            parse_version(v).1 || v.starts_with("0.") || v.contains("beta")
-        }
-    }
-}
-
 /// Whether updates are checked automatically (at start and every 6 hours).
 pub fn auto_check() -> bool {
     SAVED.read().unwrap().auto_check.unwrap_or(true)
@@ -172,12 +159,6 @@ pub fn set_auto_check(on: bool, cx: &mut App) {
     if on && STATE.read().unwrap().checked_at.is_none() {
         check(cx);
     }
-}
-
-pub fn set_beta_channel(beta: bool, cx: &mut App) {
-    SAVED.write().unwrap().channel = Some(if beta { "beta" } else { "stable" }.into());
-    save();
-    check(cx);
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -310,12 +291,10 @@ pub fn check(cx: &mut App) {
                     // Only desktop releases: the Android and extension ones have tags of their own.
                     releases.retain(|r| !r.draft && r.is_desktop());
                     releases.sort_by(|a, b| b.published_at.cmp(&a.published_at));
-                    let beta = beta_channel();
-                    let on_channel: Vec<&Release> =
-                        releases.iter().filter(|r| beta || !r.prerelease).collect();
+                    // One update channel: every release is for everyone.
                     let current = current_version();
-                    s.newest = on_channel.first().map(|r| (*r).clone());
-                    s.update = on_channel
+                    s.newest = releases.first().cloned();
+                    s.update = releases
                         .iter()
                         .find(|r| r.desktop_asset().is_some() && is_newer(r.version(), current))
                         .map(|r| (*r).clone());

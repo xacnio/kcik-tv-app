@@ -62,6 +62,7 @@
   "about_licences": "Licencias",
   "about_no_desktop_build": "La versión más reciente (%s) aún no tiene compilación de escritorio.",
   "about_no_releases": "Aún no hay versiones %s.",
+  "about_no_desktop_releases": "Aún no hay versiones de escritorio.",
   "about_release_notes": "Notas de la versión",
   "about_release_page": "Página de la versión",
   "about_source": "Código en GitHub",

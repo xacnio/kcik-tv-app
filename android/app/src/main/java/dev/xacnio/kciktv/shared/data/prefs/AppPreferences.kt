@@ -76,21 +76,6 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getInt("info_transparency", 60)
         set(value) = prefs.edit().putInt("info_transparency", value).apply()
 
-    var updateChannel: String
-        get() {
-            val saved = prefs.getString("update_channel", null)
-            if (saved != null) return saved
-            
-            // Derived from the version name.
-            return try {
-                val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-                if (pInfo.versionName.contains("beta", ignoreCase = true)) "beta" else "stable"
-            } catch (e: Exception) {
-                "stable"
-            }
-        }
-        set(value) = prefs.edit().putString("update_channel", value).apply()
-
     var language: String
         get() = prefs.getString("language", "system") ?: "system"
         set(value) = prefs.edit().putString("language", value).apply()

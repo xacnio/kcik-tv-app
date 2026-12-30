@@ -2087,22 +2087,6 @@ impl Render for SettingsPage {
                         }),
                 ),
                 row(
-                    tx!("settings_update_channel", "Update channel"),
-                    Some(tx!(
-                        "settings_update_channel_hint",
-                        "Beta gets new versions first, with more bugs."
-                    )),
-                    segmented(
-                        "update-channel",
-                        crate::system::updater::beta_channel(),
-                        vec![
-                            (false, tx!("settings_stable", "Stable")),
-                            (true, tx!("settings_beta", "Beta")),
-                        ],
-                        |beta, _, cx| crate::system::updater::set_beta_channel(beta, cx),
-                    ),
-                ),
-                row(
                     t("setting_auto_update"),
                     Some(t("setting_auto_update_desc")),
                     Switch::new("auto-update")

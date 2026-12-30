@@ -16,7 +16,7 @@ use crate::pages::settings::SettingsPage;
 use crate::ui::shortcuts::{self, Global};
 use crate::player::vod::{VodPage, VodTarget};
 use crate::player::watch::Watch;
-use crate::{ui::theme, ui::titlebar, ui, ui::widgets};
+use crate::{ui::theme, ui::titlebar, ui};
 use gpui::{
     AnimationExt, AnyView, App, ClickEvent, Context, ElementId, Entity, FontWeight, IntoElement,
     MouseButton, NavigationDirection, ObjectFit, ParentElement, Render, Styled, Subscription,
@@ -713,9 +713,6 @@ impl Root {
                             .font_weight(FontWeight::BOLD)
                             .child("KCIKTV"),
                     )
-                    .when(crate::system::updater::current_version().contains("beta"), |d| {
-                        d.child(widgets::soft_pill(None, t("beta")))
-                    })
                 }),
         );
         let current = self.route.clone();

@@ -42,14 +42,10 @@ class UpdateRepository {
         return all.filter(::isAndroid).sortedByDescending { it.publishedAt }
     }
 
-    suspend fun getLatestRelease(channel: String): Result<GithubRelease?> = withContext(Dispatchers.IO) {
+    /** The newest Android release. There is one update channel: every release is for everyone. */
+    suspend fun getLatestRelease(): Result<GithubRelease?> = withContext(Dispatchers.IO) {
         try {
-            val releases = releases()
-            if (channel == "stable") {
-                Result.success(releases.firstOrNull { !it.prerelease })
-            } else {
-                Result.success(releases.firstOrNull())
-            }
+            Result.success(releases().firstOrNull())
         } catch (e: Exception) {
             Result.failure(e)
         }

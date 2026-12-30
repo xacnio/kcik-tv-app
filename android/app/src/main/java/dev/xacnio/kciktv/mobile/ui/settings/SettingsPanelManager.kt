@@ -464,17 +464,6 @@ class SettingsPanelManager(
                 prefs.autoUpdateEnabled = isEnabled
             }
 
-            val channelSubtitle = if (prefs.updateChannel == "beta") 
-                activity.getString(R.string.beta) 
-            else 
-                activity.getString(R.string.stable)
-                
-            addSettingItem(container, R.drawable.ic_set_branch,
-                activity.getString(R.string.setting_update_channel),
-                channelSubtitle) {
-                showUpdateChannelDialog()
-            }
-
             addSettingItem(container, R.drawable.ic_update,
                 activity.getString(R.string.check_update), null) {
                 checkForUpdates()
@@ -1586,19 +1575,6 @@ class SettingsPanelManager(
         }
     }
     
-    private fun showUpdateChannelDialog() {
-        val options = arrayOf(
-            activity.getString(R.string.stable),
-            activity.getString(R.string.beta)
-        )
-        val values = arrayOf("stable", "beta")
-        val currentIndex = values.indexOf(prefs.updateChannel).takeIf { it >= 0 } ?: 0
-
-        pushChoicePage(activity.getString(R.string.setting_update_channel), options, currentIndex) { which ->
-                prefs.updateChannel = values[which]
-        }
-    }
-    
     private fun showChatAnimationDialog() {
         val options = arrayOf(
             activity.getString(R.string.animation_none),
@@ -1629,7 +1605,7 @@ class SettingsPanelManager(
         
         activity.lifecycleScope.launch {
             try {
-                updateRepository.getLatestRelease(prefs.updateChannel).onSuccess { release ->
+                updateRepository.getLatestRelease().onSuccess { release ->
                     activity.runOnUiThread {
                         if (release != null) {
                             val currentVersion = BuildConfig.VERSION_NAME

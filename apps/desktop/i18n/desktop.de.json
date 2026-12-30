@@ -62,6 +62,7 @@
   "about_licences": "Lizenzen",
   "about_no_desktop_build": "Die neueste Version (%s) hat noch keinen Desktop-Build.",
   "about_no_releases": "Noch keine %s-Versionen.",
+  "about_no_desktop_releases": "Noch keine Desktop-Versionen.",
   "about_release_notes": "Versionshinweise",
   "about_release_page": "Versionsseite",
   "about_source": "Quellcode auf GitHub",

@@ -416,7 +416,7 @@ const ANDROID_FEATURES = [
     items: [
       'Battery saver, per screen',
       'Thermal and adaptive performance',
-      'In-app updates, stable and beta',
+      'In-app updates',
       'Six languages, follows the system',
       'Link previews and trusted domains',
       'Built-in browser',
@@ -532,7 +532,7 @@ const AndroidPanel = () => (
           ['Runs on', 'Android 6.0 and newer: phones, tablets, Android TV'],
           ['Video', 'Amazon IVS, low latency, with live rewind'],
           ['Core', 'The shared Rust core, called through UniFFI'],
-          ['Updates', 'In the app, stable or beta'],
+          ['Updates', 'In the app, one channel for everyone'],
         ]}
       />
       <FeatureGroups groups={ANDROID_FEATURES} />
