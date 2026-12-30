@@ -271,6 +271,9 @@
     <string name="blerp_auth_cleared">Blerp oturumu başarıyla temizlendi</string>
     <string name="settings_trusted_domains">Güvenilir Alan Adları</string>
     <string name="privacy_policy">Gizlilik Politikası</string>
+    <string name="setting_analytics">Anonim kullanım istatistiklerini paylaş</string>
+    <string name="setting_analytics_desc">Hangi ekranların açıldığını ve oynatıcı özelliklerinin ne kadar kullanıldığını sayar. Hesabın, kanallar, aramaların ve mesajların asla gönderilmez.</string>
+    <string name="analytics_notice">KCIKTV anonim kullanım istatistikleri paylaşır. Ayarlar\'dan kapatabilirsin.</string>
     <string name="settings_trusted_domains_desc">Bağlantı önizlemeleri için alan adlarını yönet</string>
     <string name="trusted_domains_count">%d alan adı</string>
     <string name="trusted_domain_add_title">Alan Adı Ekle</string>

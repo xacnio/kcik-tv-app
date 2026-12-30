@@ -485,6 +485,14 @@ class SettingsPanelManager(
                 WhatsNewSheetManager(activity, updateRepository).show()
             }
             
+            addToggleSetting(container, R.drawable.ic_shield,
+                activity.getString(R.string.setting_analytics),
+                activity.getString(R.string.setting_analytics_desc),
+                prefs.analyticsEnabled) { isEnabled ->
+                prefs.analyticsEnabled = isEnabled
+                dev.xacnio.kciktv.shared.analytics.AnalyticsManager.getInstance(activity).setAnalyticsEnabled(isEnabled)
+            }
+
             addSettingItem(container, R.drawable.ic_security,
                 activity.getString(R.string.privacy_policy), null) {
                 val policyUrl = "https://xacnio.github.io/kcik-tv-app/#/privacy"

@@ -707,6 +707,11 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getBoolean("analytics_enabled", true)
         set(value) = prefs.edit().putBoolean("analytics_enabled", value).apply()
 
+    /** The one-time "usage stats are on" notice was shown. */
+    var analyticsNoticeShown: Boolean
+        get() = prefs.getBoolean("analytics_notice_shown", false)
+        set(value) = prefs.edit().putBoolean("analytics_notice_shown", value).apply()
+
     var chatRefreshRate: Long
         // ms
         get() = prefs.getLong("chat_refresh_rate", 1500L)

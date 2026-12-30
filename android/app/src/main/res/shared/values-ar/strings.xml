@@ -271,6 +271,9 @@
     <string name="blerp_auth_cleared">تم مسح مصادقة Blerp بنجاح</string>
     <string name="settings_trusted_domains">النطاقات الموثوقة</string>
     <string name="privacy_policy">سياسة الخصوصية</string>
+    <string name="setting_analytics">مشاركة إحصاءات استخدام مجهولة</string>
+    <string name="setting_analytics_desc">تحصي الشاشات التي تُفتح وميزات المشغّل المستخدمة. لا يُرسل حسابك ولا القنوات ولا عمليات البحث ولا الرسائل أبدًا.</string>
+    <string name="analytics_notice">يشارك KCIKTV إحصاءات استخدام مجهولة. يمكنك إيقافها من الإعدادات.</string>
     <string name="settings_trusted_domains_desc">إدارة النطاقات لمعاينات الروابط</string>
     <string name="trusted_domains_count">%d نطاقات</string>
     <string name="trusted_domain_add_title">إضافة نطاق</string>

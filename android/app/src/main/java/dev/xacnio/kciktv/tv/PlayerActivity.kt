@@ -3087,6 +3087,7 @@ class PlayerActivity : FragmentActivity() {
             SelectionItem("filter", getString(R.string.setting_filter)),
             SelectionItem("refresh", getString(R.string.setting_refresh_interval)),
             SelectionItem("auto_update", getString(R.string.setting_auto_update)),
+            SelectionItem("analytics", getString(R.string.setting_analytics)),
             SelectionItem("switch_mobile", getString(R.string.switch_to_mobile_ui))
         )
         
@@ -3096,6 +3097,7 @@ class PlayerActivity : FragmentActivity() {
                 "filter" -> { lastSubSettingsFocusId = null; showFilterSidebar() }
                 "refresh" -> { lastSubSettingsFocusId = null; showRefreshIntervalSidebar() }
                 "auto_update" -> { lastSubSettingsFocusId = null; showAutoUpdateSidebar() }
+                "analytics" -> { lastSubSettingsFocusId = null; showAnalyticsSidebar() }
                 "switch_mobile" -> {
                     prefs.uiMode = "mobile"
                     val intent = Intent(this, dev.xacnio.kciktv.mobile.MobilePlayerActivity::class.java)
@@ -3183,6 +3185,19 @@ class PlayerActivity : FragmentActivity() {
         
         showSidebar(getString(R.string.sidebar_title_auto_pip), items, "settings_auto_pip") { item ->
             prefs.autoPipEnabled = item.id == "on"
+            (binding.sidebarRecyclerView.adapter as? GenericSelectionAdapter)?.updateSingleSelection(item.id)
+        }
+    }
+
+    private fun showAnalyticsSidebar() {
+        val items = listOf(
+            SelectionItem("on", getString(R.string.on), isSelected = prefs.analyticsEnabled),
+            SelectionItem("off", getString(R.string.off), isSelected = !prefs.analyticsEnabled)
+        )
+
+        showSidebar(getString(R.string.setting_analytics), items, "settings_sub") { item ->
+            prefs.analyticsEnabled = item.id == "on"
+            dev.xacnio.kciktv.shared.analytics.AnalyticsManager.getInstance(this).setAnalyticsEnabled(prefs.analyticsEnabled)
             (binding.sidebarRecyclerView.adapter as? GenericSelectionAdapter)?.updateSingleSelection(item.id)
         }
     }

@@ -271,6 +271,9 @@
     <string name="blerp_auth_cleared">Blerp-Authentifizierung erfolgreich gelöscht</string>
     <string name="settings_trusted_domains">Vertrauenswürdige Domains</string>
     <string name="privacy_policy">Datenschutzrichtlinie</string>
+    <string name="setting_analytics">Anonyme Nutzungsstatistiken teilen</string>
+    <string name="setting_analytics_desc">Zählt, welche Bildschirme geöffnet und welche Player-Funktionen genutzt werden. Nie dein Konto, Kanäle, Suchen oder Nachrichten.</string>
+    <string name="analytics_notice">KCIKTV teilt anonyme Nutzungsstatistiken. Du kannst das in den Einstellungen abschalten.</string>
     <string name="settings_trusted_domains_desc">Domains für Link-Vorschauen verwalten</string>
     <string name="trusted_domains_count">%d Domains</string>
     <string name="trusted_domain_add_title">Domain hinzufügen</string>

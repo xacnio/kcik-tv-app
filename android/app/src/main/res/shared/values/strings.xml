@@ -271,6 +271,9 @@
     <string name="blerp_auth_cleared">Blerp auth cleared successfully</string>
     <string name="settings_trusted_domains">Trusted Domains</string>
     <string name="privacy_policy">Privacy Policy</string>
+    <string name="setting_analytics">Share anonymous usage stats</string>
+    <string name="setting_analytics_desc">Counts which screens open and which player features get used. Never your account, channels, searches or messages.</string>
+    <string name="analytics_notice">KCIKTV shares anonymous usage stats. You can turn this off in Settings.</string>
     <string name="settings_trusted_domains_desc">Manage domains for link previews</string>
     <string name="trusted_domains_count">%d domains</string>
     <string name="trusted_domain_add_title">Add Domain</string>

@@ -7,7 +7,7 @@ import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.analytics.ktx.analytics
 import com.google.firebase.ktx.Firebase
 
-/** Anonymous Firebase usage stats: no personal data, no advertising ID, opt-out respected. */
+/** Firebase usage stats: no account, channel or message data, no advertising ID; off in Settings (mobile: App, TV: General). */
 class AnalyticsManager private constructor(private val context: Context) {
     
     private var firebaseAnalytics: FirebaseAnalytics? = null

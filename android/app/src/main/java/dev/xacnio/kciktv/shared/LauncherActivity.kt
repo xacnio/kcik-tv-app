@@ -60,6 +60,7 @@ class LauncherActivity : FragmentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         setContentView(R.layout.activity_launcher)
+        applyAnalyticsChoice()
         
         splashScreen.setOnExitAnimationListener { it.remove() }
 
@@ -224,6 +225,20 @@ class LauncherActivity : FragmentActivity() {
         overridePendingTransition(0, 0)
         finish()
         overridePendingTransition(0, 0)
+    }
+
+    /** Usage stats follow the user's choice on TV too, and say once that they are on. */
+    private fun applyAnalyticsChoice() {
+        val prefs = AppPreferences(this)
+        val analytics = dev.xacnio.kciktv.shared.analytics.AnalyticsManager.getInstance(this)
+        analytics.initialize()
+        analytics.setAnalyticsEnabled(prefs.analyticsEnabled)
+        // Builds without a Firebase config send nothing: nothing to tell.
+        val configured = com.google.firebase.FirebaseApp.getApps(this).isNotEmpty()
+        if (configured && prefs.analyticsEnabled && !prefs.analyticsNoticeShown) {
+            prefs.analyticsNoticeShown = true
+            android.widget.Toast.makeText(this, R.string.analytics_notice, android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun isTvDevice(): Boolean {

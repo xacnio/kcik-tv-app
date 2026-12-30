@@ -271,6 +271,9 @@
     <string name="blerp_auth_cleared">Authentification Blerp effacée avec succès</string>
     <string name="settings_trusted_domains">Domaines de Confiance</string>
     <string name="privacy_policy">Politique de confidentialité</string>
+    <string name="setting_analytics">Partager des statistiques d\'utilisation anonymes</string>
+    <string name="setting_analytics_desc">Compte les écrans ouverts et les fonctions du lecteur utilisées. Jamais ton compte, les chaînes, tes recherches ou tes messages.</string>
+    <string name="analytics_notice">KCIKTV partage des statistiques d\'utilisation anonymes. Tu peux les désactiver dans les Paramètres.</string>
     <string name="settings_trusted_domains_desc">Gérer les domaines pour les aperçus de liens</string>
     <string name="trusted_domains_count">%d domaines</string>
     <string name="trusted_domain_add_title">Ajouter un Domaine</string>
