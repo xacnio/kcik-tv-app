@@ -11,7 +11,7 @@ use gpui::{
 use std::sync::Arc;
 
 const GITHUB: &str = "https://github.com/xacnio";
-const COFFEE: &str = "https://www.buymeacoffee.com/xacnio";
+const SPONSOR: &str = "https://github.com/sponsors/xacnio";
 const PRIVACY: &str = "https://github.com/xacnio/kcik-tv-app/blob/master/privacy_policy.md";
 
 /// (name, licence, link)
@@ -496,10 +496,10 @@ impl Render for AboutPage {
                         GITHUB,
                     ))
                     .child(link(
-                        "about-coffee",
+                        "about-sponsor",
                         "hand-coins",
                         t("about_coffee_label"),
-                        COFFEE,
+                        SPONSOR,
                     ))
                     .child(link(
                         "about-privacy",

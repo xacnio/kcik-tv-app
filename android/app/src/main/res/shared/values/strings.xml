@@ -223,7 +223,7 @@
     <string name="setting_auto_update">Auto Update Check</string>
     <string name="setting_auto_update_desc">Check for new versions automatically on startup</string>
     <string name="setting_about">About</string>
-    <string name="support_developer">Support Developer (Buy Me a Coffee)</string>
+    <string name="support_developer">Support Developer (GitHub Sponsors)</string>
     <string name="visit_github">Visit GitHub</string>
     <string name="setting_background_audio">Background Audio</string>
     <string name="setting_auto_pip">Auto PIP (Home Button)</string>
@@ -1122,7 +1122,7 @@
     <string name="about_developed_by">Developed by</string>
     <string name="about_repo_label">Source Code</string>
     <string name="about_github_label">My GitHub</string>
-    <string name="about_coffee_label">Buy Me a Coffee</string>
+    <string name="about_coffee_label">Sponsor on GitHub</string>
 
     <!-- Gift Shop -->
     <string name="gift_shop_title">Gift shop</string>

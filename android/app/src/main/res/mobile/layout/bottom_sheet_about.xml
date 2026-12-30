@@ -158,7 +158,7 @@
             app:tint="#555555" />
     </LinearLayout>
 
-    <!-- Coffee -->
+    <!-- Sponsor -->
     <LinearLayout
         android:id="@+id/btnCoffee"
         android:layout_width="match_parent"
@@ -174,7 +174,7 @@
             android:layout_width="28dp"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:text="☕"
+            android:text="♥"
             android:textColor="#FFFFFF"
             android:textSize="20sp" />
 

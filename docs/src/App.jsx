@@ -5,7 +5,7 @@ import {
   Television, DeviceMobile, DeviceTablet, AppWindow, ChatCircleText,
   PlayCircle, Medal, Gift, Compass, UserCircle, Gauge,
   Code, Translate, Check, Eye, CaretDown, File, Clock, Tag,
-  List, X, SignIn, GearSix, Coffee
+  List, X, SignIn, GearSix, Heart
 } from '@phosphor-icons/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -966,12 +966,12 @@ const Footer = () => (
               <GithubLogo weight="fill" size={20} />
             </a>
             <a
-              href="https://buymeacoffee.com/xacnio"
+              href="https://github.com/sponsors/xacnio"
               target="_blank"
               rel="noreferrer"
               className="flex h-10 items-center gap-2 rounded-md border border-white/10 px-3 text-sm font-medium text-gray-300 transition-colors hover:border-white/20 hover:text-white"
             >
-              <Coffee weight="regular" size={18} /> Buy me a coffee
+              <Heart weight="regular" size={18} /> Sponsor
             </a>
           </div>
         </div>

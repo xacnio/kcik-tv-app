@@ -91,6 +91,6 @@ MIT. Code under `vendor/` and `android/pine` keeps its own license.
 
 ## Support
 
-<a href="https://buymeacoffee.com/xacnio"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="200"></a>
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/xacnio)
 
 Maintainer: **xacnio** (Alperen Cetin)

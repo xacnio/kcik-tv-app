@@ -6,7 +6,7 @@
     <string name="developer_name">Alperen Çetin (xacnio)</string>
     <string name="url_repo">https://github.com/xacnio/kcik-tv-app</string>
     <string name="url_github">https://github.com/xacnio</string>
-    <string name="url_coffee">https://www.buymeacoffee.com/xacnio</string>
+    <string name="url_coffee">https://github.com/sponsors/xacnio</string>
 
     <!-- Player Stats -->
     <string name="stat_fps">FPS</string>

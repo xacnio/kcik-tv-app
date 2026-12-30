@@ -1122,7 +1122,7 @@
     <string name="about_developed_by">Développé par</string>
     <string name="about_repo_label">Code Source</string>
     <string name="about_github_label">Mon GitHub</string>
-    <string name="about_coffee_label">M\'offrir un café</string>
+    <string name="about_coffee_label">Sponsoriser sur GitHub</string>
 
     <!-- Gift Shop -->
     <string name="gift_shop_title">Boutique de cadeaux</string>

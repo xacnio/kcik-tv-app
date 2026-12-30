@@ -21,8 +21,7 @@ object Constants {
             "imgur.com",
             "prnt.sc",
             "github.com",
-            "github.io",
-            "buymeacoffee.com"
+            "github.io"
         )
     }
 
