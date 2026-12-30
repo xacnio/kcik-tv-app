@@ -45,7 +45,7 @@ windows-telecine = { package = "windows", version = "0.101", features = ["Win32_
 [target.'cfg(not(windows))'.dependencies]
 # telecine at the first commit with its Linux and macOS video decoder. Cargo wants one source per dependency
 # name across targets, so this pin has its own name (lib.rs calls it `telecine`) and Windows keeps the one above.
-telecine-unix = { package = "telecine", git = "https://github.com/xacnio/telecine", rev = "9f16cf6", default-features = false }
+telecine-unix = { package = "telecine", git = "https://github.com/xacnio/telecine", rev = "6beda8d", default-features = false }
 kciktv-frames = { path = "../kciktv-frames" }
 
 # PulseAudio over its own protocol in Rust (PipeWire's pulse server too), ALSA where there is no server.
