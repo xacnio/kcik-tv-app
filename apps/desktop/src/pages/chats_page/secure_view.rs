@@ -523,6 +523,9 @@ fn bar() -> gpui::Div {
 }
 
 fn page_body(id: &'static str, children: Vec<AnyElement>) -> AnyElement {
+    // Centred in a row, not by a centring column: there the column's height was taken with its text
+    // on single lines, came out shorter than its wrapped cards, and the scroll ended above the last
+    // one. In a row its width is settled first and its height measured at that width.
     div()
         .id(id)
         .flex_1()
@@ -531,19 +534,21 @@ fn page_body(id: &'static str, children: Vec<AnyElement>) -> AnyElement {
         .child(
             div()
                 .flex()
-                .flex_col()
-                .items_center()
-                .p(px(theme::S6))
+                .flex_row()
+                .justify_center()
+                .items_start()
+                .px(px(theme::S6))
+                .pt(px(theme::S6))
+                .pb(px(theme::S8 + theme::S4))
                 .child(
                     div()
                         .w_full()
                         .max_w(px(620.))
+                        .min_w_0()
                         .flex()
                         .flex_col()
                         .gap(px(theme::S4))
-                        .children(children)
-                        // Room under the last card (a scroll's end padding alone wasn't kept).
-                        .child(div().flex_none().h(px(28.))),
+                        .children(children),
                 ),
         )
         .into_any_element()
