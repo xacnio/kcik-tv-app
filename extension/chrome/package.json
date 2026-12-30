@@ -1,0 +1,16 @@
+{
+  "name": "kciktv-messenger-extension",
+  "private": true,
+  "version": "0.1.0",
+  "description": "KCIKTV encrypted messages on kick.com (a linked device of the KCIKTV app)",
+  "type": "module",
+  "scripts": {
+    "build": "bun run build.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.8.1",
+    "nostr-tools": "^2.10.0",
+    "qrcode-generator": "^1.4.4"
+  }
+}
