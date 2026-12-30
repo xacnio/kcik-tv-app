@@ -1,0 +1,8 @@
+[package]
+name = "kciktv-frames"
+version.workspace = true
+edition = "2021"
+publish.workspace = true
+license.workspace = true
+
+[dependencies]

@@ -1,0 +1,37 @@
+[package]
+name = "kciktv-messenger"
+description = "End-to-end encrypted direct messages between KCIKTV users over Nostr relays (NIP-17 / NIP-44 / NIP-59), tied to Kick accounts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The protocol: keys, NIP-44 encryption, NIP-59 gift wraps. No transport of its own (relays are ours).
+nostr = { version = "0.45", default-features = false, features = ["std", "os-rng", "nip44", "nip49", "nip59"] }
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+thiserror.workspace = true
+sha2 = "0.10"
+# The local store: one XChaCha20-Poly1305 sealed file under a key the app keeps in its own secret store.
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc", "getrandom"], optional = true }
+# Relays (the `net` feature): plain WebSockets, the same stack as the core's chat.
+tokio = { workspace = true, optional = true }
+# The crypto provider rustls picks by default (the one the rest of the app already ships).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "rustls-tls-webpki-roots"], optional = true }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"], optional = true }
+ml-kem = { version = "0.2", features = ["deterministic"] }
+hmac = "0.12"
+base64 = "0.22"
+rand_core = { version = "0.6", features = ["getrandom"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+
+[features]
+default = ["net"]
+# The relay pool and the running messenger (tokio). Without it: the protocol alone (for a WebAssembly
+# build such as the browser extension's, whose relays are the browser's WebSockets).
+net = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util", "dep:chacha20poly1305", "dep:rustls"]

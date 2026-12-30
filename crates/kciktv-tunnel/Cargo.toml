@@ -1,0 +1,31 @@
+[package]
+name = "kciktv-tunnel"
+description = "App-only WireGuard client: userspace WireGuard + TCP/IP exposed as a local SOCKS5 proxy (no TUN, no admin rights)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+log.workspace = true
+thiserror.workspace = true
+# Cloudflare's userspace WireGuard (Noise) implementation. No default features: the unix-only `device` module stays out.
+boringtun = { version = "0.7.1", default-features = false }
+# Userspace TCP/IP stack fed with the decrypted IP packets.
+smoltcp = { version = "0.14.0", default-features = false, features = [
+    "std",
+    "medium-ip",
+    "proto-ipv4",
+    "proto-ipv6",
+    "proto-dns",
+    "socket-tcp",
+    "socket-tcp-cubic",
+    "socket-udp",
+    "socket-dns",
+    "dns-max-server-count-4",
+    "dns-max-result-count-4",
+] }
+base64 = "0.22"
+# Larger UDP socket buffers than std can set (bursts of a full TCP window arrive at once).
+socket2 = { version = "0.6", features = ["all"] }
+rand_core = { version = "0.6", features = ["getrandom"] }

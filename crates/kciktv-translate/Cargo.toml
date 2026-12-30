@@ -1,0 +1,26 @@
+[package]
+name = "kciktv-translate"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Caption translation on this computer: the protocol the desktop app speaks to its translation helper, and the helper (llama.cpp)."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "kciktv-translate"
+path = "src/main.rs"
+required-features = ["engine"]
+
+[features]
+default = []
+# The helper itself. A process of its own: llama.cpp and whisper.cpp each carry a ggml, which clash in one binary.
+engine = ["dep:llama-cpp-2"]
+cuda = ["engine", "llama-cpp-2/cuda"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+llama-cpp-2 = { version = "0.1", optional = true, default-features = false, features = ["openmp"] }

@@ -1,0 +1,172 @@
+[
+ {
+  "event": "App\\Events\\ChatMessageEvent",
+  "channel": "chatrooms.124296109.v2",
+  "data": "{\"id\":\"8a0691f1-dd31-4841-bd69-a5446a67f83c\",\"chatroom_id\":124296109,\"content\":\"[emote:37243:gachiGASM][emote:37243:gachiGASM][emote:37243:gachiGASM][emote:37243:gachiGASM][emote:37243:gachiGASM][emote:37243:gachiGASM]\",\"type\":\"message\",\"created_at\":\"2026-12-25T02:21:59+00:00\",\"sender\":{\"id\":118715335,\"username\":\"redzin007\",\"slug\":\"redzin007\",\"identity\":{\"color\":\"#FF2C56\",\"badges\":[],\"badges_v2\":[]}},\"metadata\":{\"message_ref\":\"1798165319281\"}}"
+ },
+ {
+  "event": "App\\Events\\ChatMessageEvent",
+  "channel": "chatrooms.16339847.v2",
+  "data": "{\"id\":\"01a2ab01-4e9e-76d7-9dce-d281996152e3\",\"chatroom_id\":16339847,\"content\":\"VIH DETECTED [emote:5748004:collectiblesGoldenNAHH]\",\"type\":\"message\",\"created_at\":\"2026-12-25T02:21:59+00:00\",\"sender\":{\"id\":48892628,\"username\":\"steventVLR\",\"slug\":\"steventvlr\",\"identity\":{\"color\":\"#1475E1\",\"badges\":[{\"type\":\"verified\",\"text\":\"Verified channel\",\"sort_order\":14}],\"badges_v2\":[{\"name\":\"level\",\"badge_type\":\"global\",\"image_url\":\"https://ext.cdn.kick.com/chat/badges/21_45650ac2-eab5-4ec8-a295-a939b4ef9f0f.png\",\"metadata\":{\"level\":21},\"selected\":true,\"sort_order\":1}]}},\"metadata\":{\"message_ref\":\"6a78001e-c3cc-409f-837c-6168343644d4\"}}"
+ },
+ {
+  "event": "App\\Events\\ChatMessageEvent",
+  "channel": "chatrooms.16339847.v2",
+  "data": "{\"id\":\"1cac519c-bf35-46cc-b5ff-0718852e4b4d\",\"chatroom_id\":16339847,\"content\":\"NOGALES MVP 👑 NOGALES MVP 👑 NOGALES MVP 👑 NOGALES MVP 👑 NOGALES MVP 👑 NOGALES MVP 👑\",\"type\":\"message\",\"created_at\":\"2026-12-25T02:21:59+00:00\",\"sender\":{\"id\":20807608,\"username\":\"Adammmj\",\"slug\":\"adammmj\",\"identity\":{\"color\":\"#BC66FF\",\"badges\":[],\"badges_v2\":[{\"name\":\"level\",\"badge_type\":\"global\",\"image_url\":\"https://ext.cdn.kick.com/chat/badges/15_61050dae-2221-4500-aca7-0d3793fe98e0.png\",\"metadata\":{\"level\":15},\"selected\":true,\"sort_order\":1}]}},\"metadata\":{\"message_ref\":\"1798165318960\"}}"
+ },
+ {
+  "event": "App\\Events\\ChatMessageEvent",
+  "channel": "chatrooms.16339847.v2",
+  "data": "{\"id\":\"01a2ab01-4f07-7d8e-995b-8e34aafe567b\",\"chatroom_id\":16339847,\"content\":\"LABRAAAAAVOX PRECOOXX\",\"type\":\"message\",\"created_at\":\"2026-12-25T02:21:59+00:00\",\"sender\":{\"id\":108605828,\"username\":\"Criiscpd\",\"slug\":\"criiscpd\",\"identity\":{\"color\":\"#E9113C\",\"badges\":[],\"badges_v2\":[]}},\"metadata\":{\"message_ref\":\"7df2252f-45ff-49d2-b636-7cc2fbaf4c5c\"}}"
+ },
+ {
+  "event": "App\\Events\\ChatMessageEvent",
+  "channel": "chatrooms.93339311.v2",
+  "data": "{\"id\":\"920389d2-ba1a-4084-84b9-618e9d819a58\",\"chatroom_id\":93339311,\"content\":\"STFUUUUU BITCHHH U MAD SHES BETTERCYHAN ASHLEY\",\"type\":\"reply\",\"created_at\":\"2026-12-25T02:22:01+00:00\",\"sender\":{\"id\":124643113,\"username\":\"Missyqueenlove\",\"slug\":\"missyqueenlove\",\"identity\":{\"color\":\"#FF2C56\",\"badges\":[],\"badges_v2\":[{\"name\":\"level\",\"badge_type\":\"global\",\"image_url\":\"https://ext.cdn.kick.com/chat/badges/19_5d6341dc-feee-4a6d-becd-1f9cdef30a53.png\",\"metadata\":{\"level\":19},\"selected\":true,\"sort_order\":1}]}},\"metadata\":{\"original_sender\":{\"id\":133216295,\"username\":\"mommathegoat\"},\"original_message\":{\"id\":\"6322d2de-4ae4-4799-9f05-72be045a38b2\",\"content\":\"stunna a disgrace to All black women! you a dirty hoe being messy on Christmas! I assure you it gets no worse 🙌🙌👎👎👎💨💨💨 messy ass nasty hoe! rode hard hung and still not dry! imagine ya legacy is being a hoe!\"},\"message_ref\":\"1798165321004\"},\"thread_parent_id\":\"6322d2de-4ae4-4799-9f05-72be045a38b2\"}"
+ },
+ {
+  "event": "App\\Events\\ChatMessageEvent",
+  "channel": "chatrooms.5389830.v2",
+  "data": "{\"id\":\"01a2ab01-5648-72a7-99a2-165d930ebfc5\",\"chatroom_id\":5389830,\"content\":\"these are onyfans chicks and pornstarz bro...that's all I need is smalltalk\",\"type\":\"reply\",\"created_at\":\"2026-12-25T02:22:01+00:00\",\"sender\":{\"id\":131450612,\"username\":\"mikejohncass1\",\"slug\":\"mikejohncass1\",\"identity\":{\"color\":\"#00F1FF\",\"badges\":[{\"type\":\"subscriber\",\"text\":\"Subscriber\",\"count\":2,\"sort_order\":9}],\"badges_v2\":[]}},\"metadata\":{\"original_sender\":{\"id\":26059892,\"username\":\"YoungFrioDaGoat\"},\"original_message\":{\"id\":\"01a2ab00-a398-79f8-ab96-e8514e401293\",\"content\":\"HE DOESNT KNOW HOW TO ACTUALLY CONVERSE WITH WOMEN... HES GOOD AT SMALL BULLSHIT TALK\"},\"message_ref\":\"07e30a5b-be39-4d6d-9da6-666ef60ba3c3\"},\"thread_parent_id\":\"01a2ab00-a398-79f8-ab96-e8514e401293\"}"
+ },
+ {
+  "event": "RewardRedeemedEvent",
+  "channel": "chatroom_52303912",
+  "data": "{\"reward_title\":\"ESE WEY 🤣🤣🤣🤣🤣\",\"user_id\":142615348,\"channel_id\":52592291,\"username\":\"JAPHmr\",\"user_input\":\"\",\"reward_background_color\":\"#75FD46\"}"
+ },
+ {
+  "event": "App\\Events\\MessageDeletedEvent",
+  "channel": "chatrooms.124296109.v2",
+  "data": "{\"id\":\"8c0aadb6-9c11-4d30-a9a8-4e0f6c322dd0\",\"message\":{\"id\":\"a4323b91-c7f9-4a08-aedc-ac4e68269c02\"},\"aiModerated\":false,\"violatedRules\":[]}"
+ },
+ {
+  "event": "App\\Events\\UserBannedEvent",
+  "channel": "chatrooms.668.v2",
+  "data": "{\"id\":\"16cdf9e2-4a8c-49a8-b55e-b87ccd4dc90a\",\"user\":{\"id\":8998683,\"username\":\"el_enx\",\"slug\":\"el-enx\"},\"banned_by\":{\"id\":0,\"username\":\"moderator\",\"slug\":\"moderator\"},\"permanent\":false,\"duration\":5,\"expires_at\":\"2026-12-25T02:27:03+00:00\"}"
+ },
+ {
+  "event": "RewardRedeemedEvent",
+  "channel": "chatroom_52303912",
+  "data": "{\"reward_title\":\"BRUNA MARRANA\",\"user_id\":88258409,\"channel_id\":52592291,\"username\":\"jooshua25\",\"user_input\":\"\",\"reward_background_color\":\"#FFAE76\"}"
+ },
+ {
+  "event": "App\\Events\\MessageDeletedEvent",
+  "channel": "chatrooms.11604671.v2",
+  "data": "{\"id\":\"53fe9d94-d2d8-4eb6-b63a-bac0a1c782b0\",\"message\":{\"id\":\"95b9de1c-54da-42ce-a9db-96ddb02d5b80\"},\"aiModerated\":false,\"violatedRules\":[]}"
+ },
+ {
+  "event": "App\\Events\\ChatMessageEvent",
+  "channel": "chatrooms.29224752.v2",
+  "data": "{\"id\":\"00253b0a-6678-48c1-8cb1-b006ff44fcf8\",\"chatroom_id\":29224752,\"content\":\"اعزميني علي فرحك[emote:6106425:3mrk]\",\"type\":\"reply\",\"created_at\":\"2026-12-25T02:22:10+00:00\",\"sender\":{\"id\":124873600,\"username\":\"Dr_fares17\",\"slug\":\"dr-fares17\",\"identity\":{\"color\":\"#FF2C56\",\"badges\":[],\"badges_v2\":[{\"name\":\"level\",\"badge_type\":\"global\",\"image_url\":\"https://ext.cdn.kick.com/chat/badges/24_0aa9e9ff-8f0c-42cd-9d95-09b4800348ee.png\",\"metadata\":{\"level\":24},\"selected\":true,\"sort_order\":1}]}},\"metadata\":{\"original_sender\":{\"id\":34773649,\"username\":\"TOTAA1\"},\"original_message\":{\"id\":\"de8161f9-4222-43af-b240-eae38e933f07\",\"content\":\"عقبالك بقا يمووجي\"},\"message_ref\":\"1798165328913\"},\"thread_parent_id\":\"de8161f9-4222-43af-b240-eae38e933f07\"}"
+ },
+ {
+  "event": "App\\Events\\ChatMessageEvent",
+  "channel": "chatrooms.11604671.v2",
+  "data": "{\"id\":\"01a2ab01-7b79-7e2c-87a1-2013cd764a32\",\"chatroom_id\":11604671,\"content\":\"Ya3ni katchrbha bzaf [emote:37226:KEKW][emote:37226:KEKW]\",\"type\":\"reply\",\"created_at\":\"2026-12-25T02:22:10+00:00\",\"sender\":{\"id\":109260805,\"username\":\"ABDERRACHID_47\",\"slug\":\"abderrachid-47\",\"identity\":{\"color\":\"#E4D88F\",\"badges\":[{\"type\":\"subscriber\",\"text\":\"Subscriber\",\"count\":1,\"sort_order\":9},{\"type\":\"sub_gifter\",\"text\":\"Sub Gifter\",\"count\":2,\"sort_order\":8}],\"badges_v2\":[{\"name\":\"level\",\"badge_type\":\"global\",\"image_url\":\"https://ext.cdn.kick.com/chat/badges/35_019f35ce-472b-7696-9b84-ad0c5488a4e4.png\",\"metadata\":{\"level\":35},\"selected\":true,\"sort_order\":1},{\"name\":\"SunsetK\",\"badge_type\":\"global\",\"image_url\":\"https://ext.cdn.kick.com/chat/badges/SunsetK_4ab04125-e435-4e8a-a322-9400c8803491.png\",\"selected\":true,\"sort_order\":4}]}},\"metadata\":{\"original_sender\":{\"id\":56932820,\"username\":\"salahEs478\"},\"original_message\":{\"id\":\"01a2ab00-bee4-7048-9d04-8793fd8eeec9\",\"content\":\"ana wakha hakk kan3as bhala g3ma chrabtha h lharba\"},\"message_ref\":\"03a2afba-bc0f-4411-a1bf-e7cce1757115\"},\"thread_parent_id\":\"01a2aafd-cce0-7a62-9ffa-dc7ad3892d7f\"}"
+ },
+ {
+  "event": "GoalProgressUpdateEvent",
+  "channel": "channel_11780176",
+  "data": "{\"id\":\"chgoal_01KT2MAEMNZ6YNVGWWVV09DR3J\",\"channel_id\":\"channel_01H4RQP23GKHV3J8CHP68FANXY\",\"type\":\"followers\",\"target_value\":100000,\"current_value\":51220,\"progress_bar_emoji_id\":\"emotes/4971811\",\"status\":\"active\",\"created_at\":\"2026-06-01T22:19:27.253185Z\",\"updated_at\":\"2026-12-25T02:22:33.106968069Z\",\"achieved_at\":null,\"end_date\":null,\"count_from_creation\":true}"
+ },
+ {
+  "event": "App\\Events\\UserBannedEvent",
+  "channel": "chatrooms.29224752.v2",
+  "data": "{\"id\":\"1bd092d0-033e-4593-a469-18aa0638dd26\",\"user\":{\"id\":50687887,\"username\":\"AGWh34\",\"slug\":\"agwh34\"},\"banned_by\":{\"id\":0,\"username\":\"TOTAA1\",\"slug\":\"totaa1\"},\"permanent\":false,\"duration\":5,\"expires_at\":\"2026-12-25T02:27:37+00:00\"}"
+ },
+ {
+  "event": "KicksGifted",
+  "channel": "channel_26869410",
+  "data": "{\"gift_transaction_id\":\"edd55738-8ffd-491f-bfac-47c96e65b59f\",\"message\":\"45 كيل شكلك مونيسي العرب\",\"sender\":{\"id\":98897334,\"username\":\"KhalidCyber\",\"username_color\":\"#E9113C\",\"profile_picture\":\"https://kick.com/img/default-profile-pictures/default-avatar-3.webp\"},\"gift\":{\"gift_id\":\"rage_quit\",\"name\":\"Rage Quit\",\"amount\":500,\"type\":\"LEVEL_UP\",\"tier\":\"MID\",\"character_limit\":150,\"pinned_time\":600000000000},\"created_at\":\"2026-12-25T02:22:45.059824969Z\",\"expires_at\":\"2026-12-25T02:32:45.059824969Z\"}"
+ },
+ {
+  "event": "KicksGifted",
+  "channel": "channel_26869410",
+  "data": "{\"gift_transaction_id\":\"ee5a1d31-986f-4a3c-98f0-a630bd4b7ffa\",\"message\":\"العب bait عشان تجيب كلات افضل حل ابو سلطان ههههههه\",\"sender\":{\"id\":98897334,\"username\":\"KhalidCyber\",\"username_color\":\"#E9113C\",\"profile_picture\":\"https://kick.com/img/default-profile-pictures/default-avatar-3.webp\"},\"gift\":{\"gift_id\":\"rage_quit\",\"name\":\"Rage Quit\",\"amount\":500,\"type\":\"LEVEL_UP\",\"tier\":\"MID\",\"character_limit\":150,\"pinned_time\":600000000000},\"created_at\":\"2026-12-25T02:23:44.576883947Z\",\"expires_at\":\"2026-12-25T02:33:44.576883947Z\"}"
+ },
+ {
+  "event": "App\\Events\\ChatroomUpdatedEvent",
+  "channel": "chatrooms.41546491.v2",
+  "data": "{\"id\":41546491,\"subscribers_mode\":{\"enabled\":false},\"emotes_mode\":{\"enabled\":true},\"slow_mode\":{\"enabled\":true,\"message_interval\":2},\"followers_mode\":{\"enabled\":true,\"min_duration\":6},\"account_age\":{\"enabled\":false,\"min_duration\":0}}"
+ },
+ {
+  "event": "ChatSettingsChanged",
+  "channel": "channel_41834824",
+  "data": "{\"id\":\"d8d1e9d7-fd99-4cbd-8e28-407ad966d180\",\"channel\":{\"id\":41834824,\"slug\":\"tarboun\"},\"settings\":{\"channel_id\":41834824,\"rules\":\"\",\"allow_links\":{\"enabled\":false},\"emotes_only_mode\":{\"enabled\":true},\"followers_only_mode\":{\"duration_seconds\":360,\"enabled\":true},\"minimum_account_age\":{\"duration_seconds\":0,\"enabled\":false},\"slow_mode\":{\"duration_seconds\":2,\"enabled\":true},\"subscribers_only_mode\":{\"enabled\":false}},\"created_at\":\"2026-12-25T02:25:06Z\"}"
+ },
+ {
+  "event": "App\\Events\\StreamHostEvent",
+  "channel": "chatrooms.2807918.v2",
+  "data": "{\"chatroom_id\":2807918,\"optional_message\":\"\",\"number_viewers\":6893,\"host_username\":\"Darklinkzin\"}"
+ },
+ {
+  "event": "App\\Events\\StreamHostedEvent",
+  "channel": "chatrooms.2807918",
+  "data": "{\"message\":{\"id\":\"4d3a3437-52d5-42c7-8639-5afc087acac3\",\"numberOfViewers\":6893,\"optionalMessage\":\"\",\"createdAt\":\"2026-12-25T02:25:17.881409Z\"},\"user\":{\"id\":64640871,\"username\":\"Darklinkzin\",\"isSuperAdmin\":false,\"verified\":{\"id\":50073,\"channel_id\":63494572,\"created_at\":\"2026-11-19T07:35:18.000000Z\",\"updated_at\":\"2026-11-19T07:35:18.000000Z\"}}}"
+ },
+ {
+  "event": "App\\Events\\ChatMoveToSupportedChannelEvent",
+  "channel": "channel.63494572",
+  "data": "{\"channel\":{\"id\":63494572,\"user_id\":64640871,\"slug\":\"darklinkzin\",\"is_banned\":false,\"playback_url\":\"https:\\/\\/fa723fc1b171.us-west-2.playback.live-video.net\\/api\\/video\\/v1\\/us-west-2.196233775518.channel.ZDg34AhMGxe9.m3u8\",\"name_updated_at\":\"2026-11-12 08:54:09\",\"vod_enabled\":true,\"subscription_enabled\":true,\"is_affiliate\":true,\"can_host\":false,\"current_livestream\":{\"id\":145517069,\"slug\":\"05a83755-feliz-natal-live-da-vespera-vem-resenhar-com-a-gente-poke-pix-upar-deck-pvp-upar\",\"channel_id\":63494572,\"created_at\":\"2026-12-24 19:32:29\",\"session_title\":\"FELIZ NATAL, LIVE DA VESPERA VEM RESENHAR COM A GENTE! \\u2702\\ufe0f !poke !pix !upar !deck !pvp !upar\",\"is_live\":true,\"risk_level_id\":null,\"start_time\":\"2026-12-24 19:32:29\",\"source\":null,\"twitch_channel\":null,\"duration\":0,\"language\":\"Portuguese\",\"is_mature\":false,\"viewer_count\":6893}},\"slug\":\"ayellol\",\"hosted\":{\"id\":2815471,\"username\":\"Ayellol\",\"slug\":\"ayellol\",\"viewers_count\":17056,\"is_live\":true,\"profile_pic\":\"https:\\/\\/files.kick.com\\/images\\/user\\/2871830\\/profile_image\\/conversion\\/e7ab7d42-c2dd-4339-b0a0-211504e75978-thumb.webp\",\"category\":\"Games\",\"preview_thumbnail\":{\"srcset\":\"https:\\/\\/web.kick.com\\/api\\/v1\\/channels\\/2815471\\/thumbnail.jpeg?height=1080 1920w, https:\\/\\/web.kick.com\\/api\\/v1\\/channels\\/2815471\\/thumbnail.jpeg?height=720 1280w, https:\\/\\/web.kick.com\\/api\\/v1\\/channels\\/2815471\\/thumbnail.jpeg?height=360 480w, https:\\/\\/web.kick.com\\/api\\/v1\\/channels\\/2815471\\/thumbnail.jpeg?height=160 284w, https:\\/\\/web.kick.com\\/api\\/v1\\/channels\\/2815471\\/thumbnail.jpeg?height=480 640w\",\"src\":\"https:\\/\\/web.kick.com\\/api\\/v1\\/channels\\/2815471\\/thumbnail.jpeg?height=720\"}}}"
+ },
+ {
+  "event": "GoalProgressUpdateEvent",
+  "channel": "channel_25265937",
+  "data": "{\"id\":\"chgoal_01M9WW8NQKHE88W1XM6GT21SVA\",\"channel_id\":\"channel_01HM4ZZYF803XM893SK83KKHWN\",\"type\":\"followers\",\"target_value\":12000,\"current_value\":11267,\"progress_bar_emoji_id\":\"emotes/5765479\",\"status\":\"active\",\"created_at\":\"2026-12-15T12:54:00.179423Z\",\"updated_at\":\"2026-12-25T02:26:48.105207599Z\",\"achieved_at\":null,\"end_date\":null,\"count_from_creation\":true}"
+ },
+ {
+  "event": "App\\Events\\PinnedMessageCreatedEvent",
+  "channel": "chatrooms.51372270.v2",
+  "data": "{\"message\":{\"id\":\"01a2ab05-f164-75f8-a6bf-127e4af6a49b\",\"chatroom_id\":51372270,\"content\":\"CREO QUE ALAS PIR*** SE LES OLVIDA QUE HAY UNA CANASTA QUE MILE VA A DAR POR CADA INTERRACION\",\"type\":\"message\",\"created_at\":\"2026-12-25T02:27:03+00:00\",\"sender\":{\"id\":15243037,\"username\":\"AliethDl\",\"slug\":\"aliethdl\",\"identity\":{\"color\":\"#F2708A\",\"badges\":[{\"type\":\"moderator\",\"text\":\"Moderator\",\"sort_order\":12},{\"type\":\"sub_gifter\",\"text\":\"Sub Gifter\",\"count\":5,\"sort_order\":8}],\"badges_v2\":[{\"name\":\"level\",\"badge_type\":\"global\",\"image_url\":\"https://ext.cdn.kick.com/chat/badges/41_77a3469a-f50f-4fcc-9e6f-634c5b6d1854.png\",\"metadata\":{\"level\":41},\"selected\":true,\"sort_order\":1}]}}},\"duration\":1200,\"pinnedBy\":{\"id\":56171011,\"username\":\"Akari292901\",\"slug\":\"akari292901\",\"identity\":{\"color\":\"#FF55B3\",\"badges\":[{\"type\":\"moderator\",\"text\":\"Moderator\",\"sort_order\":12},{\"type\":\"sub_gifter\",\"text\":\"Sub Gifter\",\"count\":1,\"sort_order\":8}],\"badges_v2\":[{\"name\":\"level\",\"badge_type\":\"global\",\"image_url\":\"https://ext.cdn.kick.com/chat/badges/15_61050dae-2221-4500-aca7-0d3793fe98e0.png\",\"metadata\":{\"level\":15},\"selected\":true,\"sort_order\":1}]}}}"
+ },
+ {
+  "event": "App\\Events\\StreamHostedEvent",
+  "channel": "chatrooms.26581095",
+  "data": "{\"message\":{\"id\":\"2a2f3b46-4551-494e-9f50-f84995a7a4fa\",\"numberOfViewers\":73,\"optionalMessage\":\"\",\"createdAt\":\"2026-12-25T02:29:19.491602Z\"},\"user\":{\"id\":31136431,\"username\":\"itsaminov\",\"isSuperAdmin\":false,\"verified\":false}}"
+ },
+ {
+  "event": "App\\Events\\StreamHostEvent",
+  "channel": "chatrooms.26581095.v2",
+  "data": "{\"chatroom_id\":26581095,\"optional_message\":\"\",\"number_viewers\":73,\"host_username\":\"itsaminov\"}"
+ },
+ {
+  "event": "App\\Events\\LivestreamUpdated",
+  "channel": "channel.39603356",
+  "data": "{\"livestream\":{\"session_title\":\"سولو نرجع ايام زمان\",\"language\":\"Arabic\",\"is_mature\":false,\"categories\":[{\"id\":1552,\"name\":\"Counter-Strike 2\",\"slug\":\"counter-strike-2\"}],\"tags\":[]}}"
+ },
+ {
+  "event": "App\\Events\\ChatMessageEvent",
+  "channel": "chatrooms.93339311.v2",
+  "data": "{\"id\":\"b15e1bd0-b0d3-4f83-a015-19b3e2f41137\",\"chatroom_id\":93339311,\"content\":\"exactly\",\"type\":\"celebration\",\"created_at\":\"2026-12-25T02:29:35+00:00\",\"sender\":{\"id\":131095753,\"username\":\"shenikad05\",\"slug\":\"shenikad05\",\"identity\":{\"color\":\"#E26EFF\",\"badges\":[],\"badges_v2\":[]}},\"metadata\":{\"celebration\":{\"id\":\"chceleb_01MAJWB1WKSAJXAZR1HVA4SAR7\",\"type\":\"subscription_renewed\",\"total_months\":2,\"created_at\":\"2026-12-25T02:29:35+00:00\"}}}"
+ },
+ {
+  "event": "App\\Events\\PinnedMessageCreatedEvent",
+  "channel": "chatrooms.20563918.v2",
+  "data": "{\"message\":{\"id\":\"44428ffa-e8c3-4236-9c4f-012662009e80\",\"chatroom_id\":20563918,\"content\":\"had tmnyiik ga3 bach ys9sok ch7al tkft fnhar\",\"type\":\"message\",\"created_at\":\"2026-12-25T02:30:00+00:00\",\"sender\":{\"id\":45172915,\"username\":\"Khalil_ohd\",\"slug\":\"khalil-ohd\",\"identity\":{\"color\":\"#FF9D00\",\"badges\":[{\"type\":\"moderator\",\"text\":\"Moderator\",\"sort_order\":12},{\"type\":\"vip\",\"text\":\"VIP\",\"sort_order\":5},{\"type\":\"og\",\"text\":\"OG\",\"sort_order\":7}],\"badges_v2\":[]}}},\"duration\":1200,\"pinnedBy\":{\"id\":45172915,\"username\":\"Khalil_ohd\",\"slug\":\"khalil-ohd\",\"identity\":{\"color\":\"#FF9D00\",\"badges\":[{\"type\":\"moderator\",\"text\":\"Moderator\",\"sort_order\":12},{\"type\":\"vip\",\"text\":\"VIP\",\"sort_order\":5},{\"type\":\"og\",\"text\":\"OG\",\"sort_order\":7}],\"badges_v2\":[]}}}"
+ },
+ {
+  "event": "App\\Events\\PinnedMessageDeletedEvent",
+  "channel": "chatrooms.20563918.v2",
+  "data": "{}"
+ },
+ {
+  "event": "App\\Events\\PollUpdateEvent",
+  "channel": "chatrooms.56200134.v2",
+  "data": "{\"poll\":{\"title\":\"NOSOTROS CUMPLAMOS CON LA FUNA\",\"options\":[{\"id\":0,\"label\":\"A RODRIGO\",\"votes\":0},{\"id\":1,\"label\":\"A NANDO\",\"votes\":0}],\"duration\":180,\"remaining\":180,\"result_display_duration\":180,\"has_voted\":false,\"voted_option_id\":null}}"
+ },
+ {
+  "event": "App\\Events\\PollUpdateEvent",
+  "channel": "chatrooms.56200134.v2",
+  "data": "{\"poll\":{\"title\":\"NOSOTROS CUMPLAMOS CON LA FUNA\",\"options\":[{\"id\":0,\"label\":\"A RODRIGO\",\"votes\":0},{\"id\":1,\"label\":\"A NANDO\",\"votes\":1}],\"duration\":180,\"remaining\":177,\"result_display_duration\":180}}"
+ },
+ {
+  "event": "App\\Events\\SubscriptionEvent",
+  "channel": "chatrooms.93339311.v2",
+  "data": "{\"chatroom_id\":93339311,\"username\":\"Asiya1103lewella\",\"months\":1}"
+ },
+ {
+  "event": "App\\Events\\PollDeleteEvent",
+  "channel": "chatrooms.56200134.v2",
+  "data": "[]"
+ }
+]

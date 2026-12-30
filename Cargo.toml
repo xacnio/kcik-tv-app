@@ -1,0 +1,50 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+kciktv-core = { path = "crates/kciktv-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+thiserror = "2"
+log = "0.4"
+
+# GPUI 0.2.2 with local patches (shared D3D11 video surface), Apache-2.0; xattr patched for Windows builds.
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
+# gpui-component 0.5.1 (Apache-2.0) from keycove: text inputs, menus, popovers.
+gpui-component = { path = "vendor/gpui-component" }
+xattr = { path = "vendor/xattr" }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+opt-level = "z"
+
+# Every dependency (GPUI and its layout, text and image code, gpui-component, tokio, …) runs optimized in
+# debug builds too: unoptimized, GPUI spends ~60 ms laying out and painting a page of cards per frame.
+# The workspace's own crates stay unoptimized, so rebuilding them stays quick.
+[profile.dev.package."*"]
+opt-level = 2
+
+# The app lock's Argon2id runs optimized in debug builds too (unoptimized, unlocking takes seconds).
+[profile.dev.package.argon2]
+opt-level = 3
+
+# Picture decoding (thumbnails, avatars, emotes) and the backdrop's blur run optimized in debug builds too:
+# unoptimized, a page of thumbnails took seconds to appear while a stream played.
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3

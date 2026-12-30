@@ -1,0 +1,210 @@
+//! Video decode thread: presents each frame when the clock reaches it, drops late ones.
+//! Decoding and drawing are in `out`.
+
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use anyhow::Result;
+
+use crate::demux::VideoSource;
+use crate::packet::{seconds, Packet};
+use crate::player::{Session, LEAD_LIMIT};
+use crate::queue::Item;
+
+#[path = "video_d3d.rs"]
+mod out;
+use out::Output;
+
+/// Frames later than this are dropped.
+const LATE: f64 = 0.05;
+/// Show at least one frame this often, even when late.
+const SHOW_EVERY: Duration = Duration::from_millis(500);
+/// A PTS jump this large re-anchors the clock when audio is not driving it.
+const JUMP: f64 = 2.0;
+/// How long video waits for audio to set the clock.
+const AUDIO_GRACE: Duration = Duration::from_secs(1);
+
+/// telecine's decoder, and whether the stream ended (what it holds is coming out).
+struct Dec {
+    tele: out::Tele,
+    draining: bool,
+    /// After a decode error: packets are skipped until a key frame.
+    broken: bool,
+}
+
+impl Dec {
+    fn send(&mut self, session: &Session, packet: &Packet) {
+        if self.broken && !packet.key {
+            return;
+        }
+        self.broken = false;
+        if let Err(e) = self.tele.decode(&packet.data, packet.pts) {
+            session.inner.report(format!("video decode: {e:#}"));
+            log::warn!("video decode: {e:#}");
+            self.tele.reset();
+            self.broken = true;
+        }
+    }
+
+    fn flush(&mut self) {
+        self.tele.reset();
+        self.draining = false;
+        self.broken = false;
+    }
+
+    /// The stream ended: what the decoder holds comes out, then `None` with `draining` set.
+    fn finish(&mut self) {
+        if let Err(e) = self.tele.flush() {
+            log::warn!("video flush: {e:#}");
+        }
+        self.draining = true;
+    }
+}
+
+pub(crate) fn run(session: &Session, source: &VideoSource) -> Result<()> {
+    let inner = session.inner;
+    let shared = &inner.shared;
+    let mut output = Output::new()?;
+    let mut dec = Dec { tele: out::Tele::open(&source.track, &output)?, draining: false, broken: false };
+    let frame_time = source.frame_rate.map_or(0.04, |r| 1.0 / r);
+
+    let mut serial = inner.serial.load(Ordering::SeqCst);
+    let mut target: Option<f64> = None;
+    let mut first = true;
+    let mut ended = false;
+    let mut last_shown = Instant::now();
+    let mut unanchored: Option<Instant> = None;
+
+    while !session.quit() {
+        if !ended {
+            match dec.tele.receive() {
+                None if dec.draining => {
+                    ended = true;
+                    session.video_done.store(true, Ordering::SeqCst);
+                    session.evaluate();
+                }
+                None => {}
+                Some(picture) => {
+                    let (width, height) = (picture.width, picture.height);
+                    let pts = seconds(picture.time);
+                    let skip = inner.serial.load(Ordering::SeqCst) != serial
+                        || matches!((target, pts), (Some(t), Some(p)) if p < t - frame_time / 2.0);
+                    if !skip {
+                        target = None;
+                        if let Some(due) =
+                            wait(session, pts, serial, first, last_shown, &mut unanchored)
+                        {
+                            match out::show_tele(&mut output, &picture) {
+                                Ok(info) => {
+                                    if info.is_some() {
+                                        *shared.surface.lock().unwrap() = info;
+                                    }
+                                    shared.frames.fetch_add(1, Ordering::Relaxed);
+                                    shared.hardware.store(true, Ordering::Relaxed);
+                                    if let Some(early) = due {
+                                        shared
+                                            .drift_us
+                                            .store((early * 1e6) as i64, Ordering::Relaxed);
+                                    }
+                                }
+                                Err(e) => inner.report(format!("video: {e:#}")),
+                            }
+                            if first {
+                                // A short probe may not have seen the picture's size; the first frame has it.
+                                let mut info = shared.info.lock().unwrap();
+                                if let Some(video) = info
+                                    .as_mut()
+                                    .and_then(|i| i.video.as_mut())
+                                    .filter(|v| v.width == 0)
+                                {
+                                    (video.width, video.height) = (width, height);
+                                }
+                                drop(info);
+                                inner.emit(crate::Event::FirstPicture);
+                            }
+                            first = false;
+                            last_shown = Instant::now();
+                            session.video_primed.store(true, Ordering::SeqCst);
+                        } else if inner.serial.load(Ordering::SeqCst) == serial {
+                            shared.dropped.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    continue;
+                }
+            }
+        }
+        match source.queue.pop(Duration::from_millis(20)) {
+            None => session.evaluate(),
+            Some(Item::Packet(packet)) => dec.send(session, &packet),
+            Some(Item::Flush {
+                serial: next,
+                target: wanted,
+            }) => {
+                dec.flush();
+                serial = next;
+                target = wanted;
+                first = true;
+                ended = false;
+                unanchored = None;
+                session.video_done.store(false, Ordering::SeqCst);
+                session.video_primed.store(false, Ordering::SeqCst);
+            }
+            Some(Item::Eof) => dec.finish(),
+        }
+    }
+    Ok(())
+}
+
+/// Waits until a frame is due. `Some(early)` shows it (offset to the clock, if known); `None` drops it.
+fn wait(
+    session: &Session,
+    pts: Option<f64>,
+    serial: u64,
+    first: bool,
+    last_shown: Instant,
+    unanchored: &mut Option<Instant>,
+) -> Option<Option<f64>> {
+    let inner = session.inner;
+    let clock = &inner.clock;
+    let Some(pts) = pts else {
+        return Some(None);
+    };
+    // Show the first frame after open or seek immediately.
+    if first {
+        if !session.audio_drives() && clock.get().is_none() {
+            clock.set(pts, serial, false);
+        }
+        return Some(None);
+    }
+    loop {
+        if session.quit() || inner.serial.load(Ordering::SeqCst) != serial {
+            return None;
+        }
+        let Some(now) = clock.get() else {
+            // Audio sets the clock; video sets it when there is no audio or audio is too slow to start.
+            let since = *unanchored.get_or_insert_with(Instant::now);
+            if !session.audio_drives() || (clock.running() && since.elapsed() > AUDIO_GRACE) {
+                clock.set(pts, serial, false);
+            } else {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            continue;
+        };
+        let mut early = pts - now;
+        if early.abs() > JUMP && !clock.mastered(Duration::from_secs(1)) {
+            clock.set(pts, serial, false);
+            early = 0.0;
+        }
+        if early > LEAD_LIMIT {
+            return Some(Some(early));
+        }
+        if early > 0.001 {
+            std::thread::sleep(Duration::from_secs_f64(early.min(0.01)));
+            continue;
+        }
+        if early < -LATE && last_shown.elapsed() < SHOW_EVERY {
+            return None;
+        }
+        return Some(Some(early));
+    }
+}

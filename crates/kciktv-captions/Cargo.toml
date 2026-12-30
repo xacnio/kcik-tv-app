@@ -1,0 +1,29 @@
+[package]
+name = "kciktv-captions"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Live captions: the protocol the desktop app speaks to its speech-recognition helper, and the helper (Whisper + Silero VAD, and streaming models for instant words)."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "kciktv-captions"
+path = "src/main.rs"
+required-features = ["engine"]
+
+[features]
+default = []
+# The helper itself. The app links only the protocol, so it never builds whisper.cpp.
+engine = ["dep:whisper-rs", "dep:sherpa-onnx"]
+cuda = ["engine", "whisper-rs/cuda"]
+vulkan = ["engine", "whisper-rs/vulkan"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+whisper-rs = { version = "0.16", optional = true }
+# Streaming models (instant words), as DLLs next to the helper: whisper.cpp links the dynamic C runtime.
+sherpa-onnx = { version = "2", optional = true, default-features = false, features = ["shared"] }

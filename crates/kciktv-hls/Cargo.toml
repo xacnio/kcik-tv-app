@@ -1,0 +1,15 @@
+[package]
+name = "kciktv-hls"
+description = "Amazon IVS low-latency HLS (Kick) read as one MPEG-TS stream from the live edge"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+regex = "1"
+serde_json.workspace = true
+ureq = { version = "2", features = ["json", "gzip", "socks-proxy"] }
+url = "2"

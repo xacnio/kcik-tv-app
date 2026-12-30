@@ -1,0 +1,58 @@
+[
+  {
+    "note": "Hand-written: events not seen while recording (and string-typed variants); shapes from the Android models (KcikChatWebSocket / ChatEventHandler).",
+    "event": "App\\Events\\StreamerIsLive",
+    "channel": "channel.668",
+    "data": "{\"livestream\":{\"id\":145530000,\"channel_id\":668,\"session_title\":\"back\",\"source\":null,\"created_at\":\"2026-12-25T02:30:00.000000Z\"}}"
+  },
+  {
+    "event": "App\\Events\\StopStreamBroadcast",
+    "channel": "channel_668",
+    "data": "{\"livestream\":{\"id\":145530000,\"channel\":{\"id\":668,\"is_banned\":false}}}"
+  },
+  {
+    "event": "App\\Events\\SubscriptionEvent",
+    "channel": "chatrooms.668.v2",
+    "data": "{\"chatroom_id\":668,\"username\":\"someone\",\"months\":3}"
+  },
+  {
+    "event": "App\\Events\\GiftedSubscriptionsEvent",
+    "channel": "chatrooms.668.v2",
+    "data": "{\"chatroom_id\":668,\"gifted_usernames\":[\"a\",\"b\",\"c\"],\"gifter_username\":\"gifter\",\"gifter_total\":10}"
+  },
+  {
+    "event": "App\\Events\\PinnedMessageCreatedEvent",
+    "channel": "chatrooms.668.v2",
+    "data": "{\"message\":{\"id\":\"d2d50711-ebc4-43c3-93e2-05e3de7bdbed\",\"chatroom_id\":668,\"content\":\"read the rules [emote:37226:KEKW]\",\"type\":\"message\",\"created_at\":\"2026-12-24T22:24:16+00:00\",\"sender\":{\"id\":1,\"username\":\"BotRix\",\"slug\":\"botrix\",\"identity\":{\"color\":\"#75FD46\",\"badges\":[{\"type\":\"moderator\",\"text\":\"Moderator\"}]}},\"metadata\":{\"message_ref\":\"1\"}},\"duration\":\"1200\",\"pinnedBy\":{\"id\":2,\"username\":\"mod\",\"slug\":\"mod\",\"identity\":{\"color\":\"#6F87FF\",\"badges\":[]}}}"
+  },
+  {
+    "event": "App\\Events\\PinnedMessageDeletedEvent",
+    "channel": "chatrooms.668.v2",
+    "data": "[]"
+  },
+  {
+    "event": "App\\Events\\ChatroomClearEvent",
+    "channel": "chatrooms.668.v2",
+    "data": "{\"id\":\"8c0aadb6-9c11-4d30-a9a8-4e0f6c322dd0\"}"
+  },
+  {
+    "event": "App\\Events\\UserUnbannedEvent",
+    "channel": "chatrooms.668.v2",
+    "data": "{\"id\":\"2c3ec76a-f08a-4bf9-aeb5-001da5b3b274\",\"user\":{\"id\":4976263,\"username\":\"ylprodz\",\"slug\":\"ylprodz\"},\"unbanned_by\":{\"id\":3,\"username\":\"mod\",\"slug\":\"mod\"},\"permanent\":false}"
+  },
+  {
+    "event": "SlowModeActivated",
+    "channel": "chatrooms.668",
+    "data": "{\"id\":\"x\",\"user\":{\"id\":3,\"username\":\"mod\"},\"message_interval\":5,\"created_at\":\"2026-12-25T02:30:00Z\"}"
+  },
+  {
+    "event": "App\\Events\\FollowersModeDeactivated",
+    "channel": "chatrooms.668",
+    "data": "{\"id\":\"y\",\"user\":{\"id\":3,\"username\":\"mod\"}}"
+  },
+  {
+    "event": "App\\Events\\LivestreamUpdated",
+    "channel": "private-livestream.145530000",
+    "data": "{\"livestream\":{\"id\":145530000,\"session_title\":\"new title\",\"is_live\":true,\"language\":\"English\",\"lang_iso\":\"en\",\"is_mature\":false,\"viewer_count\":\"1000\",\"tags\":[\"a\"],\"categories\":[{\"id\":15,\"name\":\"Just Chatting\",\"slug\":\"just-chatting\"}]}}"
+  }
+]

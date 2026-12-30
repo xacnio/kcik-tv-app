@@ -1,0 +1,42 @@
+[package]
+name = "kciktv-player"
+version.workspace = true
+edition = "2021"
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1"
+log.workspace = true
+# DeepFilterNet3 on the CPU (model embedded): noise suppression on the played sound.
+deep-filter-rt = "0.2"
+ndarray = "0.17"
+
+[dev-dependencies]
+kciktv-hls = { path = "../kciktv-hls" }
+serde_json.workspace = true
+ureq = { version = "2", features = ["json", "gzip"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Media_Audio",
+    "Win32_Media_KernelStreaming",
+    "Win32_Media_Multimedia",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+
+# telecine (demux, GPU video decode, audio decode), from GitHub at a pinned commit.
+telecine = { git = "https://github.com/xacnio/telecine", rev = "630dc8d", default-features = false }
+# telecine's `windows` version: its device and textures cross over as raw pointers.
+windows-telecine = { package = "windows", version = "0.101", features = ["Win32_Graphics_Direct3D11"] }

@@ -1,0 +1,35 @@
+[package]
+name = "kciktv-mobile"
+description = "The KCIKTV core for the Android app, through UniFFI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "kciktv_mobile"
+
+[[bin]]
+# Writes the Kotlin bindings: cargo run -p kciktv-mobile --bin uniffi-bindgen -- generate ...
+name = "uniffi-bindgen"
+path = "src/bindgen.rs"
+
+[dependencies]
+kciktv-core = { workspace = true, features = ["uniffi", "browser-tls"] }
+# WireGuard inside the app (userspace, a local SOCKS5 proxy): no VPN permission.
+kciktv-tunnel = { path = "../kciktv-tunnel" }
+# End-to-end encrypted direct messages between KCIKTV users (Nostr relays).
+kciktv-messenger = { path = "../kciktv-messenger" }
+# UniFFI writes `#[async_trait]` on async foreign traits (KasadaRelay).
+async-trait = "0.1"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+log.workspace = true
+uniffi = { version = "0.33", features = ["cli", "tokio"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# The core's log lines in logcat, under the "kciktv-core" tag.
+android_logger = "0.15"
