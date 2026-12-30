@@ -49,8 +49,10 @@ jobs:
             exit 1
           fi
           # The bridge has to lead to a build that tells the tags apart, or old builds would keep finding this release.
+          # The Android app moved from app/ to android/app/; the first build that tells the tags apart is in app/.
           git fetch --tags --force
-          if ! git show "$ANDROID_TAG:android/app/src/main/java/dev/xacnio/kciktv/shared/data/repository/UpdateRepository.kt" \
+          REPO_FILE=src/main/java/dev/xacnio/kciktv/shared/data/repository/UpdateRepository.kt
+          if ! { git show "$ANDROID_TAG:android/app/$REPO_FILE" 2>/dev/null || git show "$ANDROID_TAG:app/$REPO_FILE" 2>/dev/null; } \
             | grep -q 'isAndroid'; then
             echo "::error::$ANDROID_TAG does not tell the release tags apart yet. Release an Android build that does first."
             exit 1

@@ -32,7 +32,7 @@ android {
         applicationId = "dev.xacnio.kciktv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 19
+        versionCode = 20
         val baseVersion = "2.5.0"
         versionName = "$baseVersion-${getGitHash()}"
 
