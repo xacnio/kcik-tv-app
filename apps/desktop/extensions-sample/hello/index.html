@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; background: #0b0b0d; color: #ececf0; font: 13px/1.45 system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+  .muted { color: #8b8b95; }
+  .row { display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid #1f1f24; }
+  .row:first-of-type { border-top: 0; }
+  button { margin-top: 14px; margin-right: 6px; padding: 7px 12px; border-radius: 8px; border: 1px solid #2a2a30;
+           background: #17171b; color: inherit; font: inherit; cursor: pointer; }
+  button:hover { background: #1f1f24; }
+</style>
+</head>
+<body>
+  <h1>Hello</h1>
+  <div class="muted">A sample KCIKTV web extension.</div>
+  <div style="margin-top:12px">
+    <div class="row"><span class="muted">Channel</span><span id="channel">…</span></div>
+    <div class="row"><span class="muted">Viewer</span><span id="viewer">…</span></div>
+    <div class="row"><span class="muted">Opened</span><span id="visits">…</span></div>
+  </div>
+  <button id="badge">Badge +1</button>
+  <button id="clear">Clear badge</button>
+  <button id="site">kick.com</button>
+  <button id="close">Close</button>
+<script>
+  const k = window.kciktv;
+  let badge = 0;
+
+  function show(ctx) {
+    document.getElementById("channel").textContent = ctx.channel.slug + (ctx.channel.id ? " (#" + ctx.channel.id + ")" : "");
+    document.getElementById("viewer").textContent = ctx.viewer || "not shared";
+  }
+
+  async function count() {
+    const visits = ((await k.storage.get("visits")) || 0) + 1;
+    await k.storage.set("visits", visits);
+    document.getElementById("visits").textContent = visits + " times";
+  }
+
+  show(k.context);
+  count();
+  k.on("context", show);
+  k.on("show", count);
+
+  document.getElementById("badge").onclick = () => k.setBadge(String(++badge));
+  document.getElementById("clear").onclick = () => { badge = 0; k.setBadge(null); };
+  document.getElementById("site").onclick = () => k.openUrl("https://kick.com/" + k.context.channel.slug);
+  document.getElementById("close").onclick = () => k.close();
+</script>
+</body>
+</html>

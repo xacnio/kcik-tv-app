@@ -1,0 +1,10 @@
+{
+  "id": "hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "author": "KCIKTV",
+  "description": "A sample web extension: shows the channel, counts your visits and sets a badge.",
+  "icon": "icon.svg",
+  "panel": { "entry": "index.html", "width": 360, "height": 420 },
+  "permissions": ["identity"]
+}

@@ -1,0 +1,125 @@
+[package]
+name = "kciktv-desktop"
+description = "KCIKTV for Windows: Kick live streams with low-latency playback and chat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "kciktv"
+path = "src/main.rs"
+
+[dependencies]
+kciktv-core = { workspace = true, features = ["browser-tls"] }
+kciktv-hls = { path = "../../crates/kciktv-hls" }
+kciktv-tunnel = { path = "../../crates/kciktv-tunnel" }
+kciktv-player = { path = "../../crates/kciktv-player" }
+# The captions helper's protocol and model list (the helper itself is its own binary).
+kciktv-captions = { path = "../../crates/kciktv-captions" }
+kciktv-translate = { path = "../../crates/kciktv-translate" }
+# End-to-end encrypted direct messages between KCIKTV users, over Nostr relays.
+kciktv-messenger = { path = "../../crates/kciktv-messenger" }
+gpui = { version = "=0.2.2", default-features = false }
+gpui-component = "=0.5.1"
+tokio.workspace = true
+urlencoding = "2"
+serde_json.workspace = true
+log.workspace = true
+anyhow = "1"
+env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
+# Account, settings and the sign-in QR code.
+serde.workspace = true
+dirs = "5"
+qrcode = { version = "0.14", default-features = false }
+# Reading a TV's sign-in QR code from a picture.
+rqrr = "0.11"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+uuid = { version = "1", features = ["v4"] }
+# Player: screenshots as PNG, the pop-out window's handle (always on top, media controls).
+png = "0.17"
+raw-window-handle = "0.6"
+# Clip downloads, read in pieces for the progress.
+ureq = "2"
+# Update downloads, streamed for the progress bar (the same reqwest the core uses).
+reqwest = { version = "0.12", default-features = false }
+# The OS language, for the default UI language.
+sys-locale = "0.3"
+# Chat emotes split into frames, animated by the chat's own clock (the version GPUI uses).
+image = { version = "0.25", default-features = false, features = ["gif", "webp", "png", "jpeg"] }
+# The vault: sign-ins encrypted with XChaCha20-Poly1305 under one random key, that key
+# wrapped by the OS or by the app lock (Argon2id of a password, HKDF of a Windows Hello signature).
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
+hkdf = "0.12"
+sha2 = "0.10"
+zeroize = "1"
+getrandom = "0.3"
+
+[build-dependencies]
+# The app icon in the Windows exe.
+embed-resource = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "wayland", "x11"] }
+# The vault's key in the Secret Service (GNOME Keyring, KWallet) over pure-Rust D-Bus (no libdbus).
+keyring = { version = "3", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "macos-blade"] }
+# The vault's key in the login Keychain, and Touch ID or the Mac password for the app lock.
+security-framework = "3"
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSError"] }
+objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
+
+[target.'cfg(windows)'.dependencies]
+# Per-monitor DPI awareness and common controls v6, from GPUI's own manifest.
+gpui = { version = "=0.2.2", default-features = false, features = ["windows-manifest"] }
+# DPAPI: the saved sign-in token is encrypted for the Windows user. Chat mentions: a toast
+# (WinRT notifications, the app id registered under HKCU) and a beep while in the background.
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_Registry",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_UI_WindowsAndMessaging",
+    "Foundation",
+    "Data_Xml_Dom",
+    "UI_Notifications",
+    # The player's system media controls (SMTC through the window handle).
+    "Media",
+    "Win32_System_WinRT",
+    "Win32_UI_Input_KeyboardAndMouse",
+    # Single instance: a second launch hands its arguments over a named pipe.
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    # The window's Acrylic backdrop (platform::frost).
+    "Win32_Graphics_Dwm",
+    "Win32_UI_Controls",
+    # The Kasada bridge's own thread and windows.
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    # Giving freed memory back while the window is out of sight.
+    "Win32_System_Memory",
+    # The memory report in the log.
+    "Win32_System_ProcessStatus",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_HiDpi",
+    # The app lock: a Windows Hello key credential signs the vault's challenge.
+    "Security_Credentials",
+    "Security_Cryptography",
+    "Storage_Streams",
+    # The hang watch: the UI thread's context, unwound and named through dbghelp.
+    "Win32_System_Kernel",
+] }
+# The notification-area icon and the window handle to hide and show the window.
+tray-icon = { version = "0.23", default-features = false }
+raw-window-handle = "0.6"
+# A hidden WebView2 on kick.com, so Kasada's own script signs sign-in and other blocked calls
+# and the "sign in with a browser window" flow.
+wry = { version = "0.55", default-features = false, features = ["protocol"] }
+webview2-com = "0.38"
