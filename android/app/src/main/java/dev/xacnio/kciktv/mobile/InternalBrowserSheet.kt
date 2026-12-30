@@ -59,7 +59,7 @@ class InternalBrowserSheet : BottomSheetDialogFragment() {
             val currentUrl = binding.blerpWebView.url ?: url
             val pm = requireContext().packageManager
             
-            popup.menu.add("Yenile").setOnMenuItemClickListener {
+            popup.menu.add(getString(R.string.refresh)).setOnMenuItemClickListener {
                 binding.blerpWebView.reload()
                 true
             }

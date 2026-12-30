@@ -261,18 +261,11 @@ class KcikChatWebSocket(
                             val user = banData.user?.username ?: "Unknown"
                             val moderator = banData.bannedBy?.username ?: "Moderator"
 
-                            val typeText = if (banData.permanent == true) {
-                                context.getString(R.string.chat_status_slow_mode_on)
-                                // Permanent bans use chat_user_banned_permanently, which takes no duration.
-                                ""
-                            } else {
-                                TimeUtils.formatDuration(context, (banData.duration ?: 0))
-                            }
-
                             val content = if (banData.permanent == true) {
                                 context.getString(R.string.chat_user_banned_permanently, user, moderator)
                             } else {
-                                context.getString(R.string.chat_user_banned, user, moderator, typeText)
+                                val duration = TimeUtils.formatDuration(context, banData.duration ?: 0)
+                                context.getString(R.string.chat_user_banned, user, moderator, duration)
                             }
 
                             val systemMessage = ChatMessage(

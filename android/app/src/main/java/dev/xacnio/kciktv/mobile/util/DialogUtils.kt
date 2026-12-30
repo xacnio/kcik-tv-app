@@ -867,13 +867,6 @@ object DialogUtils {
         textView.movementMethod = android.text.method.LinkMovementMethod.getInstance()
         textView.highlightColor = android.graphics.Color.TRANSPARENT
 
-        textView.setOnTouchListener { v, event ->
-             if (event.action == android.view.MotionEvent.ACTION_DOWN) {
-                 v.tag = android.graphics.PointF(event.x, event.y)
-             }
-             false
-        }
-        
         // 400ms beats the adapter's 500ms long click, so the sheet wins and 'Message Copied' is cancelled
         textView.setOnTouchListener(object : android.view.View.OnTouchListener {
             private val handler = android.os.Handler(android.os.Looper.getMainLooper())

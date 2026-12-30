@@ -114,7 +114,7 @@ class BlerpBottomSheetFragment : BottomSheetDialogFragment() {
             val currentUrl = persistentWebView?.url ?: arguments?.getString("url") ?: "https://blerp.com"
             val pm = requireContext().packageManager
             
-            popup.menu.add("Yenile").setOnMenuItemClickListener {
+            popup.menu.add(getString(R.string.refresh)).setOnMenuItemClickListener {
                 persistentWebView?.reload()
                 true
             }
