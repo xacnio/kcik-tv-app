@@ -4,6 +4,11 @@
 import { iconSvg } from '../icons.js'
 import { LANG, T } from '../strings.js'
 
+/** `replaceChildren` that skips null/false (the DOM would print them as "null"/"false"). */
+export function fill(node, ...kids) {
+  node.replaceChildren(...kids.flat().filter((k) => k != null && k !== false))
+}
+
 export function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag)
   for (const [k, v] of Object.entries(attrs)) {

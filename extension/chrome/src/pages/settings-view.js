@@ -6,7 +6,7 @@ import { CATEGORIES, FEATURES, featuresIn } from '../features/index.js'
 import { PANELS } from '../features/panels.js'
 import { bridgedControls, localControls } from '../features/schema.js'
 import { T } from '../strings.js'
-import { controlRow, el, iconSvg, switchEl, t } from './common.js'
+import { controlRow, el, iconSvg, switchEl, t, fill } from './common.js'
 
 const SPONSOR = 'https://github.com/sponsors/xacnio'
 const KICK = 'https://kick.com/'
@@ -44,7 +44,7 @@ export function createSettingsView(api) {
   search.addEventListener('input', () => {
     query = search.value.trim()
     for (const fn of cleanups.splice(0)) fn()
-    homeList.replaceChildren(...home())
+    fill(homeList, ...home())
   })
 
   function go(next) {
@@ -64,7 +64,7 @@ export function createSettingsView(api) {
     const close = api.onClose ? iconBtn('close', T.close, api.onClose) : null
     if (screen.name === 'home') {
       const master = store.master()
-      top.replaceChildren(
+      fill(top, 
         api.onBack ? iconBtn('back', T.back, api.onBack) : null,
         el('img', { class: 'kv-logo', src: 'icons/icon32.png', alt: '' }),
         el('div', { class: 'kv-titles' }, el('div', { class: 'kv-title' }, t('appName')), el('div', { class: 'kv-sub' }, master ? t('appTagline') : t('paused'))),
@@ -74,7 +74,7 @@ export function createSettingsView(api) {
       return
     }
     const title = screen.name === 'about' ? t('about') : t(CATEGORIES.find((c) => c.id === screen.cat).name)
-    top.replaceChildren(iconBtn('back', T.back, () => go({ name: 'home' })), el('div', { class: 'kv-titles' }, el('div', { class: 'kv-title' }, title)), close)
+    fill(top, iconBtn('back', T.back, () => go({ name: 'home' })), el('div', { class: 'kv-titles' }, el('div', { class: 'kv-title' }, title)), close)
   }
 
   function drawBody() {
@@ -84,11 +84,11 @@ export function createSettingsView(api) {
     const parts = []
     if (!store.master() && screen.name !== 'about') parts.push(el('div', { class: 'kv-note' }, t('pausedNote')))
     if (screen.name === 'home') {
-      homeList.replaceChildren(...home())
+      fill(homeList, ...home())
       parts.push(sfield, homeList)
     } else if (screen.name === 'about') parts.push(about())
     else parts.push(...category(screen.cat))
-    body.replaceChildren(...parts)
+    fill(body, ...parts)
     body.scrollTop = keep
     if (typing && screen.name === 'home') search.focus()
   }
@@ -228,7 +228,7 @@ export function createSettingsView(api) {
       const rbox = el('div', { class: 'kv-controls kv-bridged' })
       const draw = (r) => {
         const ok = !!(r && r.available)
-        rbox.replaceChildren(
+        fill(rbox, 
           ok || !r ? null : el('div', { class: 'kv-bnote' }, t('bridgeUnavailable')),
           ...remote.map((c) =>
             controlRow(c, r && r.values && c.key in r.values ? r.values[c.key] : c.default, async (v) => {

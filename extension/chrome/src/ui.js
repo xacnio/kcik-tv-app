@@ -1,7 +1,7 @@
 import { GROUPS, search as searchEmoji } from './emoji.js'
 import { FEATURES } from './features/index.js'
 import { EMOTE_TAG, emoteUrl, plainText } from './kick.js'
-import { askWorker } from './pages/common.js'
+import { askWorker, fill } from './pages/common.js'
 import { createSettingsView, SETTINGS_CSS } from './pages/settings-view.js'
 import { createStore } from './settings.js'
 import { T } from './strings.js'
@@ -179,7 +179,7 @@ function renderHub() {
   }
   hub ||= createSettingsView({ store: createStore(FEATURES), ask: askWorker, openMessenger: toList, onBack: toList, onClose: hidePanel })
   if (hub.root.parentNode !== view) {
-    view.replaceChildren(hub.root)
+    fill(view, hub.root)
     hub.home()
   }
   hub.refresh()
@@ -263,7 +263,7 @@ function relayText() {
 }
 async function renderLink() {
   if (state.removed) {
-    view.replaceChildren(
+    fill(view, 
       header(T.title, null, { actions: [hubButton()] }),
       el('div', { class: 'pad' }, el('p', {}, T.removed), el('button', { class: 'primary', onclick: async () => { await ask('unlink'); render() } }, T.relink)),
     )
@@ -300,7 +300,7 @@ async function renderLink() {
   qr.make()
   const box = el('div', { class: 'qr' })
   box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })
-  view.replaceChildren(
+  fill(view, 
     header(T.linkTitle, relayText(), { actions: [hubButton()] }),
     el(
       'div',
@@ -352,7 +352,7 @@ async function renderKeyImport() {
     screen = { name: 'list' }
     render()
   })
-  view.replaceChildren(
+  fill(view, 
     header(T.importKey, null, { back: () => { screen = { name: state.linked && !state.removed ? 'settings' : 'list' }; render() } }),
     el('div', { class: 'pad' }, el('p', {}, T.importDesc), el('div', { class: 'box' }, text), el('div', { class: 'field' }, pw), err, go),
   )
@@ -396,11 +396,11 @@ function renderKeyExport() {
       await navigator.clipboard.writeText(r.text).catch(() => {})
       copy.textContent = T.copied
     })
-    out.replaceChildren(el('p', { class: 'muted' }, T.exportReady), box, el('div', { class: 'keytext mono' }, r.text), copy)
+    fill(out, el('p', { class: 'muted' }, T.exportReady), box, el('div', { class: 'keytext mono' }, r.text), copy)
     go.hidden = true
     p1.parentElement.hidden = p2.parentElement.hidden = true
   }
-  view.replaceChildren(
+  fill(view, 
     header(T.exportKey, null, { back: () => { screen = { name: 'settings' }; render() } }),
     el('div', { class: 'pad' }, el('p', {}, T.exportDesc), el('div', { class: 'field' }, p1), el('div', { class: 'field' }, p2), err, go, out),
   )
@@ -458,7 +458,7 @@ function renderList() {
   for (const c of state.conversations) list.append(row(c))
 
   const saveErr = state.saveError ? el('div', { class: 'warn bad' }, T.saveFailed) : ''
-  view.replaceChildren(
+  fill(view, 
     header(T.title, relayText(), {
       actions: [hubButton(), el('button', { class: 'icon', title: T.settings, onclick: () => { screen = { name: 'settings' }; render() } }, svg('gear'))],
     }),
@@ -532,7 +532,7 @@ function renderSettings() {
           }, T.newKey),
         )
       : null
-    opts.replaceChildren(
+    fill(opts, 
       opt('presence', T.showPresence, T.showPresenceDesc),
       opt('readReceipts', T.readReceipts, T.readReceiptsDesc),
       el('div', { class: 'olabel' }, T.whoCanWrite),
@@ -543,7 +543,7 @@ function renderSettings() {
     )
   })
   const item = (title, onclick, danger) => el('button', { class: 'sitem' + (danger ? ' danger' : ''), onclick }, el('span', {}, title), svg('chev'))
-  view.replaceChildren(
+  fill(view, 
     header(T.settings, T.linkedAs(state.linked.kickName), { back: () => { screen = { name: 'list' }; render() } }),
     el(
       'div',
@@ -574,7 +574,7 @@ function requestRow(r) {
   const name = String(c.kickName || '')
   const img = el('div', { class: 'avatar small' }, initial(name))
   avatar(name).then((u) => {
-    if (u) img.replaceChildren(el('img', { src: u, alt: '' }))
+    if (u) fill(img, el('img', { src: u, alt: '' }))
   })
   const last = r.messages[r.messages.length - 1]
   return el(
@@ -645,7 +645,7 @@ function row(c) {
   const name = String(c.kickName || '')
   const img = el('div', { class: 'avatar' }, initial(name))
   avatar(name).then((u) => {
-    if (u) img.replaceChildren(el('img', { src: u, alt: '' }))
+    if (u) fill(img, el('img', { src: u, alt: '' }))
   })
   const last = c.last
   const preview = last ? (last.mine ? T.you : '') + plainText(last.text) : T.e2e
@@ -1081,7 +1081,7 @@ function renderWin(w, scroll) {
   const img = el('div', { class: 'avatar tiny' }, initial(name))
   if (/^[A-Za-z0-9_-]{2,30}$/.test(name)) {
     avatar(name).then((u) => {
-      if (u) img.replaceChildren(el('img', { src: u, alt: '' }))
+      if (u) fill(img, el('img', { src: u, alt: '' }))
     })
   }
   const p = w.presence || {}
@@ -1109,10 +1109,10 @@ function renderWin(w, scroll) {
   w.el.className = 'win' + (w.min ? ' min' : '')
   if (w.min) {
     w.list = null
-    return w.el.replaceChildren(head)
+    return fill(w.el, head)
   }
   if (w.mode === 'note') {
-    return w.el.replaceChildren(head, el('div', { class: 'wnote' + (w.note && w.note.bad ? ' bad' : '') }, w.note ? w.note.text : ''))
+    return fill(w.el, head, el('div', { class: 'wnote' + (w.note && w.note.bad ? ' bad' : '') }, w.note ? w.note.text : ''))
   }
   if (w.mode === 'key') {
     const input = el('input', { type: 'password', inputmode: 'numeric', maxlength: '4', placeholder: '• • • •', class: 'keyin', autocomplete: 'off' })
@@ -1133,7 +1133,7 @@ function renderWin(w, scroll) {
       if (e.key === 'Escape') { w.mode = 'chat'; renderWin(w, true) }
     })
     w.list = null
-    w.el.replaceChildren(
+    fill(w.el, 
       head,
       el(
         'div',
@@ -1149,9 +1149,9 @@ function renderWin(w, scroll) {
   }
   if (w.mode === 'safety') {
     const grid = el('div', { class: 'code' })
-    ask('safety', { peer: w.peer }).then(({ code }) => grid.replaceChildren(...(code || '').split(' ').map((g) => el('span', {}, g))))
+    ask('safety', { peer: w.peer }).then(({ code }) => fill(grid, ...(code || '').split(' ').map((g) => el('span', {}, g))))
     w.list = null
-    return w.el.replaceChildren(
+    return fill(w.el, 
       head,
       el(
         'div',
@@ -1240,7 +1240,7 @@ function renderWin(w, scroll) {
     c && c.blocked
       ? el('div', { class: 'blockedbar' }, el('span', {}, T.blockedBar), el('button', { class: 'pchip', onclick: () => ask('block', { peer: w.peer, on: false }) }, T.unblock))
       : el('div', { class: 'compose' }, smile, w.ta, el('button', { class: 'send', onclick: () => sendFrom(w) }, svg('arrow')))
-  w.el.replaceChildren(head, warn || '', list, c && !c.blocked && w.emojiOpen ? emojiPanel(w).box : '', c && !c.blocked ? replyBar : '', bottom)
+  fill(w.el, head, warn || '', list, c && !c.blocked && w.emojiOpen ? emojiPanel(w).box : '', c && !c.blocked ? replyBar : '', bottom)
   w.list = list
   if (scroll || keep == null) list.scrollTop = list.scrollHeight
   else list.scrollTop = keep
@@ -1301,7 +1301,7 @@ function emojiPanel(w) {
     const list = q
       ? [...(kickSets || []).flatMap((s) => s.emotes).filter((e) => e.name.toLowerCase().includes(ql)), ...searchEmoji(q)]
       : all[tab].items()
-    grid.replaceChildren(...list.map(cell))
+    fill(grid, ...list.map(cell))
     if (!list.length) grid.append(el('div', { class: 'enone' }, q ? T.emojiNone : T.emojiRecentEmpty))
     grid.scrollTop = 0
   }
@@ -1311,7 +1311,7 @@ function emojiPanel(w) {
       ...(kickSets || []).map((s) => ({ icon: s.emotes[0], key: s.key, items: () => s.emotes })),
       ...GROUPS.map((g) => ({ icon: g.items[0] ? g.items[0].e : '?', key: g.key, items: () => g.items.map((x) => x.e) })),
     ]
-    tabs.replaceChildren(
+    fill(tabs, 
       ...all.map((t, i) =>
         el(
           'button',
