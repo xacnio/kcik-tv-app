@@ -6,12 +6,8 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
-import ExtensionMock from './ExtensionMock';
 import Privacy from './Privacy';
-import {
-  Scaled, DesktopWindow, DesktopChats, PhoneHome, PhoneWatch, CaptionsVisual, ChatsVisual, LatencyVisual, E2EVisual,
-  ClipVisual, ModVisual, RewardsVisual,
-} from './AppMocks';
+import { Window, Phone, Popup, Crop, shotUrl } from './Shots';
 
 const getAssetPath = (path) => {
   const base = import.meta.env.BASE_URL;
@@ -235,7 +231,7 @@ const HERO_PLATFORMS = [
   { icon: GoogleChromeLogo, name: 'Chrome' },
 ];
 
-/** What a mock-up in the hero shows, under it. */
+/** What a screenshot in the hero shows, under it. */
 const DeviceLabel = ({ icon: Icon, name, short, where }) => (
   <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center text-[12px] sm:mt-5 sm:text-[13.5px]">
     <span className="inline-flex items-center gap-1.5 font-semibold text-white transition-colors group-hover:text-brand">
@@ -288,13 +284,11 @@ const Hero = () => (
 
     <Reveal className="mx-auto mt-16 flex max-w-[1320px] items-end gap-3 px-4 pb-20 sm:mt-20 sm:gap-6 sm:px-6 sm:pb-28 lg:gap-8">
       <a href="#desktop" className="group min-w-0 flex-1">
-        <DesktopWindow />
+        <Window name="desktop-watch" alt="The KCIKTV desktop app playing a stream with translated live captions" eager />
         <DeviceLabel icon={Desktop} name="Desktop app" short="Desktop" where="Windows · macOS and Linux soon" />
       </a>
       <a href="#android" className="group w-[22%] min-w-[84px] max-w-[260px] shrink-0">
-        <Scaled width={300} height={640}>
-          <PhoneHome />
-        </Scaled>
+        <Phone name="android-home" alt="The home screen of the KCIKTV Android app" eager />
         <DeviceLabel icon={AndroidLogo} name="Android app" short="Android" where="Phone, tablet, TV" />
       </a>
     </Reveal>
@@ -559,10 +553,10 @@ const AndroidPanel = () => (
     </div>
     <div className="flex items-start justify-center gap-4 self-start sm:gap-6 lg:sticky lg:top-28 lg:pt-6">
       <div className="w-1/2 max-w-[270px]">
-        <Scaled width={300} height={640}><PhoneHome /></Scaled>
+        <Phone name="android-watch" alt="Watching a stream with its chat in the Android app" />
       </div>
       <div className="w-1/2 max-w-[270px] pt-14">
-        <Scaled width={300} height={640}><PhoneWatch /></Scaled>
+        <Phone name="android-browse" alt="Browsing live channels in the Android app" />
       </div>
     </div>
   </div>
@@ -582,7 +576,7 @@ const DesktopPanel = () => (
       <FeatureGroups groups={DESKTOP_FEATURES} />
     </div>
     <div className="min-w-0 self-start lg:sticky lg:top-28 lg:pt-2">
-      <DesktopChats />
+      <Window name="desktop-chats" alt="The Chats page of the desktop app with one chat open" />
       <p className="mt-4 text-center text-[13px] text-muted">The Chats page: every chat you follow, in one list.</p>
     </div>
   </div>
@@ -617,11 +611,42 @@ const ExtensionPanel = () => (
       </ol>
     </div>
     <div className="min-w-0">
-      <Scaled width={784} height={596}>
-        <ExtensionMock logo={getAssetPath('logo.svg')} row />
-      </Scaled>
+      <div className="mx-auto grid max-w-[620px] grid-cols-2 gap-4 sm:gap-6">
+        <Popup name="extension-home" alt="The extension's toolbar popup with its modules" />
+        <Popup name="extension-messenger" alt="The Messenger module in the extension's popup" className="mt-10" />
+      </div>
+      <p className="mt-4 text-center text-[13px] text-muted">The toolbar popup: modules, their switches and settings.</p>
     </div>
   </div>
+);
+
+const GALLERY = [
+  ['desktop-home', 'Home', 'Followed channels, what is live and top categories'],
+  ['desktop-browse', 'Browse', 'Live channels, categories and clips, with filters'],
+  ['desktop-channel', 'Channel', 'The stream, past broadcasts, clips and the about page'],
+  ['desktop-following', 'Following', 'Followed categories and who of yours is live'],
+  ['desktop-category', 'Category', 'Everything live in one category'],
+  ['desktop-events', 'Events', 'Events on Kick, live and coming up'],
+];
+
+const DesktopGallery = () => (
+  <Reveal className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+    {GALLERY.map(([name, title, text]) => (
+      <a
+        key={name}
+        href={shotUrl(name)}
+        target="_blank"
+        rel="noreferrer"
+        className="glass glass-hover group block rounded-[18px] p-2 sm:rounded-[22px] sm:p-4"
+      >
+        <Window name={name} alt={`The ${title} page of the desktop app`} className="shadow-none" />
+        <div className="px-1 pb-0.5 pt-2.5 sm:pb-1 sm:pt-3.5">
+          <h3 className="text-[13px] font-semibold transition-colors group-hover:text-brand sm:text-[15px]">{title}</h3>
+          <p className="mt-1 hidden text-[13px] leading-snug text-muted sm:block">{text}</p>
+        </div>
+      </a>
+    ))}
+  </Reveal>
 );
 
 const PlatformSection = ({ id, eyebrow, title, intro, extra, children }) => (
@@ -663,6 +688,7 @@ const DesktopSection = () => (
     <Reveal className="glass mt-4 rounded-[28px] p-5 sm:p-10">
       <DesktopPanel />
     </Reveal>
+    <DesktopGallery />
   </PlatformSection>
 );
 
@@ -721,29 +747,29 @@ const DesktopBento = () => (
       title="Live captions, translated"
       text="Speech to text on your own machine with Whisper. Translate it locally, or with DeepL, Google or your own server."
     >
-      <CaptionsVisual />
+      <Crop name="feature-captions" alt="English captions with a Spanish translation over a stream" />
     </FeatureCard>
     <FeatureCard
       className="lg:col-span-2 lg:row-span-2"
       title="Every chat at once"
       text="Follow several chats like a messenger, with mentions from all of them."
     >
-      <ChatsVisual />
+      <Crop name="feature-chats" alt="The list of followed chats" fill position="top" minHeight={260} />
     </FeatureCard>
     <FeatureCard className="lg:col-span-2" title="Low latency" text="Decoded on the GPU without FFmpeg. Rewind live, pick the quality, or keep only the sound.">
-      <LatencyVisual />
+      <Crop name="feature-latency" alt="The player controls during live playback" fill position="bottom" minHeight={200} />
     </FeatureCard>
     <FeatureCard className="lg:col-span-2" title="Encrypted messages" text="Private chats with other KCIKTV users, linked to the app on your phone.">
-      <E2EVisual />
+      <Crop name="feature-e2e" alt="The encrypted messages page" fill position="top" minHeight={200} />
     </FeatureCard>
     <FeatureCard className="md:col-span-2 lg:col-span-2" title="Clips" text="Clip the last three minutes, trimmed the way you want.">
-      <ClipVisual />
+      <Crop name="feature-clip" alt="The clip editor with its trim handles" fill position="center" minHeight={200} />
     </FeatureCard>
     <FeatureCard className="lg:col-span-3" title="Moderation" text="Timeouts, bans, pins, chat modes, the mod log and cross-bans over your channels.">
-      <ModVisual />
+      <Crop name="feature-mod" alt="The activity feed, the mod log and chat with mod actions" fill position="left top" minHeight={230} />
     </FeatureCard>
     <FeatureCard className="lg:col-span-3" title="Rewards and drops" text="Daily reward, streaks and drops progress. Watch time counts toward your level.">
-      <RewardsVisual />
+      <Crop name="feature-rewards" alt="The rewards hub with level, streak and daily cases" fill position="left top" minHeight={230} />
     </FeatureCard>
   </Reveal>
 );
@@ -1046,8 +1072,9 @@ const Footer = () => (
         <p>
           KCIKTV is an independent project. It is not affiliated with, authorized by or endorsed by Kick.com, Blerp or
           any other service it connects to. All trademarks belong to their owners and are used only to name those
-          services. The apps host no content and come as is, without warranty. Names and pictures in the mock-ups on
-          this page are made up.
+          services. The apps host no content and come as is, without warranty. The screenshots on this page are of
+          the real apps, run against a local demo server: the channels, people, chats and streams in them are made
+          up. The category pictures are Kick's own.
         </p>
         <p className="mt-3">Made by xacnio.</p>
       </div>
