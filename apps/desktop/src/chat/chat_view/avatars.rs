@@ -131,10 +131,11 @@ pub(super) fn get(channel: &str, name: &str, cx: &mut Context<ChatPanel>) -> Opt
     let me = cx.weak_entity();
     let (pic, start) = STATE.with_borrow_mut(|s| {
         load(s);
-        let (pic, fresh) = s
-            .cache
-            .get(&k)
-            .map_or((None, false), |e| (e.pic.clone(), e.fresh()));
+        // Known to have no picture: Kick's default for their name.
+        let (pic, fresh) = s.cache.get(&k).map_or((None, false), |e| {
+            let pic = e.pic.clone().or_else(|| Some(kciktv_core::format::default_avatar_url(name).into()));
+            (pic, e.fresh())
+        });
         if !fresh && !s.queued.contains(&k) {
             s.queued.insert(k.clone());
             s.queue.push_back((channel.to_string(), name.to_string()));

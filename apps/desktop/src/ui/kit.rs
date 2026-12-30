@@ -309,7 +309,9 @@ pub fn ringed_picture(url: &str, size: f32, rings: Vec<Ring>, cx: &mut App) -> D
         .rounded_full()
         .overflow_hidden()
         .bg(theme::ink(0.08));
-    if let Some(image) = crate::ui::images::get_round(url, size, cx) {
+    // No picture (or a broken one): Kick's default instead of an empty disc.
+    let url = crate::ui::images::avatar_or_default(url, url);
+    if let Some(image) = crate::ui::images::get_round(&url, size, cx) {
         // A frame baked into a square picture would show dark nicks where the circle meets its edges.
         pic = pic.child(
             gpui::img(image)

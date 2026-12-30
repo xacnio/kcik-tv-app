@@ -1874,7 +1874,7 @@ impl Render for SettingsPage {
                 .items_center()
                 .gap(px(theme::S3))
                 .py(px(theme::S3))
-                .child(widgets::avatar_ring(&user.avatar, 44., true, cx))
+                .child(widgets::avatar_ring(&user.picture(), 44., true, cx))
                 .child(
                     div()
                         .flex()

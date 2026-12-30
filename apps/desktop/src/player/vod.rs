@@ -193,7 +193,9 @@ async fn resolve(target: VodTarget) -> anyhow::Result<VodInfo> {
                     .clone()
                     .filter(|s| !s.is_empty())
                     .unwrap_or(channel_slug),
-                avatar: channel.profile_picture.clone().unwrap_or_default(),
+                avatar: channel.profile_picture.clone().filter(|p| !p.is_empty()).unwrap_or_else(|| {
+                    kciktv_core::format::default_avatar_url(channel.username.as_deref().unwrap_or_default())
+                }),
                 category: clip
                     .category
                     .as_ref()

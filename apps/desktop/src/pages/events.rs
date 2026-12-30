@@ -484,7 +484,10 @@ fn host(e: &KickEvent, size: f32, cx: &mut gpui::App) -> Option<gpui::Div> {
             .gap(px(theme::S2))
             .min_w_0()
             .child(kit::avatar(
-                user.profile_picture_url.as_deref().unwrap_or_default(),
+                &crate::ui::images::avatar_or_default(
+                    user.profile_picture_url.as_deref().unwrap_or_default(),
+                    &user.username,
+                ),
                 size,
                 e.is_live(),
                 cx,
@@ -514,7 +517,12 @@ fn faces(e: &KickEvent, cx: &mut gpui::App) -> Option<gpui::Div> {
     let urls: Vec<String> = e
         .streams
         .iter()
-        .filter_map(|s| s.user.as_ref().and_then(|u| u.profile_picture_url.clone()))
+        // A streamer without a picture gets Kick's default, not left out.
+        .filter_map(|s| {
+            s.user.as_ref().map(|u| {
+                crate::ui::images::avatar_or_default(u.profile_picture_url.as_deref().unwrap_or_default(), &u.username)
+            })
+        })
         .take(4)
         .collect();
     let more = (e.num_livestreams.max(e.streams.len() as i64) - urls.len() as i64).max(0);
@@ -1035,7 +1043,10 @@ fn clip_card(c: &EventClip, root: &WeakEntity<Root>, cx: &mut gpui::App) -> AnyE
                 .gap(px(theme::S2))
                 .px(px(4.))
                 .child(kit::avatar(
-                    channel.profile_picture.as_deref().unwrap_or_default(),
+                    &crate::ui::images::avatar_or_default(
+                        channel.profile_picture.as_deref().unwrap_or_default(),
+                        &channel.username,
+                    ),
                     34.,
                     false,
                     cx,

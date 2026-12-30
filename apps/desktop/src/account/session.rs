@@ -22,6 +22,11 @@ impl User {
             avatar: u.profilepic.clone().unwrap_or_default(),
         }
     }
+
+    /// Their picture, or Kick's default for their name when they have none.
+    pub fn picture(&self) -> String {
+        crate::ui::images::avatar_or_default(&self.avatar, &self.username)
+    }
 }
 
 #[derive(Default)]

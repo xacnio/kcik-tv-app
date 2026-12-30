@@ -730,6 +730,16 @@ pub fn shrink_rgba(
     Some(out)
 }
 
+/// The picture to show for a user: `url`, or Kick's default avatar (picked from `name`) when there is
+/// none or it failed to load.
+pub fn avatar_or_default(url: &str, name: &str) -> String {
+    if url.trim().is_empty() || failed(url) {
+        kciktv_core::format::default_avatar_url(name)
+    } else {
+        url.to_string()
+    }
+}
+
 /// Whether the picture at `url` failed (for now or for good): not worth waiting for.
 pub fn failed(url: &str) -> bool {
     matches!(

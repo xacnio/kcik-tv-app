@@ -521,9 +521,9 @@ fn preview(skin: Option<&str>, cx: &mut App) -> AnyElement {
         .items_center()
         .gap(px(6.))
         .child(if skin.is_some() {
-            widgets::avatar_ring(&user.avatar, 68., false, cx).into_any_element()
+            widgets::avatar_ring(&user.picture(), 68., false, cx).into_any_element()
         } else {
-            tier_ring(tier.as_ref(), 62., widgets::avatar(&user.avatar, 62., cx)).into_any_element()
+            tier_ring(tier.as_ref(), 62., widgets::avatar(&user.picture(), 62., cx)).into_any_element()
         })
         .child(
             div()

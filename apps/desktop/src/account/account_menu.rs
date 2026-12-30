@@ -342,7 +342,7 @@ pub fn account_button(root: WeakEntity<Root>, cx: &mut App) -> AnyElement {
         .map(|u| u.username.clone())
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| t("account").to_string());
-    let avatar = user.as_ref().map(|u| u.avatar.clone()).unwrap_or_default();
+    let avatar = user.as_ref().map(|u| u.picture()).unwrap_or_default();
     let trigger = Button::new("account-button").ghost().child(
         div()
             .flex()
@@ -456,7 +456,7 @@ fn menu(
         .min_w_0()
         .items_center()
         .gap(px(theme::S3))
-        .child(widgets::avatar_ring(&user.avatar, 46., true, cx))
+        .child(widgets::avatar_ring(&user.picture(), 46., true, cx))
         .child(
             div()
                 .flex()
@@ -595,7 +595,7 @@ fn menu(
                         accounts::switch_to(id, cx);
                     }
                 })
-                .child(widgets::avatar(&account.user.avatar, 26., cx))
+                .child(widgets::avatar(&account.user.picture(), 26., cx))
                 .child(
                     div()
                         .flex_1()

@@ -394,7 +394,10 @@ impl DropsPage {
                             go(&root, Route::Channel { slug: slug.clone() }, cx)
                         })
                         .child(widgets::avatar(
-                            user.profile_picture.as_deref().unwrap_or(""),
+                            &crate::ui::images::avatar_or_default(
+                                user.profile_picture.as_deref().unwrap_or(""),
+                                user.username.as_deref().unwrap_or_default(),
+                            ),
                             22.,
                             cx,
                         ))

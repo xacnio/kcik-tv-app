@@ -550,8 +550,10 @@ pub fn avatar(url: &str, size: f32, cx: &mut App) -> Div {
         .rounded_full()
         .overflow_hidden()
         .bg(theme::ink(0.08));
+    // No picture (or a broken one): Kick's default instead of an empty disc.
+    let url = crate::ui::images::avatar_or_default(url, url);
     // Shrunk to the drawn size (channel and user pictures come full size).
-    if let Some(image) = crate::ui::images::get_round(url, size, cx) {
+    if let Some(image) = crate::ui::images::get_round(&url, size, cx) {
         d = d.child(
             gpui::img(image)
                 .size_full()

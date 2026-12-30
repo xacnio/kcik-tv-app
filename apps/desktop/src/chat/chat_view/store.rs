@@ -1921,9 +1921,8 @@ fn gift_card(event: &GiftEvent, cx: &mut gpui::App) -> AnyElement {
                 ),
         );
     let mut from = div().flex().items_center().gap(px(theme::S2)).text_sm();
-    if let Some(url) = sender.profile_picture.as_deref().filter(|u| !u.is_empty()) {
-        from = from.child(widgets::avatar(url, 24., cx));
-    }
+    let url = crate::ui::images::avatar_or_default(sender.profile_picture.as_deref().unwrap_or_default(), &sender.username);
+    from = from.child(widgets::avatar(&url, 24., cx));
     from = from
         .child(
             div()
