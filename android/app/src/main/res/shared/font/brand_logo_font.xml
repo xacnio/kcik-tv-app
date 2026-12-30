@@ -4,8 +4,8 @@
     <font
         android:fontStyle="normal"
         android:fontWeight="700"
-        android:font="@font/kick_font"
+        android:font="@font/black_ops_one"
         app:fontStyle="normal"
         app:fontWeight="700"
-        app:font="@font/kick_font" />
+        app:font="@font/black_ops_one" />
 </font-family>

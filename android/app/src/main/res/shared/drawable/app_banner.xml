@@ -2,63 +2,28 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="320dp"
     android:height="180dp"
-    android:viewportWidth="36"
-    android:viewportHeight="20.25">
-    
-    <!-- Background -->
+    android:viewportWidth="320"
+    android:viewportHeight="180">
     <path
-        android:pathData="M0,0h36v20.25h-36z"
-        android:fillColor="#FF000000"/>
-
-    <!-- Common Y Translate: 2.125 (Centers height 10 in 20.25 viewport) -->
-    
-    <!-- Rev K -->
-    <!-- Width 8 (4..12). Stroke 3. -->
-    <!-- Target Start X: 2.5. Translate X: 2.5 - 4 = -1.5 -->
-    <group
-        android:translateX="-1.5"
-        android:translateY="2.125">
-        <group
-            android:pivotX="8"
-            android:pivotY="8"
-            android:scaleX="-1">
-            <path
-                android:pathData="M4,3 H7 V5 H8 V4 H9 V3 H12 V6 H11 V7 H10 V8 H11 V9 H12 V13 H9 V12 H8 V11 H7 V13 H4 V3 Z"
-                android:fillColor="#53FC18"/>
-        </group>
-    </group>
-
-    <!-- C -->
-    <!-- Width 6 (4..10). Stroke 3. -->
-    <!-- Target Start X: 12.5. Translate X: 12.5 - 4 = 8.5 -->
-    <group
-        android:translateX="8.5"
-        android:translateY="2.125">
-        <path
-            android:pathData="M4,3 h6 v3 h-3 v4 h3 v3 h-6 z"
-            android:fillColor="#53FC18"/>
-    </group>
-
-    <!-- I -->
-    <!-- Width 3 (6..9). Stroke 3. -->
-    <!-- Target Start X: 20.5. Translate X: 20.5 - 6 = 14.5 -->
-    <group
-        android:translateX="14.5"
-        android:translateY="2.125">
-        <path
-            android:pathData="M6,3 h3 v10 h-3 z"
-            android:fillColor="#53FC18"/>
-    </group>
-
-    <!-- K -->
-    <!-- Width 8 (4..12). Stroke 3. -->
-    <!-- Target Start X: 25.5. Translate X: 25.5 - 4 = 21.5 -->
-    <group
-        android:translateX="21.5"
-        android:translateY="2.125">
-        <path
-            android:pathData="M4,3 H7 V5 H8 V4 H9 V3 H12 V6 H11 V7 H10 V8 H11 V9 H12 V13 H9 V12 H8 V11 H7 V13 H4 V3 Z"
-            android:fillColor="#53FC18"/>
-    </group>
-    
+        android:fillColor="#FF000000"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- KCIKTV in Black Ops One (OFL), the first K mirrored -->
+    <path
+        android:fillColor="#2EE87A"
+        android:pathData="M71.971 103.616L71.971 85.146L63.094 71.000L49.921 71.000ZM86.575 109.000L86.575 71.000L73.918 71.000L73.918 109.000ZM63.008 109.000L67.303 100.151L59.800 88.898L49.320 109.000Z" />
+    <path
+        android:fillColor="#2EE87A"
+        android:pathData="M97.612 109.000L89.995 101.411L89.995 78.589L97.612 71.000L102.652 71.000L102.652 109.000ZM113.076 86.234L113.076 78.589L104.657 78.589L104.657 71.000L118.144 71.000L125.733 78.589L125.733 86.234ZM104.657 109.000L104.657 101.411L113.076 101.411L113.076 95.856L125.733 95.856L125.733 101.411L118.144 109.000Z" />
+    <path
+        android:fillColor="#2EE87A"
+        android:pathData="M129.153 109.000L129.153 100.896L132.961 100.896L132.961 79.075L129.153 79.075L129.153 71.000L149.427 71.000L149.427 79.075L145.619 79.075L145.619 100.896L149.427 100.896L149.427 109.000Z" />
+    <path
+        android:fillColor="#2EE87A"
+        android:pathData="M167.452 103.616L167.452 85.146L176.329 71.000L189.501 71.000ZM152.847 109.000L152.847 71.000L165.504 71.000L165.504 109.000ZM176.415 109.000L172.119 100.151L179.622 88.898L190.103 109.000Z" />
+    <path
+        android:fillColor="#2EE87A"
+        android:pathData="M193.523 79.276L193.523 71.000L226.511 71.000L226.511 79.276ZM203.431 109.000L203.431 81.252L216.603 81.252L216.603 109.000Z" />
+    <path
+        android:fillColor="#2EE87A"
+        android:pathData="M243.677 109.000L229.931 71.000L242.846 71.000L255.990 109.000ZM257.536 107.855L251.838 91.131L257.966 71.000L270.680 71.000Z" />
 </vector>
