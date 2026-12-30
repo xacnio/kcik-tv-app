@@ -1,24 +1,27 @@
 # KCIKTV (Chrome extension)
 
 Extra features for kick.com. The extension is a small platform: each feature is a module with its
-own switch and settings, shown in the toolbar popup, the options page and the in-page hub. The
-first feature is the end-to-end encrypted messenger (below).
+own switch and settings. There is no separate options page: the same settings view lives in the
+toolbar popup and in the hub on kick.com (the grid button in the messenger panel's header, inside
+the extension frame). The first feature is the end-to-end encrypted messenger (below).
 
 ## Architecture
 
 ```
-static/            manifest, popup.html, options.html, ui.html (the frames on kick.com), icons
+static/            manifest, popup.html, ui.html (the frames on kick.com), icons
 src/
   background.js    service worker: settings, starts/stops features' worker side, answers the pages
   content.js       kick.com script: settings, route watching, starts/stops features' kick.com side
   main.js          kick.com page world: kick.com's own fetch for the messenger (pictures, emotes)
-  ui.js            extension frames on kick.com: messenger panel, chat windows, KCIKTV hub screen
-  popup.js         toolbar popup
-  options.js       options page
+  ui.js            extension frames on kick.com: messenger panel, chat windows, settings hub
+  popup.js         toolbar popup (the settings view, 380x560)
   settings.js      the settings store (chrome.storage.local, key `features`)
   strings.js       strings per language (en, tr); English is the fallback for missing keys
   icons.js         line icons (path data only)
-  pages/common.js  shared look and the schema-driven controls for popup and options
+  pages/
+    settings-view.js  the settings view: Home (master switch, messenger, categories, About,
+                      search) → a category (feature cards, settings in place) → About
+    common.js         element helpers, the switch, the schema-driven controls
   features/
     index.js       CATEGORIES and FEATURES (definitions: plain data)
     schema.js      control types and value clamping
@@ -26,7 +29,7 @@ src/
     runner.js      starts/stops hooks as the settings (and the page) say
     content.js     kick.com hooks by feature id
     background.js  worker hooks (and bridge/status/commands) by feature id
-    panels.js      in-hub sections by feature id
+    panels.js      extra UI under a feature's settings in the settings view, by feature id
     messenger/     index.js (definition), content.js, background.js
   kick/            helpers for kick.com hooks: route.js, dom.js (observe, waitFor, listen),
                    style.js, context.js (the ctx a content hook gets)
@@ -67,7 +70,8 @@ pages keep `script-src 'self'`; only `ui.html` is web accessible.
    ```
 
 3. Add the definition to `FEATURES` (`src/features/index.js`) and the hook to `CONTENT`
-   (`src/features/content.js`); worker hooks go in `background.js`, hub sections in `panels.js`.
+   (`src/features/content.js`); worker hooks go in `background.js`, settings-view panels in
+   `panels.js`.
 4. Add the strings to every table in `src/strings.js`; `bun test` checks the rest.
 
 The menus pick the feature up by themselves. Hooks restart when a setting changes; set `live: true`
@@ -102,8 +106,8 @@ history.
 - Protocol: the same as `crates/kciktv-messenger` (NIP-17 messages, NIP-59 gift wraps, NIP-44,
   directories as kind 30078). `tests/interop.test.js` checks it against the Rust crate.
 - Storage: sealed with a non-extractable AES-GCM key kept in IndexedDB (storage key `kcm`, apart
-  from the feature settings). Presence, read receipts and who may write stay there too; the options
-  page reads and writes them through the worker.
+  from the feature settings). Presence, read receipts and who may write stay there too; the settings
+  view reads and writes them through the worker.
 - Relays: damus, nos.lol, primal (the app's defaults). Connected only while the feature is on.
 
 ### Link

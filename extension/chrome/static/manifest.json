@@ -19,10 +19,6 @@
       "32": "icons/icon32.png"
     }
   },
-  "options_ui": {
-    "page": "options.html",
-    "open_in_tab": true
-  },
   "background": {
     "service_worker": "background.js",
     "type": "module"

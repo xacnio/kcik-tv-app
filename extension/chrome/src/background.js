@@ -1,5 +1,5 @@
 // The service worker: keeps the settings, starts and stops each feature's worker side as they say,
-// and answers the extension's own pages (the popup, the options page, the hub frame on kick.com).
+// and answers the extension's own pages (the popup and the hub frame on kick.com).
 // The features' worker code lives in src/features/<id>/background.js.
 
 import { BACKGROUND, WORKER } from './features/background.js'

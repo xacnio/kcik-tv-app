@@ -156,7 +156,7 @@ const en = {
   exportTitle: 'Export your key?',
   exportWarn: 'Anyone with the code and its password becomes you. Only do this on a screen nobody else sees.',
   emojiGroups: { kickGlobal: 'Kick emotes', kickEmojis: 'Kick emoji', recent: 'Recently used', smileys: 'Smileys & emotion', people: 'People & body', nature: 'Animals & nature', food: 'Food & drink', travel: 'Travel & places', activities: 'Activities', objects: 'Objects', symbols: 'Symbols', flags: 'Flags' },
-  // ---- the extension: menus, options and the feature list
+  // ---- the extension: the settings view and the feature list
   appName: 'KCIKTV',
   appTagline: 'Extra features for kick.com',
   version: (v) => `Version ${v}`,
@@ -200,6 +200,7 @@ const en = {
   unreadCount: (n) => `${n} unread`,
   notLinked: 'Not linked yet',
   openOnKick: 'Open on kick.com',
+  openChats: 'Open conversations',
   bridgeUnavailable: 'Link this browser in the messenger on kick.com to change these.',
   hubMenu: 'KCIKTV menu',
   quickToggles: 'Quick toggles',
@@ -366,7 +367,7 @@ const tr = {
   exportTitle: 'Anahtar dışa aktarılsın mı?',
   exportWarn: 'Kodu ve parolasını bilen herkes sen olur. Bunu yalnızca kimsenin görmediği bir ekranda yap.',
   emojiGroups: { kickGlobal: "Kick emote'ları", kickEmojis: 'Kick emojileri', recent: 'Son kullanılanlar', smileys: 'Suratlar ve duygular', people: 'İnsanlar ve vücut', nature: 'Hayvanlar ve doğa', food: 'Yiyecek ve içecek', travel: 'Seyahat ve yerler', activities: 'Etkinlikler', objects: 'Nesneler', symbols: 'Semboller', flags: 'Bayraklar' },
-  // ---- the extension: menus, options and the feature list
+  // ---- the extension: the settings view and the feature list
   appName: 'KCIKTV',
   appTagline: 'kick.com için ek özellikler',
   version: (v) => `Sürüm ${v}`,
@@ -410,6 +411,7 @@ const tr = {
   unreadCount: (n) => `${n} okunmamış`,
   notLinked: 'Henüz bağlanmadı',
   openOnKick: 'kick.com’da aç',
+  openChats: 'Sohbetleri aç',
   bridgeUnavailable: 'Bunları değiştirmek için önce kick.com’daki mesajlaşmadan bu tarayıcıyı bağla.',
   hubMenu: 'KCIKTV menüsü',
   quickToggles: 'Hızlı ayarlar',

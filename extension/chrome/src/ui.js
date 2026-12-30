@@ -1,8 +1,8 @@
 import { GROUPS, search as searchEmoji } from './emoji.js'
 import { FEATURES } from './features/index.js'
-import { PANELS } from './features/panels.js'
-import { iconSvg } from './icons.js'
 import { EMOTE_TAG, emoteUrl, plainText } from './kick.js'
+import { askWorker } from './pages/common.js'
+import { createSettingsView, SETTINGS_CSS } from './pages/settings-view.js'
 import { createStore } from './settings.js'
 import { T } from './strings.js'
 
@@ -164,60 +164,25 @@ function startPanel() {
   view = el('div', { class: 'view' })
   document.body.append(el('section', { class: 'panel' }, view))
   render()
-  store.load().then(() =>
-    store.subscribe(() => {
-      if (screen.name === 'hub' && panelShown) render()
-    }),
-  )
 }
 
-// ---- the KCIKTV screen: the master switch, quick switches and the features' own hub sections
+// ---- the KCIKTV screen: the same settings view as the toolbar popup, inside this frame (the page
+// can't reach it). Its messenger entry comes back to the conversations.
 
-const store = createStore(FEATURES)
 const hubButton = () => el('button', { class: 'icon', title: T.hubMenu, 'aria-label': T.hubMenu, onclick: () => { screen = { name: 'hub' }; render() } }, svg('grid'))
-let hubCleanups = []
+let hub = null
 
-async function renderHub() {
-  await store.load()
-  for (const fn of hubCleanups.splice(0)) fn()
-  const master = store.master()
-  const sw = (on, label, desc, onchange) => {
-    const box = el('input', { type: 'checkbox' })
-    box.checked = on
-    box.addEventListener('change', () => onchange(box.checked))
-    return el('label', { class: 'opt' }, el('span', { class: 'texts' }, el('span', { class: 'otitle' }, label), desc ? el('span', { class: 'odesc' }, desc) : null), box)
+function renderHub() {
+  const toList = () => {
+    screen = { name: 'list' }
+    render()
   }
-  const sections = []
-  for (const f of FEATURES) {
-    const panel = PANELS[f.id]
-    if (typeof panel !== 'function' || !store.active(f.id)) continue
-    try {
-      const node = panel({ settings: () => store.values(f.id), set: (k, v) => store.set(f.id, k, v), t: T, onCleanup: (fn) => hubCleanups.push(fn) })
-      if (node) sections.push(el('div', { class: 'label' }, T[f.name]), el('div', { class: 'hubpanel' }, node))
-    } catch (e) {
-      console.error('[KCIKTV] panel failed', f.id, e)
-    }
+  hub ||= createSettingsView({ store: createStore(FEATURES), ask: askWorker, openMessenger: toList, onBack: toList, onClose: hidePanel })
+  if (hub.root.parentNode !== view) {
+    view.replaceChildren(hub.root)
+    hub.home()
   }
-  view.replaceChildren(
-    header(T.appName, master ? T.appTagline : T.paused, { back: () => { screen = { name: 'list' }; render() } }),
-    el(
-      'div',
-      { class: 'list settings' },
-      el('div', { class: 'opts hub' }, sw(master, T.masterTitle, T.masterDesc, (on) => store.setMaster(on))),
-      el('div', { class: 'label' }, T.quickToggles),
-      el(
-        'div',
-        { class: 'opts hub' },
-        FEATURES.map((f) => {
-          const row = sw(store.enabled(f.id), T[f.name], null, (on) => store.setEnabled(f.id, on))
-          row.prepend(el('span', { class: 'hubicon' + (master ? '' : ' dim') }, iconSvg(f.icon)))
-          return row
-        }),
-      ),
-      ...sections,
-      el('div', { class: 'pad' }, el('button', { class: 'secondary', onclick: () => chrome.runtime.openOptionsPage() }, T.allSettings)),
-    ),
-  )
+  hub.refresh()
 }
 
 /** The panel goes (the kick.com script hides its frame). */
@@ -1680,16 +1645,10 @@ svg.flag { width: 14px; height: 14px; color: #8C9099; }
 .replybar .quote { flex: 1; margin: 0; }
 .replybar + .compose { border-top: 0; }
 .blockedbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-top: 1px solid rgba(255,255,255,.07); font-size: 12.5px; color: #8C9099; }
-.opts.hub { margin-top: 4px; border-top: 0; }
-.opts.hub .opt { gap: 12px; }
-.hubicon { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 9px; background: rgba(255,255,255,.07); color: rgba(255,255,255,.85); }
-.hubicon svg { width: 17px; height: 17px; }
-.hubicon.dim { opacity: .5; }
-.hubpanel { padding: 4px 16px 8px; }
 .enone { grid-column: 1 / -1; padding: 28px 12px; text-align: center; font-size: 12.5px; color: #8C9099; }
 ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
 `
 }
 
-document.head.append(el('style', {}, CSS()))
+document.head.append(el('style', {}, CSS() + SETTINGS_CSS))
 connect()

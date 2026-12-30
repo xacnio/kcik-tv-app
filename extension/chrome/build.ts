@@ -7,9 +7,8 @@ const ENTRIES = [
   ['src/background.js', 'esm'], // service worker
   ['src/content.js', 'iife'], // kick.com, isolated world: the feature runner
   ['src/main.js', 'iife'], // kick.com, page world
-  ['src/ui.js', 'iife'], // the frames on kick.com (messenger panel, chat windows, hub)
-  ['src/popup.js', 'iife'], // toolbar popup
-  ['src/options.js', 'iife'], // options page
+  ['src/ui.js', 'iife'], // the frames on kick.com (messenger panel, chat windows, settings hub)
+  ['src/popup.js', 'iife'], // toolbar popup (the settings view)
 ] as const
 
 rmSync('dist', { recursive: true, force: true })
