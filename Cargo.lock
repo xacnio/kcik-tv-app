@@ -8730,7 +8730,7 @@ checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 [[package]]
 name = "telecine"
 version = "0.0.0"
-source = "git+https://github.com/xacnio/telecine?rev=630dc8d#630dc8deb995644ff51bfde227e8f3c13f5cd5b5"
+source = "git+https://github.com/xacnio/telecine?rev=67a804b#67a804bd9d2c4bfbcd4d545ca27c5470113c3380"
 dependencies = [
  "block2",
  "cc",

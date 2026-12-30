@@ -37,6 +37,6 @@ windows = { version = "0.61", features = [
 ] }
 
 # telecine (demux, GPU video decode, audio decode), from GitHub at a pinned commit.
-telecine = { git = "https://github.com/xacnio/telecine", rev = "630dc8d", default-features = false }
+telecine = { git = "https://github.com/xacnio/telecine", rev = "67a804b", default-features = false }
 # telecine's `windows` version: its device and textures cross over as raw pointers.
 windows-telecine = { package = "windows", version = "0.101", features = ["Win32_Graphics_Direct3D11"] }
