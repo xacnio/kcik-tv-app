@@ -6,6 +6,6 @@
     android:viewportHeight="108">
     <!-- Mirrored K (Black Ops One, OFL) -->
     <path
-        android:fillColor="#2EE87A"
+        android:fillColor="#53FC18"
         android:pathData="M58.345 68.706L58.345 48.758L48.758 33.480L34.532 33.480ZM74.118 74.520L74.118 33.480L60.448 33.480L60.448 74.520ZM48.665 74.520L53.304 64.964L45.201 52.809L33.882 74.520Z" />
 </vector>

@@ -11,7 +11,7 @@
 
 /* The brand green is defined here and only here. Tints are mixed from it. */
 :root {
-  --brand: #2EE87A;
+  --brand: #53FC18;
   --brand-ink: #0B0C0E;
   --brand-soft: color-mix(in srgb, var(--brand) 12%, transparent);
   --brand-line: color-mix(in srgb, var(--brand) 35%, transparent);

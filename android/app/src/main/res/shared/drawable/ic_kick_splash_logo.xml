@@ -9,7 +9,7 @@
         android:pivotX="54"
         android:pivotY="54">
         <path
-            android:fillColor="#2EE87A"
+            android:fillColor="#53FC18"
             android:pathData="M58.117 67.932L58.117 49.034L49.034 34.560L35.556 34.560ZM73.059 73.440L73.059 34.560L60.109 34.560L60.109 73.440ZM48.946 73.440L53.341 64.387L45.664 52.872L34.941 73.440Z" />
     </group>
 </vector>
