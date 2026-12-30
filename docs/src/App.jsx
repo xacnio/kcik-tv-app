@@ -124,8 +124,9 @@ const FeatureGroups = ({ groups }) => {
 /* ---------- nav ---------- */
 
 const NAV_LINKS = [
-  { href: '#apps', id: 'apps', label: 'Apps' },
-  { href: '#features', id: 'features', label: 'Features' },
+  { href: '#desktop', id: 'desktop', label: 'Desktop' },
+  { href: '#android', id: 'android', label: 'Android' },
+  { href: '#extension', id: 'extension', label: 'Extension' },
   { href: '#download', id: 'download', label: 'Download' },
 ];
 
@@ -234,13 +235,25 @@ const HERO_PLATFORMS = [
   { icon: GoogleChromeLogo, name: 'Chrome' },
 ];
 
+/** What a mock-up in the hero shows, under it. */
+const DeviceLabel = ({ icon: Icon, name, short, where }) => (
+  <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center text-[12px] sm:mt-5 sm:text-[13.5px]">
+    <span className="inline-flex items-center gap-1.5 font-semibold text-white transition-colors group-hover:text-brand">
+      <Icon size={16} weight="fill" />
+      <span className="hidden sm:inline">{name}</span>
+      <span className="sm:hidden">{short}</span>
+    </span>
+    <span className="hidden text-muted sm:inline">{where}</span>
+  </div>
+);
+
 const Hero = () => (
   <section id="top" className="relative overflow-hidden pt-32 sm:pt-40">
     <div className="pointer-events-none absolute left-1/2 top-[38%] h-[520px] w-[1000px] max-w-[140vw] -translate-x-1/2 rounded-full bg-[var(--brand)] opacity-[0.07] blur-[130px]" />
 
     <div className="relative mx-auto max-w-4xl px-5 text-center sm:px-6">
       <Reveal>
-        <a href="#apps" className="glass glass-hover inline-flex h-8 items-center gap-2 rounded-full pl-1.5 pr-3.5 text-[12.5px] text-soft">
+        <a href="#desktop" className="glass glass-hover inline-flex h-8 items-center gap-2 rounded-full pl-1.5 pr-3.5 text-[12.5px] text-soft">
           <span className="tag tag-brand h-[22px]">New</span>
           <span className="hidden sm:inline">The desktop app and the Chrome extension</span>
           <span className="sm:hidden">Desktop app and Chrome extension</span>
@@ -273,13 +286,17 @@ const Hero = () => (
       </Reveal>
     </div>
 
-    <Reveal className="relative mx-auto mt-16 max-w-[1220px] px-4 pb-24 sm:mt-20 sm:px-6 sm:pb-32">
-      <DesktopWindow />
-      <div className="absolute bottom-6 right-2 w-[25%] min-w-[92px] max-w-[250px] sm:right-0 lg:-right-4">
+    <Reveal className="mx-auto mt-16 flex max-w-[1320px] items-end gap-3 px-4 pb-20 sm:mt-20 sm:gap-6 sm:px-6 sm:pb-28 lg:gap-8">
+      <a href="#desktop" className="group min-w-0 flex-1">
+        <DesktopWindow />
+        <DeviceLabel icon={Desktop} name="Desktop app" short="Desktop" where="Windows · macOS and Linux soon" />
+      </a>
+      <a href="#android" className="group w-[22%] min-w-[84px] max-w-[260px] shrink-0">
         <Scaled width={300} height={640}>
           <PhoneHome />
         </Scaled>
-      </div>
+        <DeviceLabel icon={AndroidLogo} name="Android app" short="Android" where="Phone, tablet, TV" />
+      </a>
     </Reveal>
   </section>
 );
@@ -296,7 +313,7 @@ const Facts = () => (
     <Reveal className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {FACTS.map(([k, v]) => (
         <div key={k} className="glass rounded-[20px] p-5">
-          <div className="font-display text-[20px] leading-none sm:text-[24px]">{k}</div>
+          <div className="whitespace-nowrap font-display text-[18px] leading-none sm:text-[24px]">{k}</div>
           <p className="mt-2.5 text-[13.5px] leading-snug text-muted">{v}</p>
         </div>
       ))}
@@ -513,21 +530,9 @@ const LINK_STEPS = [
   'Scan the code. Your contacts and history come over to the browser.',
 ];
 
-const AppTitle = ({ tag, children }) => (
-  <>
-    {tag && <span className="tag tag-brand">{tag}</span>}
-    <h3 className="text-balance mt-4 font-display text-[28px] font-normal leading-[1.1] sm:text-[34px]">{children}</h3>
-  </>
-);
-
 const AndroidPanel = () => (
   <div className="grid gap-12 lg:grid-cols-[1fr_0.92fr] lg:gap-14">
     <div className="min-w-0">
-      <AppTitle>Phone, tablet and Android TV</AppTitle>
-      <p className="mt-4 text-[15px] leading-relaxed text-soft">
-        One app with a mobile interface for touch and a TV interface for the remote. The Kick API, chat and sessions
-        run in the shared Rust core. Video plays through the Amazon IVS player.
-      </p>
       <Specs
         rows={[
           ['Runs on', 'Android 6.0 and newer: phones, tablets, Android TV'],
@@ -566,20 +571,14 @@ const AndroidPanel = () => (
 const DesktopPanel = () => (
   <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-14">
     <div className="min-w-0">
-      <AppTitle tag="New">Windows, macOS and Linux</AppTitle>
-      <p className="mt-4 text-[15px] leading-relaxed text-soft">
-        A native app written in Rust with GPUI, the UI framework of the Zed editor, on the same core as the Android
-        app. It draws on the GPU and has its own title bar, tray icon and keyboard shortcuts.
-      </p>
-      <div className="mt-6 flex flex-wrap gap-2">
-        {DESKTOP_OS.map(({ icon: Icon, name, state, ready }) => (
-          <span key={name} className="glass inline-flex h-10 items-center gap-2 rounded-full pl-3.5 pr-4 text-[13px]">
-            <Icon size={17} weight="fill" className="text-white" />
-            <span className="font-semibold">{name}</span>
-            <span className={ready ? 'text-brand' : 'text-muted'}>{state}</span>
-          </span>
-        ))}
-      </div>
+      <h3 className="text-[20px] font-semibold">Everything it does</h3>
+      <Specs
+        rows={[
+          ['Built with', 'Rust and GPUI, on the same core as the Android app'],
+          ['Video', 'Its own HLS reader, decoded on the GPU, no FFmpeg'],
+          ['Install', 'Portable: unzip and run. Updates from GitHub releases'],
+        ]}
+      />
       <FeatureGroups groups={DESKTOP_FEATURES} />
     </div>
     <div className="min-w-0 self-start lg:sticky lg:top-28 lg:pt-2">
@@ -592,11 +591,10 @@ const DesktopPanel = () => (
 const ExtensionPanel = () => (
   <div className="grid gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:gap-14">
     <div className="min-w-0">
-      <AppTitle tag="New">KCIKTV on kick.com</AppTitle>
-      <p className="mt-4 text-[15px] leading-relaxed text-soft">
-        The extension adds features to kick.com in your browser. Each feature is a module with its own switch, and one
-        switch pauses them all. The first module: encrypted messages with other KCIKTV users. The browser becomes a
-        linked device of your account in the Android app.
+      <h3 className="text-[20px] font-semibold">Module 1: encrypted messages</h3>
+      <p className="mt-3 text-[15px] leading-relaxed text-soft">
+        Write to other KCIKTV users from kick.com. The browser becomes a linked device of your account in the Android
+        app: the phone keeps the identity key, the browser gets a device key of its own.
       </p>
       <Specs
         rows={[
@@ -626,119 +624,128 @@ const ExtensionPanel = () => (
   </div>
 );
 
-const APP_TABS = [
-  { id: 'android', icon: AndroidLogo, label: 'Android', panel: AndroidPanel },
-  { id: 'desktop', icon: Desktop, label: 'Desktop', panel: DesktopPanel },
-  { id: 'extension', icon: GoogleChromeLogo, label: 'Chrome extension', short: 'Chrome', panel: ExtensionPanel },
-];
+const PlatformSection = ({ id, eyebrow, title, intro, extra, children }) => (
+  <section id={id} className="scroll-mt-24 py-24 sm:py-32">
+    <div className="mx-auto max-w-6xl px-5 sm:px-6">
+      <SectionHead eyebrow={eyebrow} title={title}>
+        {intro}
+      </SectionHead>
+      {extra}
+      {children}
+    </div>
+  </section>
+);
 
-const AppsSection = ({ hash }) => {
-  const [tab, setTab] = useState('android');
-  // #android, #desktop and #extension open their tab.
-  useEffect(() => {
-    const id = hash.slice(1);
-    if (APP_TABS.some((t) => t.id === id)) setTab(id);
-  }, [hash]);
-  const Panel = APP_TABS.find((t) => t.id === tab).panel;
+const DesktopSection = () => (
+  <PlatformSection
+    id="desktop"
+    eyebrow="Desktop app · new"
+    title="A native app for Windows, macOS and Linux"
+    intro={
+      <p>
+        Written in Rust with GPUI, the UI framework of the Zed editor. It draws on the GPU and has its own title bar,
+        tray icon and keyboard shortcuts. The Windows build is out; macOS and Linux come from the same code.
+      </p>
+    }
+    extra={
+      <Reveal className="mt-8 flex flex-wrap justify-center gap-2">
+        {DESKTOP_OS.map(({ icon: Icon, name, state, ready }) => (
+          <span key={name} className="glass inline-flex h-10 items-center gap-2 rounded-full pl-3.5 pr-4 text-[13px]">
+            <Icon size={17} weight="fill" className="text-white" />
+            <span className="font-semibold">{name}</span>
+            <span className={ready ? 'text-brand' : 'text-muted'}>{state}</span>
+          </span>
+        ))}
+      </Reveal>
+    }
+  >
+    <DesktopBento />
+    <Reveal className="glass mt-4 rounded-[28px] p-5 sm:p-10">
+      <DesktopPanel />
+    </Reveal>
+  </PlatformSection>
+);
 
-  return (
-    <section id="apps" className="relative scroll-mt-24 py-24 sm:py-32">
-      {APP_TABS.map((t) => <span key={t.id} id={t.id} className="absolute top-0 scroll-mt-24" />)}
-      <div className="mx-auto max-w-6xl px-5 sm:px-6">
-        <SectionHead eyebrow="Apps" title="Three ways to watch, one account">
-          <p>Sign in once on each. Your follows, chats and encrypted messages are the same everywhere.</p>
-        </SectionHead>
+const AndroidSection = () => (
+  <PlatformSection
+    id="android"
+    eyebrow="Android app"
+    title="Phone, tablet and Android TV"
+    intro={
+      <p>
+        One app with a mobile interface for touch and a TV interface for the remote. The Kick API, chat and sessions
+        run in the same Rust core as the desktop app. Video plays through the Amazon IVS player.
+      </p>
+    }
+  >
+    <Reveal className="glass mt-12 rounded-[28px] p-5 sm:p-10">
+      <AndroidPanel />
+    </Reveal>
+  </PlatformSection>
+);
 
-        <Reveal className="mt-10 flex justify-center">
-          <div role="tablist" aria-label="Apps" className="glass hide-scrollbar flex max-w-full gap-1 overflow-x-auto rounded-full p-1.5">
-            {APP_TABS.map(({ id, icon: Icon, label, short }) => (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={tab === id}
-                onClick={() => setTab(id)}
-                className={`flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[14px] font-medium transition-colors sm:px-5 ${
-                  tab === id ? 'bg-white/[0.12] text-white' : 'text-muted hover:text-white'
-                }`}
-              >
-                <Icon size={18} weight={tab === id ? 'fill' : 'regular'} className={tab === id ? 'text-brand' : ''} />
-                <span className={short ? 'hidden sm:inline' : ''}>{label}</span>
-                {short && <span className="sm:hidden">{short}</span>}
-              </button>
-            ))}
-          </div>
-        </Reveal>
+const ExtensionSection = () => (
+  <PlatformSection
+    id="extension"
+    eyebrow="Chrome extension · new"
+    title="KCIKTV on kick.com"
+    intro={
+      <p>
+        Adds features to kick.com in your browser. Each feature is a module with its own switch, and one switch pauses
+        them all. Settings are in the toolbar popup and in a menu on kick.com.
+      </p>
+    }
+  >
+    <Reveal className="glass mt-12 rounded-[28px] p-5 sm:p-10">
+      <ExtensionPanel />
+    </Reveal>
+  </PlatformSection>
+);
 
-        <Reveal className="glass mt-8 rounded-[28px] p-5 sm:p-10">
-          <Panel />
-        </Reveal>
-      </div>
-    </section>
-  );
-};
+/* ---------- desktop features ---------- */
 
 /* ---------- features ---------- */
 
-const ON = { android: AndroidLogo, desktop: Desktop, chrome: GoogleChromeLogo };
-
-const FeatureCard = ({ title, text, on, className = '', children }) => (
+const FeatureCard = ({ title, text, className = '', children }) => (
   <div className={`glass flex flex-col rounded-[22px] p-5 sm:p-6 ${className}`}>
-    <div className="flex items-start justify-between gap-3">
-      <h3 className="text-[17px] font-semibold">{title}</h3>
-      <span className="flex shrink-0 gap-1.5 pt-0.5 text-white/40" aria-label={`On ${on.join(', ')}`}>
-        {on.map((k) => {
-          const Icon = ON[k];
-          return <Icon key={k} size={15} weight="fill" />;
-        })}
-      </span>
-    </div>
+    <h3 className="text-[17px] font-semibold">{title}</h3>
     <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{text}</p>
     <div className="mt-5 flex-1" aria-hidden="true">{children}</div>
   </div>
 );
 
-const FeaturesSection = () => (
-  <section id="features" className="scroll-mt-24 py-24 sm:py-32">
-    <div className="mx-auto max-w-6xl px-5 sm:px-6">
-      <SectionHead eyebrow="Features" title="Made for watching and chatting">
-        <p>The parts of Kick you use the most, made faster and quieter.</p>
-      </SectionHead>
-
-      <Reveal className="mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-6">
-        <FeatureCard
-          className="md:col-span-2 lg:col-span-4 lg:row-span-2"
-          title="Live captions, translated"
-          text="Speech to text on your own machine with Whisper. Translate it locally, or with DeepL, Google or your own server."
-          on={['desktop']}
-        >
-          <CaptionsVisual />
-        </FeatureCard>
-        <FeatureCard
-          className="lg:col-span-2 lg:row-span-2"
-          title="Every chat at once"
-          text="Follow several chats like a messenger, with mentions from all of them."
-          on={['desktop', 'android']}
-        >
-          <ChatsVisual />
-        </FeatureCard>
-        <FeatureCard className="lg:col-span-2" title="Low latency" text="Close to live, with rewind, quality you pick and a data limit." on={['desktop', 'android']}>
-          <LatencyVisual />
-        </FeatureCard>
-        <FeatureCard className="lg:col-span-2" title="Encrypted messages" text="Private chats with other KCIKTV users. Nobody in between can read them." on={['android', 'desktop', 'chrome']}>
-          <E2EVisual />
-        </FeatureCard>
-        <FeatureCard className="md:col-span-2 lg:col-span-2" title="Clips" text="Clip the last three minutes, trimmed the way you want." on={['desktop', 'android']}>
-          <ClipVisual />
-        </FeatureCard>
-        <FeatureCard className="lg:col-span-3" title="Moderation in reach" text="Timeouts, bans, pins, chat modes and the mod log, right from the chat." on={['desktop', 'android']}>
-          <ModVisual />
-        </FeatureCard>
-        <FeatureCard className="lg:col-span-3" title="Rewards and drops" text="Daily reward, streaks and drops progress. Watch time counts toward your level." on={['desktop', 'android']}>
-          <RewardsVisual />
-        </FeatureCard>
-      </Reveal>
-    </div>
-  </section>
+const DesktopBento = () => (
+  <Reveal className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-6">
+    <FeatureCard
+      className="md:col-span-2 lg:col-span-4 lg:row-span-2"
+      title="Live captions, translated"
+      text="Speech to text on your own machine with Whisper. Translate it locally, or with DeepL, Google or your own server."
+    >
+      <CaptionsVisual />
+    </FeatureCard>
+    <FeatureCard
+      className="lg:col-span-2 lg:row-span-2"
+      title="Every chat at once"
+      text="Follow several chats like a messenger, with mentions from all of them."
+    >
+      <ChatsVisual />
+    </FeatureCard>
+    <FeatureCard className="lg:col-span-2" title="Low latency" text="Decoded on the GPU without FFmpeg. Rewind live, pick the quality, or keep only the sound.">
+      <LatencyVisual />
+    </FeatureCard>
+    <FeatureCard className="lg:col-span-2" title="Encrypted messages" text="Private chats with other KCIKTV users, linked to the app on your phone.">
+      <E2EVisual />
+    </FeatureCard>
+    <FeatureCard className="md:col-span-2 lg:col-span-2" title="Clips" text="Clip the last three minutes, trimmed the way you want.">
+      <ClipVisual />
+    </FeatureCard>
+    <FeatureCard className="lg:col-span-3" title="Moderation" text="Timeouts, bans, pins, chat modes, the mod log and cross-bans over your channels.">
+      <ModVisual />
+    </FeatureCard>
+    <FeatureCard className="lg:col-span-3" title="Rewards and drops" text="Daily reward, streaks and drops progress. Watch time counts toward your level.">
+      <RewardsVisual />
+    </FeatureCard>
+  </Reveal>
 );
 
 /* ---------- download ---------- */
@@ -1094,8 +1101,9 @@ function App() {
           <main>
             <Hero />
             <Facts />
-            <AppsSection hash={hash} />
-            <FeaturesSection />
+            <DesktopSection />
+            <AndroidSection />
+            <ExtensionSection />
             <DownloadSection />
           </main>
         )}
