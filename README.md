@@ -1,161 +1,96 @@
-# KCIKTV - Android Client (TV & Mobile)
+# KCIKTV
 
-An unofficial client for the Kick.com streaming platform. Designed for both **Android TV** (fully D-Pad compatible) and **Mobile devices**, featuring low-latency playback, chat integration, and a modern UI.
+An unofficial Kick.com client for **Windows**, **Android** (phone, tablet) and **Android TV**.
+The apps share one Rust core for the Kick API, chat and sessions.
 
 [![Build and Release](https://github.com/xacnio/kcik-tv-app/actions/workflows/release.yml/badge.svg)](https://github.com/xacnio/kcik-tv-app/actions/workflows/release.yml)
 [![Website](https://img.shields.io/badge/Website-KCIKTV-53FC18)](https://xacnio.github.io/kcik-tv-app/)
 
-## ⚠️ Disclaimer
+## Disclaimer
 
-Unofficial, independent project — **not affiliated with, authorized by, or endorsed by Kick.com, Blerp, or any other service it connects to**. All trademarks belong to their respective owners and are used for identification only.
+KCIKTV is an independent project. It is **not affiliated with, authorized by or endorsed by Kick.com, Blerp, or any other service it connects to**. All trademarks belong to their owners and are used only to identify those services.
 
-It hosts no content of its own; it is an alternative client for publicly reachable endpoints. Provided "as is", with no warranty — you are responsible for complying with each platform's Terms of Service.
+The app hosts no content. It is a client for endpoints that anyone can reach. It comes "as is", without warranty. You are responsible for following each platform's Terms of Service.
 
-## 🌟 Features & Usage
+Features, screenshots and downloads are on **[xacnio.github.io/kcik-tv-app](https://xacnio.github.io/kcik-tv-app/)**.
 
-For a comprehensive list of features, screenshots, and usage instructions, please visit our official website:
-**[xacnio.github.io/kcik-tv-app](https://xacnio.github.io/kcik-tv-app/)**
+## Apps
 
-## 📋 Target Devices
+| App | Path | Stack |
+| --- | --- | --- |
+| Desktop (Windows) | `apps/desktop` | Rust, GPUI. The player is FFmpeg-free: HLS goes through `kciktv-hls` and is decoded on the GPU with D3D11 through telecine. |
+| Android / Android TV | `android/` | Kotlin. Uses the Amazon IVS player. Calls the Rust core through UniFFI. |
+| Messenger extension | `extension/chrome` | A Chrome extension that works as a linked device for end-to-end encrypted messages. |
+| Website | `docs/` | Landing page built with Vite and Tailwind. |
 
-This project is optimized and tested for the following form factors:
-
-*   📱 **Mobile (Portrait):** Android Phones (Foldable & Standard).
-*   📺 **TV (Landscape):** Android TV, Google TV, Fire TV Stick, Nvidia Shield.
-*   📐 **Tablets (Landscape/Portrait):** Responsive tablet UI.
-*   💻 **Desktop/Chromebooks:** Large screen support with keyboard/mouse navigation.
-
-## 🛠️ Tech Stack
-
-### Core
-*   **Language:** Kotlin (100%)
-*   **Architecture:** MVVM (Model-View-ViewModel)
-*   **Async:** Kotlin Coroutines & Flow
-
-### UI & Presentation
-*   **TV UI:** AndroidX Leanback SDK
-*   **Mobile UI:** Material Design Components 3
-*   **Image Loading:** Glide (Verified Memory Caching) + Glide Transformations
-*   **Animations:** APNG (for animated verified badges)
-
-### Networking & Data
-*   **API Client:** Retrofit 2 + OkHttp 3
-*   **Serialization:** Gson
-*   **WebSocket:** Native OkHttp WebSocket (Kick Chat)
-
-### Media & Playback
-*   **Player Engine:** Amazon IVS Player SDK (Native Low-Latency)
-*   **Background Playback:** Android Foreground Services + MediaSessionCompat
-
-### Features & Utilities
-*   **QR Code:** ZXing Core + ZXing Android Embedded
-*   **HTML Parsing:** Jsoup (Link Previews)
-*   **Browser Integration:** AndroidX WebKit
-*   **Background Tasks:** AndroidX WorkManager
-*   **Analytics:** Firebase Analytics (Privacy-focused / GDPR Compliant configuration)
-
-## 🏗️ Project Architecture
-
-The codebase follows a modular monolithic approach, separating platform-specific logic while sharing the core data and business layer.
+## Repository layout
 
 ```
-app/src/main/java/dev/xacnio/kciktv/
-├── mobile/                     # Mobile (Touch) Implementation
-│   ├── ui/                     # UI Logic Managers (Delegation Pattern)
-│   ├── LoginActivity.kt        # Mobile Authentication UI
-│   └── MobilePlayerActivity.kt # Main Mobile Activity
-│
-├── tv/                         # Android TV (D-Pad) Implementation
-│   └── PlayerActivity.kt       # Main TV Activity
-│
-└── shared/                     # Shared Core & Business Logic
-    ├── data/
-    │   ├── api/                # Retrofit Interfaces
-    │   ├── chat/               # Chat Flow & Connection Logic
-    │   ├── model/              # Data Entites
-    ├── ui/                     # Shared UI Adapters & ViewHolders
-    ├── websocket/              # Low-level WebSocket Handling
-    ├── LauncherActivity.kt     # Entry Point: Detects Device & Routes
-    └── PlaybackService.kt      # Foreground Service for Background Audio
+crates/
+  kciktv-core        Kick API, chat (Pusher), sessions, shared models
+  kciktv-mobile      UniFFI bindings of the core for Android
+  kciktv-hls         IVS low-latency HLS reader, DVR and VOD
+  kciktv-player      Windows playback (telecine demux + D3D11 decode, WASAPI out)
+  kciktv-frames      CPU frame hand-off between decoder and renderer
+  kciktv-captions    live captions helper (Whisper + Silero VAD)
+  kciktv-translate   local caption translation helper (llama.cpp)
+  kciktv-messenger   E2E direct messages over Nostr (NIP-17/44/59)
+  kciktv-tunnel      app-only WireGuard as a local SOCKS5 proxy
+apps/desktop         GPUI desktop app (binary: kciktv)
+android/             Android app (mobile + TV) and the Pine hook library
+extension/chrome     KCIKTV Messenger extension
+docs/                landing site
+data/emoji           emoji list shared by Android and desktop
+scripts/             build and translation scripts
+vendor/              patched gpui, gpui-component and xattr
 ```
 
-## 🌍 Translation
-The app supports multiple languages. If you want to contribute a translation:
+## Building
 
-1.  Fork the repository.
-2.  Navigate to `app/src/main/res/`.
-3.  Create a new values directory for your language code (e.g., `values-fr` for French).
-4.  Copy `strings.xml` from `values/` and translate the strings.
-5.  Register your new language in `app/src/main/java/dev/xacnio/kciktv/shared/util/SupportedLanguages.kt`.
-6.  Run the verification script to ensure everything is correct:
-    ```bash
-    python3 scripts/verify_translations_strict.py
-    ```
-7.  Submit a Pull Request!
+### Desktop
 
-> **⚠️ IMPORTANT:** Creating a translation file is NOT enough. You MUST add the language code and name to the `SupportedLanguages.kt` file for it to appear in the app settings.
+You need Rust stable with the MSVC toolchain, plus LLVM. Set `LIBCLANG_PATH` in `.cargo/config.toml`; BoringSSL's bindgen needs it. The player depends on telecine, which Cargo fetches from GitHub at a pinned commit.
 
-> **⚠️ WARNING:** Do NOT remove any lines or change the order of keys. The `strings.xml` structure must match the English version exactly line-by-line for our automation scripts to work correctly.
+```powershell
+cargo run -p kciktv-desktop                     # debug
+./scripts/build-desktop.ps1                     # static-CRT release zip in artifacts/
+```
 
-### 🌍 Supported Languages
+### Android
 
-| Language |
-| :--- |
-| 🇺🇸 English |
-| 🇹🇷 Turkish |
-| 🇪🇸 Spanish |
-| 🇫🇷 French |
-| 🇩🇪 German |
-| 🇸🇦 Arabic |
-
-## 🚀 Getting Started
-
-### Prerequisites
-- Android Studio Iguana or newer.
-- Android SDK 24+ (Android 7.0+).
-- Gradle 8.5+.
-
-### Installation
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/xacnio/kcik-tv-app.git
-   ```
-2. Set up Firebase:
-   - Copy `app/google-services.json.example` to `app/google-services.json`.
-   - OR place your own `google-services.json` in the `app/` directory.
-3. Open the project in Android Studio.
-4. Sync Project with Gradle Files.
-5. Run on your Android TV or Mobile device (or Emulator).
-
-## 🔧 Build Commands
+You need the Android SDK, NDK r27 and r25 (the Rust core is built with r25), and `cargo install cargo-ndk`. Gradle builds the Rust core and its Kotlin bindings before it builds the app.
 
 ```bash
-# Build Debug APK
-./gradlew assembleDebug
-
-# Build Release APK
-./gradlew assembleRelease
+cp android/app/google-services.json.example android/app/google-services.json
+gradle -p android assembleDebug
 ```
 
-## 📝 License
+Pass `-PskipCargo` to reuse the last Rust build.
 
-Distributed under the MIT License.
+### Tests
 
-## 🌐 Website & Releases
+```bash
+cargo test -p kciktv-core -p kciktv-hls -p kciktv-player
+```
 
-- **Landing Page:** [xacnio.github.io/kcik-tv-app](https://xacnio.github.io/kcik-tv-app/)
-- **Latest Release:** [Download APK](https://github.com/xacnio/kcik-tv-app/releases/latest)
+## Translations
 
+UI strings live in `android/app/src/main/res/shared/values*/strings.xml`. The desktop app compiles these same files in. Strings that only the desktop uses are in `apps/desktop/i18n/desktop.<lang>.json`.
 
-## ☕ Support
-If you like my work, you can support me by buying a coffee!
+To add a language:
 
-<a href="https://buymeacoffee.com/xacnio"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="200" ></a>
+1. Copy `values/strings.xml` to `values-<code>/strings.xml` and translate it. Keep the same keys in the same order.
+2. Add the language to `android/app/src/main/java/dev/xacnio/kciktv/shared/util/SupportedLanguages.kt`.
+3. Run `python3 scripts/verify_translations_strict.py`.
 
+Supported: English, Turkish, Spanish, French, German, Arabic.
 
-## 👤 Developer
+## License
+
+MIT. Code under `vendor/` and `android/pine` keeps its own license.
+
+## Support
+
+<a href="https://buymeacoffee.com/xacnio"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="200"></a>
 
 Maintainer: **xacnio** (Alperen Cetin)
-
----
-*Developed with the assistance of AI technology.*

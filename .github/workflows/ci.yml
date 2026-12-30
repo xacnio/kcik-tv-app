@@ -39,6 +39,21 @@ jobs:
       - name: Verify Translations
         run: python3 scripts/verify_translations_strict.py
 
+      - name: Set up Rust (Android core)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Test Rust core
+        # The desktop crates (GPUI, FFmpeg) are not built on the Android runner.
+        run: cargo test -p kciktv-core -p kciktv-hls
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -46,16 +61,23 @@ jobs:
 
       - name: Create google-services.json
         run: |
-          cp app/google-services.json.example app/google-services.json
+          cp android/app/google-services.json.example android/app/google-services.json
           echo "Using mock google-services.json for CI build"
 
+      - name: Point bindgen at the runner's libclang
+        # BoringSSL (the core's browser TLS) generates its bindings with libclang; .cargo/config.toml
+        # names one developer's Windows libclang and MSVC target, which this Linux runner overrides.
+        run: |
+          echo "LIBCLANG_PATH=$(ls -d /usr/lib/llvm-*/lib | sort -V | tail -1)" >> "$GITHUB_ENV"
+          echo "BINDGEN_EXTRA_CLANG_ARGS=" >> "$GITHUB_ENV"
+
       - name: Build Debug APK
-        run: gradle assembleDebug
+        run: gradle -p android assembleDebug
 
       - name: Upload Build Artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: debug-apk-pr-${{ github.event.pull_request.number }}
-          path: app/build/outputs/apk/debug/*.apk
+          path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 7

@@ -1,8 +1,7 @@
 import React from 'react';
 import { CaretLeft, X, Gift, Smiley, PaperPlaneRight, Medal } from '@phosphor-icons/react';
 
-// Phone-frame "simulations" rebuilt 1:1 from the app's Android layouts
-// (bottom_sheet_chat_settings.xml, item_chat_message.xml) and colors.xml.
+// Phone-frame mocks rebuilt 1:1 from the Android layouts and colors.xml.
 // Palette: bg #0B0B0B · panel #141414 · card #1C1C1E · divider #2C2C2E · green #53FC18.
 
 const C = {

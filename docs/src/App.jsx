@@ -12,8 +12,6 @@ import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import FeatureMock from './FeatureMocks';
 
-// --- Helpers ---
-
 const getAssetPath = (path) => {
   const base = import.meta.env.BASE_URL;
   return base + (path.startsWith('/') ? path.slice(1) : path);
@@ -32,8 +30,6 @@ const SectionHeading = ({ eyebrow, title, subtitle }) => (
     {subtitle && <p className="mt-3 text-[15px] leading-relaxed text-gray-400">{subtitle}</p>}
   </div>
 );
-
-// --- Navbar ---
 
 const NAV_LINKS = [
   { href: '#features', label: 'Features' },
@@ -122,8 +118,6 @@ const Navbar = () => {
     </nav>
   );
 };
-
-// --- Hero ---
 
 const heroBadges = [
   { icon: ShieldSlash, label: 'Zero Ads' },
@@ -246,8 +240,6 @@ const Hero = () => (
   </section>
 );
 
-// --- Platforms strip ---
-
 const platforms = [
   { icon: DeviceMobile, label: 'Phone' },
   { icon: Television, label: 'Android TV' },
@@ -273,8 +265,6 @@ const Platforms = () => (
     </div>
   </section>
 );
-
-// --- Features (hover-reveal split directory) ---
 
 const featureCategories = [
   {
@@ -501,8 +491,6 @@ const Features = () => {
   );
 };
 
-// --- Screenshots ---
-
 const ScreenshotTab = ({ active, label, onClick, icon: Icon }) => (
   <button
     onClick={onClick}
@@ -639,8 +627,6 @@ const Screenshots = () => {
   );
 };
 
-// --- Permissions ---
-
 const permissions = [
   { name: 'INTERNET', desc: 'Stream video and connect to Kick chat servers.' },
   { name: 'ACCESS NETWORK STATE', desc: 'Detect when you go offline or come back online.' },
@@ -675,8 +661,6 @@ const Permissions = () => (
   </section>
 );
 
-// --- Get started ---
-
 const steps = [
   { icon: DownloadSimple, title: 'Download the APK', desc: 'Get the latest release from GitHub. No store account needed.' },
   { icon: GearSix, title: 'Allow the install', desc: 'When prompted, enable “Install unknown apps” for your browser or files app.' },
@@ -706,8 +690,6 @@ const GetStarted = () => (
     </div>
   </section>
 );
-
-// --- Releases / Download ---
 
 const formatBytes = (bytes) => {
   if (bytes === 0) return '0 B';
@@ -950,8 +932,6 @@ const DownloadSection = () => {
     </section>
   );
 };
-
-// --- Footer ---
 
 const FooterLink = ({ href, children, external }) => (
   <a
