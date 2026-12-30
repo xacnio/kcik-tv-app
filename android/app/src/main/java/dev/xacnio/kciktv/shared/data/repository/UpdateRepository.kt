@@ -12,7 +12,7 @@ class UpdateRepository {
     private val owner = "Xacnio"
     private val repo = "kcik-tv-app"
 
-    /** updates/android.json on the site, made from the releases by scripts/release/update_manifests.py. */
+    /** updates/android.json on the site, made from the releases by scripts/update_manifests.py. */
     private class Manifest(@SerializedName("releases") val releases: List<GithubRelease>?)
 
     /**

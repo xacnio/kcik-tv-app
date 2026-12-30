@@ -9,7 +9,7 @@ API that the apps already read, so the same parsers work on both:
 The landing page workflow runs this when it deploys, so the files are served next to the site:
 https://xacnio.github.io/kcik-tv-app/updates/android.json
 
-    python scripts/release/update_manifests.py OUT_DIR [--repo owner/name]
+    python scripts/update_manifests.py OUT_DIR [--repo owner/name]
 
 GITHUB_TOKEN or GH_TOKEN, when set, is sent to the API for a higher rate limit. It is never printed.
 """
