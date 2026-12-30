@@ -1,5 +1,9 @@
 import { GROUPS, search as searchEmoji } from './emoji.js'
+import { FEATURES } from './features/index.js'
+import { PANELS } from './features/panels.js'
+import { iconSvg } from './icons.js'
 import { EMOTE_TAG, emoteUrl, plainText } from './kick.js'
+import { createStore } from './settings.js'
 import { T } from './strings.js'
 
 // The panel and the chat windows: an extension page framed on kick.com (one frame for the panel,
@@ -160,6 +164,60 @@ function startPanel() {
   view = el('div', { class: 'view' })
   document.body.append(el('section', { class: 'panel' }, view))
   render()
+  store.load().then(() =>
+    store.subscribe(() => {
+      if (screen.name === 'hub' && panelShown) render()
+    }),
+  )
+}
+
+// ---- the KCIKTV screen: the master switch, quick switches and the features' own hub sections
+
+const store = createStore(FEATURES)
+const hubButton = () => el('button', { class: 'icon', title: T.hubMenu, 'aria-label': T.hubMenu, onclick: () => { screen = { name: 'hub' }; render() } }, svg('grid'))
+let hubCleanups = []
+
+async function renderHub() {
+  await store.load()
+  for (const fn of hubCleanups.splice(0)) fn()
+  const master = store.master()
+  const sw = (on, label, desc, onchange) => {
+    const box = el('input', { type: 'checkbox' })
+    box.checked = on
+    box.addEventListener('change', () => onchange(box.checked))
+    return el('label', { class: 'opt' }, el('span', { class: 'texts' }, el('span', { class: 'otitle' }, label), desc ? el('span', { class: 'odesc' }, desc) : null), box)
+  }
+  const sections = []
+  for (const f of FEATURES) {
+    const panel = PANELS[f.id]
+    if (typeof panel !== 'function' || !store.active(f.id)) continue
+    try {
+      const node = panel({ settings: () => store.values(f.id), set: (k, v) => store.set(f.id, k, v), t: T, onCleanup: (fn) => hubCleanups.push(fn) })
+      if (node) sections.push(el('div', { class: 'label' }, T[f.name]), el('div', { class: 'hubpanel' }, node))
+    } catch (e) {
+      console.error('[KCIKTV] panel failed', f.id, e)
+    }
+  }
+  view.replaceChildren(
+    header(T.appName, master ? T.appTagline : T.paused, { back: () => { screen = { name: 'list' }; render() } }),
+    el(
+      'div',
+      { class: 'list settings' },
+      el('div', { class: 'opts hub' }, sw(master, T.masterTitle, T.masterDesc, (on) => store.setMaster(on))),
+      el('div', { class: 'label' }, T.quickToggles),
+      el(
+        'div',
+        { class: 'opts hub' },
+        FEATURES.map((f) => {
+          const row = sw(store.enabled(f.id), T[f.name], null, (on) => store.setEnabled(f.id, on))
+          row.prepend(el('span', { class: 'hubicon' + (master ? '' : ' dim') }, iconSvg(f.icon)))
+          return row
+        }),
+      ),
+      ...sections,
+      el('div', { class: 'pad' }, el('button', { class: 'secondary', onclick: () => chrome.runtime.openOptionsPage() }, T.allSettings)),
+    ),
+  )
 }
 
 /** The panel goes (the kick.com script hides its frame). */
@@ -204,6 +262,7 @@ async function onChanged(what) {
 async function render() {
   if (!view) return
   await refreshState()
+  if (screen.name === 'hub') return renderHub()
   if (screen.name === 'keyImport') return renderKeyImport()
   if (screen.name === 'keyExport' && state.holder) return renderKeyExport()
   if (!state.linked || state.removed) return renderLink()
@@ -240,7 +299,7 @@ function relayText() {
 async function renderLink() {
   if (state.removed) {
     view.replaceChildren(
-      header(T.title, null),
+      header(T.title, null, { actions: [hubButton()] }),
       el('div', { class: 'pad' }, el('p', {}, T.removed), el('button', { class: 'primary', onclick: async () => { await ask('unlink'); render() } }, T.relink)),
     )
     return
@@ -277,7 +336,7 @@ async function renderLink() {
   const box = el('div', { class: 'qr' })
   box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })
   view.replaceChildren(
-    header(T.linkTitle, relayText()),
+    header(T.linkTitle, relayText(), { actions: [hubButton()] }),
     el(
       'div',
       { class: 'pad' },
@@ -436,7 +495,7 @@ function renderList() {
   const saveErr = state.saveError ? el('div', { class: 'warn bad' }, T.saveFailed) : ''
   view.replaceChildren(
     header(T.title, relayText(), {
-      actions: [el('button', { class: 'icon', title: T.settings, onclick: () => { screen = { name: 'settings' }; render() } }, svg('gear'))],
+      actions: [hubButton(), el('button', { class: 'icon', title: T.settings, onclick: () => { screen = { name: 'settings' }; render() } }, svg('gear'))],
     }),
     saveErr,
     el('div', { class: 'newchat' }, el('div', { class: 'field' }, input, go), err, chip),
@@ -1367,6 +1426,7 @@ function svg(name, cls = '') {
     dot: '<circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/>',
     up: '<path d="M6 15l6-6 6 6"/>',
     chev: '<path d="M9 6l6 6-6 6"/>',
+    grid: '<rect x="4.5" y="4.5" width="5.5" height="5.5" rx="1.2"/><rect x="14" y="4.5" width="5.5" height="5.5" rx="1.2"/><rect x="4.5" y="14" width="5.5" height="5.5" rx="1.2"/><rect x="14" y="14" width="5.5" height="5.5" rx="1.2"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   }
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -1620,6 +1680,12 @@ svg.flag { width: 14px; height: 14px; color: #8C9099; }
 .replybar .quote { flex: 1; margin: 0; }
 .replybar + .compose { border-top: 0; }
 .blockedbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-top: 1px solid rgba(255,255,255,.07); font-size: 12.5px; color: #8C9099; }
+.opts.hub { margin-top: 4px; border-top: 0; }
+.opts.hub .opt { gap: 12px; }
+.hubicon { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 9px; background: rgba(255,255,255,.07); color: rgba(255,255,255,.85); }
+.hubicon svg { width: 17px; height: 17px; }
+.hubicon.dim { opacity: .5; }
+.hubpanel { padding: 4px 16px 8px; }
 .enone { grid-column: 1 / -1; padding: 28px 12px; text-align: center; font-size: 12.5px; color: #8C9099; }
 ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
 `

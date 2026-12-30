@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "kciktv-messenger-extension",
+      "name": "kciktv-extension",
       "dependencies": {
         "@noble/post-quantum": "^0.8.1",
         "nostr-tools": "^2.10.0",

@@ -20,7 +20,7 @@ Features, screenshots and downloads are on **[xacnio.github.io/kcik-tv-app](http
 | --- | --- | --- |
 | Desktop (Windows) | `apps/desktop` | Rust, GPUI. The player is FFmpeg-free: HLS goes through `kciktv-hls` and is decoded on the GPU with D3D11 through telecine. |
 | Android / Android TV | `android/` | Kotlin. Uses the Amazon IVS player. Calls the Rust core through UniFFI. |
-| Messenger extension | `extension/chrome` | A Chrome extension that works as a linked device for end-to-end encrypted messages. |
+| Chrome extension | `extension/chrome` | Adds features to kick.com through a module system. The first module is end-to-end encrypted messaging, as a linked device of the app. |
 | Website | `docs/` | Landing page built with Vite and Tailwind. |
 
 ## Repository layout
@@ -38,7 +38,7 @@ crates/
   kciktv-tunnel      app-only WireGuard as a local SOCKS5 proxy
 apps/desktop         GPUI desktop app (binary: kciktv)
 android/             Android app (mobile + TV) and the Pine hook library
-extension/chrome     KCIKTV Messenger extension
+extension/chrome     Chrome extension (feature modules for kick.com)
 docs/                landing site
 data/emoji           emoji list shared by Android and desktop
 scripts/             build and translation scripts
