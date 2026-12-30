@@ -663,6 +663,7 @@ impl Root {
             t("nav_browse"),
             t("nav_following"),
             t("events_title"),
+            t("chats_title"),
             t("hub_nav"),
         ];
         let text_w = |s: &str| s.chars().count() as f32 * 7.8;
@@ -677,8 +678,8 @@ impl Root {
         } else {
             3. * 46. + 12.
         };
-        // Brand column, back button, paddings, narrowest search, the nameless account cluster and the
-        // window buttons.
+        // Brand column, back button, paddings, narrowest search, the nameless account cluster (language,
+        // settings, rewards, avatar), the window buttons, and some slack for the guess.
         let fixed = theme::sidebar_w(window).max(theme::RAIL_W)
             + lights
             + 32.
@@ -686,7 +687,8 @@ impl Root {
             + 12.
             + (180. + 32.)
             + (34. * 3. + 12. + 28. + 14. + 40.)
-            + buttons_w;
+            + buttons_w
+            + 48.;
         let compact = width < fixed + links_full + name_w;
         let tight = width < fixed + links_compact + name_w;
         crate::account::account_menu::set_compact(tight);
