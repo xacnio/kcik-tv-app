@@ -1422,8 +1422,10 @@ pub fn stage_state(
                         .child(title.into()),
                 )
                 .when_some(message, |d, m| {
+                    // The card's width, not the text's: a long error wraps instead of running out of the card.
                     d.child(
                         div()
+                            .w_full()
                             .text_sm()
                             .text_center()
                             .text_color(theme::muted())
