@@ -4820,7 +4820,7 @@ dependencies = [
 
 [[package]]
 name = "kciktv-captions"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4830,7 +4830,7 @@ dependencies = [
 
 [[package]]
 name = "kciktv-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "futures-util",
  "http-body-util",
@@ -4850,7 +4850,7 @@ dependencies = [
 
 [[package]]
 name = "kciktv-desktop"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -4904,11 +4904,11 @@ dependencies = [
 
 [[package]]
 name = "kciktv-frames"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "kciktv-hls"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4920,7 +4920,7 @@ dependencies = [
 
 [[package]]
 name = "kciktv-messenger"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305 0.10.1",
@@ -4941,7 +4941,7 @@ dependencies = [
 
 [[package]]
 name = "kciktv-mobile"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "android_logger",
  "async-trait",
@@ -4958,7 +4958,7 @@ dependencies = [
 
 [[package]]
 name = "kciktv-player"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "cpal",
@@ -4976,7 +4976,7 @@ dependencies = [
 
 [[package]]
 name = "kciktv-translate"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "llama-cpp-2",
  "serde",
@@ -4985,7 +4985,7 @@ dependencies = [
 
 [[package]]
 name = "kciktv-tunnel"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "boringtun",

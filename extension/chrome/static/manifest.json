@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "KCIKTV",
   "short_name": "KCIKTV",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Unofficial, not affiliated with Kick. Extra features for kick.com, starting with end-to-end encrypted messages.",
   "minimum_chrome_version": "116",
   "icons": {

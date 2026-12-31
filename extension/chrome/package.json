@@ -1,7 +1,7 @@
 {
   "name": "kciktv-extension",
   "private": true,
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "KCIKTV: extra features for kick.com (the encrypted messenger first)",
   "type": "module",
   "scripts": {
