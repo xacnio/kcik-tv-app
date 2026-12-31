@@ -171,196 +171,171 @@
 
     <!-- UI Overlays (Outside playerContainer to ensure full width) -->
     
-    <!-- 1. Premium Info Overlay (Bottom Panel) -->
+    <!-- 1. Channel info (OK): text straight on the faded video, the remote's keys below it. -->
     <LinearLayout
         android:id="@+id/channelInfoOverlay"
         android:layout_width="match_parent"
-        android:layout_height="160dp"
+        android:layout_height="340dp"
         android:layout_gravity="bottom"
-        android:background="@drawable/gradient_bottom_overlay"
-        android:orientation="horizontal"
+        android:background="@drawable/tv_fade_bottom"
+        android:orientation="vertical"
         android:gravity="bottom"
-        android:paddingStart="64dp"
-        android:paddingEnd="64dp"
-        android:paddingBottom="36dp"
+        android:paddingStart="48dp"
+        android:paddingEnd="48dp"
+        android:paddingBottom="28dp"
         android:elevation="5dp"
         android:focusable="false"
         android:focusableInTouchMode="false"
         android:descendantFocusability="blocksDescendants"
         android:visibility="gone">
 
-        <!-- Profile Image (Slightly Smaller) -->
-        <com.google.android.material.imageview.ShapeableImageView
-            android:id="@+id/profileImage"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:scaleType="centerCrop"
-            app:shapeAppearanceOverlay="@style/CircleImage"
-            android:background="@color/surface_dark"
-            android:layout_marginEnd="20dp" />
-
-        <!-- Text Info Section -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:id="@+id/channelName"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/channel_name"
-                    android:textColor="@color/text_primary"
-                    android:textSize="26sp"
-                    android:textStyle="bold"
-                    android:letterSpacing="-0.02" />
-
-                <TextView
-                    android:id="@+id/channelNumber"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    tools:text="01"
-                    android:textColor="@color/brand_green"
-                    android:textSize="18sp"
-                    android:layout_marginStart="14dp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/streamTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/stream_title"
-                android:textColor="@color/text_primary"
-                android:textSize="14sp"
-                android:layout_marginTop="1dp"
-                android:alpha="0.85"
-                android:singleLine="true"
-                android:ellipsize="marquee"
-                android:marqueeRepeatLimit="marquee_forever"
-                android:scrollHorizontally="true" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical">
-
-                <ImageView
-                    android:id="@+id/viewerIcon"
-                    android:layout_width="12dp"
-                    android:layout_height="12dp"
-                    android:src="@drawable/ic_viewers"
-                    android:tint="@color/brand_green" />
-
-                <TextView
-                    android:id="@+id/viewerCount"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    tools:text="0"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp"
-                    android:textStyle="bold"
-                    android:layout_marginStart="5dp" />
-
-                <TextView
-                    android:id="@+id/categoryName"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/category"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp"
-                    android:layout_marginStart="16dp" />
-
-                <!-- Tag Container -->
-                <!-- Tag Scroll Panel (Marquee-like behavior for tags) -->
-                <HorizontalScrollView
-                    android:id="@+id/tagScrollView"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="14dp"
-                    android:scrollbars="none"
-                    android:background="@null"
-                    android:overScrollMode="never"
-                    android:focusable="false"
-                    android:focusableInTouchMode="false"
-                    android:clickable="false"
-                    android:longClickable="false"
-                    android:stateListAnimator="@null"
-                    android:descendantFocusability="blocksDescendants">
-                    
-                    <LinearLayout
-                        android:id="@+id/tagContainer"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:background="@null"
-                        android:gravity="center_vertical"
-                        android:focusable="false"
-                        android:focusableInTouchMode="false"
-                        android:clickable="false" />
-                </HorizontalScrollView>
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Status Badges (Resolution, FPS) -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginStart="24dp"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="2dp">
+            android:gravity="center_vertical">
+
+            <!-- Loaded for the media session; the cinema info shows no avatar. -->
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/profileImage"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="10dp"
+                android:scaleType="centerCrop"
+                app:shapeAppearanceOverlay="@style/CircleImage"
+                android:background="@color/surface_dark" />
 
             <TextView
-                android:id="@+id/qualityBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="qualityBadge"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:background="@drawable/hint_background"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="3dp" />
+                android:id="@+id/channelLabel"
+                style="@style/TvCinemaKicker"
+                android:text="@string/tv_channel_label" />
 
             <TextView
-                android:id="@+id/fpsBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="fpsBadge"
-                android:textColor="@color/white"
-                android:textSize="11sp"
+                android:id="@+id/channelNumber"
+                style="@style/TvCinemaKicker"
+                android:layout_marginStart="5dp"
+                tools:text="01" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/channelName"
+            style="@style/TvCinemaName"
+            android:layout_marginTop="10dp"
+            android:text="@string/channel_name" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/liveLabel"
+                style="@style/TvCinemaLive"
+                android:layout_marginEnd="16dp" />
+
+            <ImageView
+                android:id="@+id/viewerIcon"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:layout_marginEnd="6dp"
+                android:src="@drawable/ic_viewers"
+                android:tint="@color/brand_green" />
+
+            <TextView
+                android:id="@+id/viewerCount"
+                style="@style/TvCinemaMeta"
+                android:textColor="#FFFFFF"
                 android:textStyle="bold"
-                android:background="@drawable/hint_background"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="3dp"
-                android:layout_marginStart="8dp" />
+                tools:text="24.4K" />
+
+            <TextView
+                android:id="@+id/categoryName"
+                style="@style/TvCinemaMeta"
+                android:layout_marginStart="18dp"
+                android:text="@string/category" />
 
             <TextView
                 android:id="@+id/streamTimeBadge"
-                android:layout_width="wrap_content"
+                style="@style/TvCinemaMeta"
+                android:layout_marginStart="18dp"
+                android:visibility="gone"
+                tools:text="02:17:12" />
+
+            <TextView
+                android:id="@+id/qualityBadge"
+                style="@style/TvCinemaMeta"
+                android:layout_marginStart="18dp"
+                tools:text="1080P" />
+
+            <TextView
+                android:id="@+id/fpsBadge"
+                style="@style/TvCinemaMeta"
+                android:layout_marginStart="0dp"
+                tools:text="60 FPS" />
+
+            <!-- Language and tags, scrolling when they don't fit. -->
+            <HorizontalScrollView
+                android:id="@+id/tagScrollView"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                tools:text="00:00:00"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:background="@drawable/hint_background"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="3dp"
-                android:layout_marginStart="8dp"
-                android:visibility="gone" />
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:scrollbars="none"
+                android:background="@null"
+                android:overScrollMode="never"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
+                android:clickable="false"
+                android:longClickable="false"
+                android:stateListAnimator="@null"
+                android:descendantFocusability="blocksDescendants">
+
+                <LinearLayout
+                    android:id="@+id/tagContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:background="@null"
+                    android:gravity="center_vertical"
+                    android:focusable="false"
+                    android:focusableInTouchMode="false"
+                    android:clickable="false" />
+            </HorizontalScrollView>
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/streamTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxWidth="640dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/stream_title"
+            android:textColor="#EEEEEE"
+            android:textSize="17sp"
+            android:singleLine="true"
+            android:ellipsize="marquee"
+            android:marqueeRepeatLimit="marquee_forever"
+            android:scrollHorizontally="true" />
+
+        <LinearLayout
+            android:id="@+id/infoHints"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView style="@style/TvHintKey" android:text="▲▼" />
+            <TextView style="@style/TvHintLabel" android:text="@string/tv_hint_zap" />
+            <TextView style="@style/TvHintKey" android:text="◀" />
+            <TextView style="@style/TvHintLabel" android:text="@string/tv_hint_channels" />
+            <TextView style="@style/TvHintKey" android:text="▶" />
+            <TextView style="@style/TvHintLabel" android:text="@string/tv_hint_chat" />
+            <TextView style="@style/TvHintKey" android:text="OK" />
+            <TextView style="@style/TvHintLabel" android:text="@string/tv_hint_options" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Quality Selection Popup (Context Menu style) -->
@@ -384,264 +359,137 @@
             android:maxHeight="300dp" />
     </LinearLayout>
 
-    <!-- 2. Premium Quick Menu (Full Width Bottom Bar) -->
+    <!-- 2. Options (OK twice): the channel's name and a row of pill buttons. -->
     <LinearLayout
         android:id="@+id/quickMenuOverlay"
         android:layout_width="match_parent"
-        android:layout_height="180dp"
+        android:layout_height="340dp"
         android:layout_gravity="bottom"
-        android:background="@drawable/gradient_bottom_overlay"
-        android:orientation="horizontal"
-        android:gravity="start|bottom"
+        android:background="@drawable/tv_fade_bottom"
+        android:orientation="vertical"
+        android:gravity="bottom"
         android:paddingStart="48dp"
-        android:paddingBottom="40dp"
+        android:paddingEnd="48dp"
+        android:paddingBottom="36dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:elevation="10dp"
         android:visibility="gone">
 
-        <!-- Channel Profile Button (past broadcasts live there) -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/quickChannelLabel"
+                style="@style/TvCinemaKicker"
+                android:text="@string/tv_channel_label" />
+
+            <TextView
+                android:id="@+id/quickChannelNumber"
+                style="@style/TvCinemaKicker"
+                android:layout_marginStart="5dp"
+                tools:text="02" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/quickChannelName"
+            style="@style/TvCinemaName"
+            android:layout_marginTop="8dp"
+            android:textSize="36sp"
+            tools:text="eddie" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/quickLiveLabel"
+                style="@style/TvCinemaLive"
+                android:layout_marginEnd="14dp" />
+
+            <TextView
+                android:id="@+id/quickMeta"
+                style="@style/TvCinemaMeta"
+                tools:text="24.4K · Just Chatting" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/quickPills"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:orientation="horizontal"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
         <LinearLayout
             android:id="@+id/btnProfileQuick"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:paddingHorizontal="16dp"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:clickable="true"
-            android:background="@android:color/transparent"
-            android:defaultFocusHighlightEnabled="false">
-
-            <FrameLayout
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/quick_menu_selection_bg"
-                android:duplicateParentState="true">
-                <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_person"
-                    android:tint="@color/white" />
-            </FrameLayout>
-
+            style="@style/TvPill">
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/tv_profile"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:layout_marginTop="8dp"
-                android:alpha="0.9" />
+                style="@style/TvPillText"
+                android:text="@string/tv_channel_page" />
         </LinearLayout>
 
-        <!-- Quality (Resolution) Button -->
         <LinearLayout
             android:id="@+id/btnQualityQuick"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:paddingHorizontal="16dp"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:clickable="true"
-            android:background="@android:color/transparent"
-            android:defaultFocusHighlightEnabled="false">
-
-            <FrameLayout
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/quick_menu_selection_bg"
-                android:duplicateParentState="true">
-                <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_settings"
-                    android:tint="@color/white" />
-            </FrameLayout>
-
+            style="@style/TvPill">
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/resolution"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:layout_marginTop="8dp"
-                android:alpha="0.9" />
+                style="@style/TvPillText"
+                android:text="@string/tv_quality" />
+            <TextView
+                android:id="@+id/quickQualityValue"
+                style="@style/TvPillValue"
+                android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Rewind the live broadcast (DVR) -->
         <LinearLayout
             android:id="@+id/btnRewindQuick"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:paddingHorizontal="16dp"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:clickable="true"
-            android:background="@android:color/transparent"
-            android:defaultFocusHighlightEnabled="false">
-
-            <FrameLayout
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/quick_menu_selection_bg"
-                android:duplicateParentState="true">
-                <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_replay_10"
-                    android:tint="@color/white" />
-            </FrameLayout>
-
+            style="@style/TvPill">
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/tv_rewind"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:layout_marginTop="8dp"
-                android:alpha="0.9" />
+                style="@style/TvPillText"
+                android:text="@string/tv_rewind" />
         </LinearLayout>
 
-        <!-- Refresh Button -->
         <LinearLayout
             android:id="@+id/btnRefreshQuick"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:paddingHorizontal="16dp"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:clickable="true"
-            android:background="@android:color/transparent"
-            android:defaultFocusHighlightEnabled="false">
-
-            <FrameLayout
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/quick_menu_selection_bg"
-                android:duplicateParentState="true">
-                <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_refresh"
-                    android:tint="@color/white" />
-            </FrameLayout>
-
+            style="@style/TvPill">
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/refresh"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:layout_marginTop="8dp"
-                android:alpha="0.9" />
+                style="@style/TvPillText"
+                android:text="@string/refresh" />
         </LinearLayout>
 
-        <!-- Stats Toggle Button -->
         <LinearLayout
             android:id="@+id/btnStatsQuick"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:paddingHorizontal="16dp"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:clickable="true"
-            android:background="@android:color/transparent"
-            android:defaultFocusHighlightEnabled="false"
+            style="@style/TvPill"
             android:nextFocusRight="@id/btnPipQuick"
             android:nextFocusLeft="@id/btnRefreshQuick">
-
-            <FrameLayout
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/quick_menu_selection_bg"
-                android:duplicateParentState="true">
-                <ImageView
-                    android:id="@+id/imgStatsQuick"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_trending"
-                    android:tint="@color/white" />
-            </FrameLayout>
-
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/stats"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:layout_marginTop="8dp"
-                android:alpha="0.9" />
+                style="@style/TvPillText"
+                android:text="@string/stats" />
         </LinearLayout>
 
-        <!-- PIP Button (for TV) -->
         <LinearLayout
             android:id="@+id/btnPipQuick"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:paddingHorizontal="16dp"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:clickable="true"
-            android:background="@android:color/transparent"
-            android:defaultFocusHighlightEnabled="false"
+            style="@style/TvPill"
             android:nextFocusLeft="@id/btnStatsQuick"
             android:visibility="gone">
-
-            <FrameLayout
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/quick_menu_selection_bg"
-                android:duplicateParentState="true">
-                <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_pip"
-                    android:tint="@color/white" />
-            </FrameLayout>
-
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/pip_label"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:layout_marginTop="8dp"
-                android:alpha="0.9" />
+                style="@style/TvPillText"
+                android:text="@string/tv_mini_player" />
         </LinearLayout>
 
-        <!-- Settings moved to drawer, keeping ID for internal logic but hidden in this bar -->
-        <LinearLayout
-            android:id="@+id/btnSettingsQuick"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:visibility="gone" />
+            <!-- Settings live in the menu; the ID stays for the logic that hides it. -->
+            <LinearLayout
+                android:id="@+id/btnSettingsQuick"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- 3. Left Sidebar Menu (For Settings and Quality) -->

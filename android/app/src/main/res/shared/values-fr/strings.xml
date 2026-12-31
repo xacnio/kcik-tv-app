@@ -1452,6 +1452,14 @@
     <string name="tv_offline_profile_hint">Appuyez sur OK pour le profil et les anciens lives</string>
     <string name="tv_vod_watched_percent">%d %% regardé</string>
     <string name="tv_rewind">Revenir en arrière</string>
+    <string name="tv_channel_label">Chaîne</string>
+    <string name="tv_hint_zap">Changer de chaîne</string>
+    <string name="tv_hint_channels">Chaînes</string>
+    <string name="tv_hint_chat">Chat</string>
+    <string name="tv_hint_options">Options</string>
+    <string name="tv_quality">Qualité</string>
+    <string name="tv_channel_page">Page de la chaîne</string>
+    <string name="tv_mini_player">Mini-lecteur</string>
     <string name="blerp_manual_tip">Blerp : une récompense attend sur la table de sons</string>
     <string name="blerp_points_tip">Blerp : %s points sur cette chaîne</string>
     <string name="blerp_open_failed">Impossible d\'ouvrir Blerp : %s</string>

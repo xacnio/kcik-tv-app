@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full-screen pages over the video (settings): black at the start edge, the video shows at the end. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:type="linear"
+        android:angle="0"
+        android:startColor="#F7000000"
+        android:centerColor="#E0000000"
+        android:centerX="0.42"
+        android:endColor="#59000000" />
+</shape>

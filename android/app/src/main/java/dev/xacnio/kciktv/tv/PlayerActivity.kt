@@ -2087,8 +2087,9 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun applySettings() {
-        val alphaFloat = prefs.infoTransparency / 100f
-        val alphaInt = (alphaFloat * 255).toInt()
+        // The fade under the text: the setting (50-100 %) only softens it, so the text stays readable.
+        val alphaFloat = 0.5f + prefs.infoTransparency / 200f
+        val alphaInt = (alphaFloat.coerceAtMost(1f) * 255).toInt()
         
         binding.channelInfoOverlay.background?.mutate()?.alpha = alphaInt
         binding.quickMenuOverlay.background?.mutate()?.alpha = alphaInt
@@ -2097,11 +2098,12 @@ class PlayerActivity : FragmentActivity() {
         binding.quickMenuOverlay.alpha = 1.0f
         
         val themeColor = prefs.themeColor
+        binding.channelLabel.setTextColor(themeColor)
         binding.channelNumber.setTextColor(themeColor)
+        binding.quickChannelLabel.setTextColor(themeColor)
+        binding.quickChannelNumber.setTextColor(themeColor)
         binding.sidebarTitle.setTextColor(themeColor)
         
-        binding.qualityBadge.backgroundTintList = ColorStateList.valueOf(themeColor)
-        binding.fpsBadge.backgroundTintList = ColorStateList.valueOf(themeColor)
         binding.viewerIcon.setColorFilter(themeColor)
         binding.sidebarLoadingBar.indeterminateTintList = ColorStateList.valueOf(themeColor)
         
@@ -2110,7 +2112,7 @@ class PlayerActivity : FragmentActivity() {
         applyThemeToQuickButton(binding.btnRewindQuick, themeColor)
         applyThemeToQuickButton(binding.btnRefreshQuick, themeColor)
         applyThemeToQuickButton(binding.btnStatsQuick, themeColor)
-        applyThemeToQuickButton(binding.btnPipQuick, themeColor, Color.parseColor("#1976D2"))
+        applyThemeToQuickButton(binding.btnPipQuick, themeColor)
         
         channelSidebarAdapter?.updateThemeColor(themeColor)
         (binding.sidebarRecyclerView.adapter as? GenericSelectionAdapter)?.updateThemeColor(themeColor)
@@ -2123,29 +2125,18 @@ class PlayerActivity : FragmentActivity() {
         }
     }
 
-    private fun applyThemeToQuickButton(view: View, themeColor: Int, focusColor: Int? = null) {
-        view.background = null
-        val greyColor = Color.parseColor("#BBBBBB")
-        val finalFocusColor = focusColor ?: themeColor
-        
+    /** A pill in the options row: its drawables show focus (white); it grows a little when focused. */
+    @Suppress("UNUSED_PARAMETER")
+    private fun applyThemeToQuickButton(view: View, themeColor: Int) {
         view.setOnFocusChangeListener { v, hasFocus ->
-            // The first child is the selection background.
-            val selectionBg = (v as? ViewGroup)?.getChildAt(0) as? FrameLayout
-            if (selectionBg != null) {
-                val bg = GradientDrawable()
-                bg.shape = GradientDrawable.OVAL
-                if (hasFocus) {
-                    bg.setColor(finalFocusColor)
-                    v.setAllChildrenColor(Color.WHITE)
-                } else {
-                    bg.setColor(Color.TRANSPARENT)
-                    v.setAllChildrenColor(greyColor)
-                }
-                selectionBg.background = bg
+            val scale = if (hasFocus) 1.08f else 1f
+            if (prefs.animationsEnabled) {
+                v.animate().scaleX(scale).scaleY(scale).setDuration(140).start()
+            } else {
+                v.scaleX = scale
+                v.scaleY = scale
             }
         }
-        view.background = null
-        view.setAllChildrenColor(greyColor)
     }
 
     private fun View.setAllChildrenColor(color: Int) {
@@ -2324,12 +2315,7 @@ class PlayerActivity : FragmentActivity() {
                 scheduleRetry()
             }
             override fun onQualityChanged(quality: Quality) {
-                binding.qualityBadge.text = if (quality.height >= 1080) "1080P" 
-                                          else if (quality.height >= 720) "720P"
-                                          else "${quality.height}P"
-                
-                binding.fpsBadge.text = String.format("%.0f FPS", quality.framerate)
-                binding.fpsBadge.visibility = if (quality.framerate > 0) View.VISIBLE else View.GONE
+                showQualityLabel(quality)
             }
             override fun onCue(cue: Cue) {}
             override fun onDurationChanged(duration: Long) {}
@@ -2551,6 +2537,13 @@ class PlayerActivity : FragmentActivity() {
         }
     }
     
+    /** "1080p60" on the info line: the height, then the frame rate right after it. */
+    private fun showQualityLabel(quality: Quality) {
+        binding.qualityBadge.text = "${quality.height}p"
+        binding.fpsBadge.text = String.format(java.util.Locale.US, "%.0f", quality.framerate)
+        binding.fpsBadge.visibility = if (quality.framerate > 0) View.VISIBLE else View.GONE
+    }
+
     private fun updateChannelUI(channel: ChannelItem) {
         binding.channelName.text = channel.username
         binding.streamTitle.text = channel.title ?: getString(R.string.stream_offline)
@@ -2579,6 +2572,7 @@ class PlayerActivity : FragmentActivity() {
                 }
             })
         
+        binding.liveLabel.visibility = View.VISIBLE
         binding.viewerCount.visibility = View.VISIBLE
         binding.categoryName.visibility = View.VISIBLE
         binding.qualityBadge.visibility = View.VISIBLE
@@ -2586,13 +2580,9 @@ class PlayerActivity : FragmentActivity() {
         binding.tagContainer.visibility = View.VISIBLE
         
         ivsPlayer?.quality?.let { quality ->
-            binding.qualityBadge.text = if (quality.height >= 1080) "1080P" 
-                                      else if (quality.height >= 720) "720P"
-                                      else "${quality.height}P"
-            binding.fpsBadge.text = String.format("%.0f FPS", quality.framerate)
-            binding.fpsBadge.visibility = if (quality.framerate > 0) View.VISIBLE else View.GONE
+            showQualityLabel(quality)
         } ?: run {
-            binding.qualityBadge.text = "AUTO"
+            binding.qualityBadge.text = getString(R.string.quality_auto)
             binding.fpsBadge.visibility = View.GONE
         }
 
@@ -2608,6 +2598,12 @@ class PlayerActivity : FragmentActivity() {
         
         tagsToShow.forEach { tag ->
             val tagView = LayoutInflater.from(this).inflate(R.layout.item_tag, binding.tagContainer, false) as TextView
+            // Plain text on the info line, like the other facts.
+            tagView.background = null
+            tagView.setPadding(8.toPx().toInt(), 0, 8.toPx().toInt(), 0)
+            tagView.setTextColor(Color.parseColor("#D0D0D0"))
+            tagView.textSize = 15f
+            tagView.setTypeface(null, android.graphics.Typeface.NORMAL)
             tagView.text = tag
             binding.tagContainer.addView(tagView)
         }
@@ -2716,6 +2712,19 @@ class PlayerActivity : FragmentActivity() {
         
         val currentChannel = allChannels.getOrNull(currentChannelIndex)
         val isLive = currentChannel?.isLive == true
+
+        // The channel above the options, as on the info.
+        binding.quickChannelNumber.text = String.format("%02d", currentChannelIndex + 1)
+        binding.quickChannelName.text = currentChannel?.username ?: binding.channelName.text
+        binding.quickLiveLabel.visibility = if (isLive) View.VISIBLE else View.GONE
+        binding.quickMeta.text = if (isLive) {
+            listOf(binding.viewerCount.text, binding.categoryName.text).filter { it.isNotBlank() }.joinToString("  ·  ")
+        } else {
+            getString(R.string.stream_offline)
+        }
+        val qualityText = "${binding.qualityBadge.text}${if (binding.fpsBadge.visibility == View.VISIBLE) binding.fpsBadge.text else ""}"
+        binding.quickQualityValue.text = qualityText
+        binding.quickQualityValue.visibility = if (isLive && qualityText.isNotBlank()) View.VISIBLE else View.GONE
         
         binding.btnQualityQuick.visibility = if (isLive) View.VISIBLE else View.GONE
         binding.btnStatsQuick.visibility = if (isLive) View.VISIBLE else View.GONE
@@ -4172,6 +4181,7 @@ class PlayerActivity : FragmentActivity() {
         binding.streamTitle.isSelected = false
         binding.channelNumber.text = String.format("%02d", currentChannelIndex + 1)
         
+        binding.liveLabel.visibility = View.GONE
         binding.viewerCount.visibility = View.GONE
         binding.viewerIcon.visibility = View.GONE
         binding.categoryName.visibility = View.GONE

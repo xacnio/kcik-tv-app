@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinema overlays: the video fades to black toward the bottom, where the text sits. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:type="linear"
+        android:angle="90"
+        android:startColor="#FF000000"
+        android:centerColor="#D9000000"
+        android:centerY="0.5"
+        android:endColor="#00000000" />
+</shape>

@@ -1452,6 +1452,14 @@
     <string name="tv_offline_profile_hint">اضغط OK للملف الشخصي والبثوث السابقة</string>
     <string name="tv_vod_watched_percent">تمت مشاهدة %d%%</string>
     <string name="tv_rewind">ترجيع</string>
+    <string name="tv_channel_label">القناة</string>
+    <string name="tv_hint_zap">تغيير القناة</string>
+    <string name="tv_hint_channels">القنوات</string>
+    <string name="tv_hint_chat">الدردشة</string>
+    <string name="tv_hint_options">الخيارات</string>
+    <string name="tv_quality">الجودة</string>
+    <string name="tv_channel_page">صفحة القناة</string>
+    <string name="tv_mini_player">المشغّل المصغّر</string>
     <string name="blerp_manual_tip">Blerp: توجد مكافأة بانتظارك في لوحة الأصوات</string>
     <string name="blerp_points_tip">Blerp: %s نقطة في هذه القناة</string>
     <string name="blerp_open_failed">تعذّر فتح Blerp: %s</string>

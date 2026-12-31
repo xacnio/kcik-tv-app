@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The chat: black at the end edge, where the messages run. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:type="linear"
+        android:angle="180"
+        android:startColor="#F2000000"
+        android:centerColor="#CC000000"
+        android:centerX="0.32"
+        android:endColor="#00000000" />
+</shape>
