@@ -1,0 +1,81 @@
+name: Desktop Windows ARM64
+
+# Builds the Windows ARM64 setup of a published desktop release and adds it to that release, with its line in
+# SHA256SUMS.txt (Actions > Desktop Windows ARM64 > Run workflow, with the tag). For a release that went out
+# without it: desktop-release.yml makes it too, but doesn't wait for it.
+#
+# Cross-compiled on x64 from the tag's code, like desktop-release.yml does.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The desktop release tag (desktop-v…)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      KCIKTV_GA_ID: ${{ secrets.KCIKTV_GA_ID }}
+      KCIKTV_GA_SECRET: ${{ secrets.KCIKTV_GA_SECRET }}
+    steps:
+      - name: Tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: if ($env:TAG -notmatch '^desktop-v\d+\.\d+\.\d+$') { throw "'$env:TAG' is not a desktop-v… tag." }
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+      - name: LLVM
+        run: |
+          $bin = "$env:ProgramFiles\LLVM\bin"
+          if (-not (Test-Path "$bin\libclang.dll")) { choco install llvm -y --no-progress }
+          if (-not (Test-Path "$bin\libclang.dll")) { throw "No libclang.dll in $bin" }
+          "LIBCLANG_PATH=$bin" >> $env:GITHUB_ENV
+      - name: Inno Setup
+        run: choco upgrade innosetup -y --no-progress
+      - name: Package
+        run: ./scripts/build-desktop.ps1 -Arch arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-arm64
+          path: artifacts/KCIKTV_*_windows_arm64_setup.exe
+          if-no-files-found: error
+
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-windows-arm64
+          path: files
+      - name: Add to the release
+        run: |
+          cd files
+          setup=$(ls KCIKTV_*_windows_arm64_setup.exe)
+          gh release download "$TAG" --pattern SHA256SUMS.txt
+          grep -v "_windows_arm64_setup.exe" SHA256SUMS.txt > sums || true
+          sha256sum "$setup" >> sums
+          sort -k2 sums > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" "$setup" SHA256SUMS.txt --clobber
+          echo "Added $setup to $TAG" >> "$GITHUB_STEP_SUMMARY"

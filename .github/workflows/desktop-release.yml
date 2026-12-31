@@ -9,8 +9,9 @@ name: Desktop release
 #   Linux    KCIKTV_<v>_linux_<amd64|arm64>.deb, _<x86_64|aarch64>.rpm, _<x86_64|aarch64>.tar.gz
 #                                                            (scripts/linux-package.sh)
 #
-# Each is built on its own system and architecture, no cross-compiling. The Windows ARM64 build doesn't hold the
-# release up: if it fails, the release goes out without it.
+# Each is built on its own system and architecture, but for Windows ARM64: it is cross-compiled on x64, the one way
+# btls-sys builds BoringSSL for it (on an ARM64 runner CMake takes it for x64 and builds x64 assembly). It doesn't
+# hold the release up: if it fails, the release goes out without it (desktop-windows-arm64.yml adds it later).
 #
 # The run makes a draft release with notes from the desktop commits since the previous desktop tag: edit them,
 # then publish. Publishing starts the site's build, which serves updates/desktop.json (what the app checks for
@@ -98,7 +99,7 @@ jobs:
           - arch: x64
             runner: windows-latest
           - arch: arm64
-            runner: windows-11-arm
+            runner: windows-latest
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ matrix.arch == 'arm64' }}
     timeout-minutes: 90
@@ -113,6 +114,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.arch == 'arm64' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
       # bindgen (btls-sys, the TLS under the core's HTTP client) needs libclang: the runner's LLVM.
       - name: LLVM
         run: |
