@@ -1,4 +1,6 @@
-name: Deploy Landing Page
+# Replaces landing-deploy.yml, now disabled: release events run the workflow file of the release's tag, and the old
+# tags' copy built the site from their old code (no download pages).
+name: Deploy Site
 
 on:
   push:
@@ -7,6 +9,7 @@ on:
     paths:
       - 'docs/**'
       - 'scripts/update_manifests.py'
+      - '.github/workflows/site.yml'
 
   # The site also serves the apps' update manifests (updates/*.json), made from the releases: deploy again when
   # one changes. Releases made by the Android workflow (GITHUB_TOKEN) send no release event, so its run counts too.
@@ -36,6 +39,9 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          # Release events would check out the tag; the site always comes from the default branch.
+          ref: ${{ github.event.repository.default_branch }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
