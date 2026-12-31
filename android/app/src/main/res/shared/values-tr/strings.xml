@@ -1460,6 +1460,11 @@
     <string name="tv_quality">Kalite</string>
     <string name="tv_channel_page">Kanal sayfası</string>
     <string name="tv_mini_player">Mini oynatıcı</string>
+    <string name="tv_now_playing">Oynatılıyor</string>
+    <string name="tv_more_channels">Daha fazla kanal</string>
+    <string name="tv_hint_watch">İzle</string>
+    <string name="tv_hint_lists">Listeler</string>
+    <string name="tv_hint_profile">Basılı tut: profil</string>
     <string name="blerp_manual_tip">Blerp: ses panosunda alınmayı bekleyen bir ödül var</string>
     <string name="blerp_points_tip">Blerp: bu kanalda %s puan</string>
     <string name="blerp_open_failed">Blerp açılamadı: %s</string>

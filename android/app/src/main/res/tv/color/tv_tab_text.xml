@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tabs: black on the focused pill, white for the list shown, grey for the others. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="#000000" />
+    <item android:state_selected="true" android:color="#FFFFFF" />
+    <item android:color="#8D8D8D" />
+</selector>

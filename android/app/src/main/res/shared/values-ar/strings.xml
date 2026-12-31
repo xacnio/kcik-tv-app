@@ -1460,6 +1460,11 @@
     <string name="tv_quality">الجودة</string>
     <string name="tv_channel_page">صفحة القناة</string>
     <string name="tv_mini_player">المشغّل المصغّر</string>
+    <string name="tv_now_playing">قيد التشغيل</string>
+    <string name="tv_more_channels">قنوات أخرى</string>
+    <string name="tv_hint_watch">مشاهدة</string>
+    <string name="tv_hint_lists">القوائم</string>
+    <string name="tv_hint_profile">اضغط مطولاً: الملف الشخصي</string>
     <string name="blerp_manual_tip">Blerp: توجد مكافأة بانتظارك في لوحة الأصوات</string>
     <string name="blerp_points_tip">Blerp: %s نقطة في هذه القناة</string>
     <string name="blerp_open_failed">تعذّر فتح Blerp: %s</string>

@@ -1460,6 +1460,11 @@
     <string name="tv_quality">Quality</string>
     <string name="tv_channel_page">Channel page</string>
     <string name="tv_mini_player">Mini player</string>
+    <string name="tv_now_playing">Now playing</string>
+    <string name="tv_more_channels">More channels</string>
+    <string name="tv_hint_watch">Watch</string>
+    <string name="tv_hint_lists">Lists</string>
+    <string name="tv_hint_profile">Hold for the profile</string>
     <string name="blerp_manual_tip">Blerp: a reward is waiting on the soundboard</string>
     <string name="blerp_points_tip">Blerp: %s points on this channel</string>
     <string name="blerp_open_failed">Blerp could not open: %s</string>

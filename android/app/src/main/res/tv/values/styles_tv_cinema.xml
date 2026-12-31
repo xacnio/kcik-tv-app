@@ -101,4 +101,21 @@
         <item name="android:textSize">13sp</item>
         <item name="android:layout_marginStart">8dp</item>
     </style>
+
+    <!-- A list tab above the channel strip. -->
+    <style name="TvTab">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:background">@drawable/tv_tab_bg</item>
+        <item name="android:textColor">@color/tv_tab_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:focusable">true</item>
+        <item name="android:focusableInTouchMode">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
 </resources>

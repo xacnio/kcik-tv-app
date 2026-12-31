@@ -30,6 +30,7 @@ import android.widget.LinearLayout
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.amazonaws.ivs.player.Cue
@@ -172,7 +173,7 @@ class PlayerActivity : FragmentActivity() {
     private val hideRunnable = Runnable { hideAllOverlays() }
     private val statsHandler = Handler(Looper.getMainLooper())
     
-    private enum class MenuState { NONE, INFO, QUICK_MENU, SIDEBAR, DRAWER, LOGIN, QUALITY, SEARCH, MATURE_WARNING }
+    private enum class MenuState { NONE, INFO, QUICK_MENU, SIDEBAR, DRAWER, LOGIN, QUALITY, SEARCH, MATURE_WARNING, STRIP }
     
     private var lastIsMobile: Boolean? = null
     private var currentState = MenuState.NONE
@@ -935,7 +936,7 @@ class PlayerActivity : FragmentActivity() {
                             if (currentState == MenuState.SIDEBAR && isChannelMenu) {
                                 showDrawer()
                             } else if (currentState == MenuState.NONE || currentState == MenuState.INFO) {
-                                showChannelSidebar()
+                                showChannelStrip()
                             } else {
                                 onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, null)
                             }
@@ -1214,6 +1215,7 @@ class PlayerActivity : FragmentActivity() {
         allChannels.clear()
         currentChannelIndex = 0
         channelSidebarAdapter?.replaceChannels(allChannels, 0, nextCursor != null)
+        syncChannelStrip()
         
         hideDrawer()
         loadInitialChannels()
@@ -1233,6 +1235,7 @@ class PlayerActivity : FragmentActivity() {
         allChannels.clear()
         currentChannelIndex = 0
         channelSidebarAdapter?.replaceChannels(allChannels, 0, nextCursor != null)
+        syncChannelStrip()
         
         hideDrawer()
         loadInitialChannels()
@@ -2100,6 +2103,8 @@ class PlayerActivity : FragmentActivity() {
         val themeColor = prefs.themeColor
         binding.channelLabel.setTextColor(themeColor)
         binding.channelNumber.setTextColor(themeColor)
+        binding.stripChannelLabel.setTextColor(themeColor)
+        binding.stripChannelNumber.setTextColor(themeColor)
         binding.quickChannelLabel.setTextColor(themeColor)
         binding.quickChannelNumber.setTextColor(themeColor)
         binding.sidebarTitle.setTextColor(themeColor)
@@ -2402,8 +2407,15 @@ class PlayerActivity : FragmentActivity() {
                 }
                 
                 channelSidebarAdapter?.replaceChannels(allChannels, currentChannelIndex, nextCursor != null)
-                playCurrentChannel(useZapDelay = false)
+                if (currentState == MenuState.STRIP) {
+                    // A list picked on the strip: play its first channel behind it and stay there.
+                    syncChannelStrip()
+                    playCurrentChannel(useZapDelay = false, showInfo = false)
+                    focusStripCard(currentChannelIndex)
+                } else {
+                    playCurrentChannel(useZapDelay = false)
                     showInfoOverlay()
+                }
                 } else if (nextCursor != null && currentListMode == ListMode.GLOBAL) {
                     loadInitialChannels()
                 } else if (filtered.isEmpty()) {
@@ -2440,6 +2452,12 @@ class PlayerActivity : FragmentActivity() {
                 if (filtered.isNotEmpty()) {
                     allChannels.addAll(filtered)
                     channelSidebarAdapter?.addChannels(filtered, nextCursor != null)
+                    // The strip's "more" card becomes the first new channel: keep the focus there.
+                    val strip = binding.stripRecyclerView
+                    val onMoreCard = currentState == MenuState.STRIP &&
+                        strip.focusedChild?.let { strip.getChildAdapterPosition(it) } == firstNewItemIndex
+                    syncChannelStrip()
+                    if (onMoreCard) focusStripCard(firstNewItemIndex)
                     
                         binding.sidebarRecyclerView.post {
                             binding.sidebarRecyclerView.scrollToPosition(firstNewItemIndex)
@@ -2777,6 +2795,190 @@ class PlayerActivity : FragmentActivity() {
         binding.quickMenuOverlay.setOnClickListener { onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, null) }
     }
 
+    // Channel strip (LEFT): the focused channel's info, list tabs and a row of channel cards.
+
+    private var channelStripAdapter: TvChannelStripAdapter? = null
+    private var stripLoadRequestedAt = -1
+    private var stripFocusedPosition = 0
+
+    private fun stripTabs(): List<View> = listOf(
+        binding.tabMostViewed, binding.tabFeatured, binding.tabFollowing, binding.tabSearch, binding.tabSettings
+    ).filter { it.visibility == View.VISIBLE }
+
+    private fun selectedStripTab(): View = when {
+        currentListMode == ListMode.FOLLOWING -> binding.tabFollowing
+        currentListMode == ListMode.SEARCH -> binding.tabSearch
+        prefs.globalSortMode == "featured" -> binding.tabFeatured
+        else -> binding.tabMostViewed
+    }
+
+    private fun setupChannelStrip() {
+        if (channelStripAdapter != null) return
+        channelStripAdapter = TvChannelStripAdapter(
+            currentIndex = { currentChannelIndex },
+            formatViewers = { formatViewerCount(it) },
+            onFocused = { pos ->
+                stripFocusedPosition = pos
+                updateStripHeader(pos)
+            },
+            onSelected = { pos -> playFromStrip(pos) },
+            onLongPressed = { pos -> allChannels.getOrNull(pos)?.let { openChannelProfile(it) } },
+            onLoadMore = {
+                // Binding the last card asks for the next page once per list size.
+                if (stripLoadRequestedAt != allChannels.size) {
+                    stripLoadRequestedAt = allChannels.size
+                    binding.stripRecyclerView.post { loadMoreChannels() }
+                }
+            },
+            animate = { prefs.animationsEnabled },
+        )
+        binding.stripRecyclerView.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        binding.stripRecyclerView.itemAnimator = null
+        binding.stripRecyclerView.adapter = channelStripAdapter
+
+        binding.tabMostViewed.setOnClickListener { switchListFromStrip { switchGlobalSortMode("viewer_count_desc") } }
+        binding.tabFeatured.setOnClickListener { switchListFromStrip { switchGlobalSortMode("featured") } }
+        binding.tabFollowing.setOnClickListener { switchListFromStrip { switchListMode(ListMode.FOLLOWING) } }
+        binding.tabSearch.setOnClickListener { showSearchPanel() }
+        binding.tabSettings.setOnClickListener {
+            hideAllOverlays()
+            showDrawer()
+        }
+    }
+
+    private fun syncChannelStrip() {
+        if (binding.channelStrip.visibility != View.VISIBLE) return
+        channelStripAdapter?.submit(allChannels, nextCursor != null && currentListMode != ListMode.SEARCH)
+        updateStripTabs()
+    }
+
+    private fun updateStripTabs() {
+        binding.tabFollowing.visibility = if (prefs.isLoggedIn) View.VISIBLE else View.GONE
+        val selected = selectedStripTab()
+        listOf(binding.tabMostViewed, binding.tabFeatured, binding.tabFollowing, binding.tabSearch, binding.tabSettings)
+            .forEach { it.isSelected = it == selected }
+    }
+
+    private fun switchListFromStrip(switch: () -> Unit) {
+        switch()
+        // Switching closes the (already closed) drawer, which resets the state.
+        if (binding.channelStrip.visibility == View.VISIBLE) currentState = MenuState.STRIP
+        syncChannelStrip()
+        selectedStripTab().requestFocus()
+    }
+
+    private fun updateStripHeader(pos: Int) {
+        val channel = allChannels.getOrNull(pos) ?: return
+        binding.stripChannelNumber.text = String.format("%02d", pos + 1)
+        binding.stripChannelName.text = channel.username
+        binding.stripLiveLabel.visibility = if (channel.isLive) View.VISIBLE else View.GONE
+        binding.stripMeta.text = if (channel.isLive) {
+            listOfNotNull(formatViewerCount(channel.viewerCount), channel.categoryName)
+                .filter { it.isNotBlank() }.joinToString("  ·  ")
+        } else {
+            getString(R.string.stream_offline)
+        }
+        binding.stripTitle.text = channel.title.orEmpty()
+        binding.stripTitle.visibility = if (channel.title.isNullOrBlank()) View.GONE else View.VISIBLE
+    }
+
+    private fun focusStripCard(pos: Int) {
+        val rv = binding.stripRecyclerView
+        val target = pos.coerceIn(0, maxOf(0, allChannels.size - 1))
+        (rv.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(target, 0)
+        rv.post {
+            val holder = rv.findViewHolderForAdapterPosition(target)
+            if (holder != null) {
+                holder.itemView.requestFocus()
+            } else {
+                rv.postDelayed({ rv.findViewHolderForAdapterPosition(target)?.itemView?.requestFocus() }, 60)
+            }
+        }
+    }
+
+    private fun showChannelStrip() {
+        hideHandler.removeCallbacks(hideRunnable)
+        if (isChatVisible) hideChat()
+        if (currentState != MenuState.NONE) hideAllOverlays()
+        setupChannelStrip()
+
+        val strip = binding.channelStrip
+        strip.animate().cancel()
+        strip.visibility = View.VISIBLE
+        stripLoadRequestedAt = -1
+        syncChannelStrip()
+        currentState = MenuState.STRIP
+
+        stripFocusedPosition = currentChannelIndex
+        updateStripHeader(currentChannelIndex)
+        focusStripCard(currentChannelIndex)
+
+        if (prefs.animationsEnabled) {
+            strip.alpha = 0f
+            strip.translationY = 40.toPx()
+            strip.animate().alpha(1f).translationY(0f).setDuration(250)
+                .setInterpolator(DecelerateInterpolator()).start()
+        } else {
+            strip.alpha = 1f
+            strip.translationY = 0f
+        }
+    }
+
+    private fun hideChannelStrip() {
+        val strip = binding.channelStrip
+        if (strip.visibility != View.VISIBLE) return
+        if (prefs.animationsEnabled) {
+            strip.animate().alpha(0f).translationY(40.toPx()).setDuration(200)
+                .withEndAction { strip.visibility = View.GONE }.start()
+        } else {
+            strip.visibility = View.GONE
+        }
+    }
+
+    private fun playFromStrip(pos: Int) {
+        if (pos !in allChannels.indices) return
+        hideAllOverlays()
+        if (pos == currentChannelIndex) {
+            showInfoOverlay()
+            return
+        }
+        currentChannelIndex = pos
+        playCurrentChannel(useZapDelay = false)
+    }
+
+    /** Arrow keys on the strip: the tabs above, the cards below. OK and long OK go to the focused view. */
+    private fun handleChannelStripKey(keyCode: Int): Boolean {
+        val focused = currentFocus
+        val tabs = stripTabs()
+        val onTab = focused != null && focused in tabs
+        val card = focused?.let { binding.stripRecyclerView.findContainingItemView(it) }
+        val cardPos = card?.let { binding.stripRecyclerView.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
+        val cardCount = binding.stripRecyclerView.adapter?.itemCount ?: 0
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (!onTab) selectedStripTab().requestFocus()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (card == null) focusStripCard(stripFocusedPosition)
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> when {
+                onTab -> focused == tabs.firstOrNull()
+                card != null -> cardPos <= 0
+                else -> { focusStripCard(stripFocusedPosition); true }
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> when {
+                onTab -> focused == tabs.lastOrNull()
+                card != null -> cardPos >= cardCount - 1
+                else -> { focusStripCard(stripFocusedPosition); true }
+            }
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN,
+            KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> true
+            else -> false
+        }
+    }
+
     private fun showChannelSidebar(requestFocus: Boolean = true) {
         hideHandler.removeCallbacks(hideRunnable)
         
@@ -2964,6 +3166,7 @@ class PlayerActivity : FragmentActivity() {
         
         tagScrollAnimator?.cancel()
         binding.tagScrollView.scrollTo(0, 0)
+        hideChannelStrip()
         
         val animDuration = 250L
         if (prefs.animationsEnabled) {
@@ -3594,7 +3797,8 @@ class PlayerActivity : FragmentActivity() {
                             if (binding.sidebarMenu.visibility == View.VISIBLE) {
                                 hideDrawer()
                             } else {
-                                showChannelSidebar()
+                                hideDrawer(immediate = true)
+                                showChannelStrip()
                             }
                         }
                         return true
@@ -3653,6 +3857,8 @@ class PlayerActivity : FragmentActivity() {
                 KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> return true
             }
         }
+
+        if (currentState == MenuState.STRIP && handleChannelStripKey(keyCode)) return true
 
         if (currentState == MenuState.SIDEBAR) {
             val layoutManager = binding.sidebarRecyclerView.layoutManager as? LinearLayoutManager
@@ -3785,7 +3991,7 @@ class PlayerActivity : FragmentActivity() {
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 if (currentState == MenuState.NONE || currentState == MenuState.INFO) {
-                    showChannelSidebar()
+                    showChannelStrip()
                     return true
                 }
                 if (currentState == MenuState.QUICK_MENU) {
@@ -3997,6 +4203,7 @@ class PlayerActivity : FragmentActivity() {
                     }
                     
                     channelSidebarAdapter?.replaceChannels(allChannels, currentChannelIndex, nextCursor != null)
+                    syncChannelStrip()
 
                     // Sidebar open (e.g. list mode just switched): focus the current channel.
                     if (binding.sidebarMenu.visibility == View.VISIBLE && allChannels.isNotEmpty()) {
@@ -4661,6 +4868,7 @@ class PlayerActivity : FragmentActivity() {
                 allChannels.add(channelItem)
                 currentChannelIndex = 0
                 channelSidebarAdapter?.replaceChannels(allChannels, 0, false)
+                syncChannelStrip()
                 
                 binding.searchLoading.visibility = View.GONE
                 hideSearchPanel()

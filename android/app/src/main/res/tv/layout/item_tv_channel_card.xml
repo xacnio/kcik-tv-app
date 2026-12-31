@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A channel in the TV player's channel strip: its live picture, name and viewers. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="208dp"
+    android:layout_height="117dp"
+    android:layout_marginEnd="16dp"
+    android:background="@drawable/tv_card_shape"
+    android:foreground="@drawable/tv_card_focus"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:clickable="true"
+    android:defaultFocusHighlightEnabled="false">
+
+    <ImageView
+        android:id="@+id/cardThumbnail"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:importantForAccessibility="no" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/tv_card_scrim" />
+
+    <TextView
+        android:id="@+id/cardNowPlaying"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="8dp"
+        android:background="@drawable/tv_badge_accent"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="3dp"
+        android:text="@string/tv_now_playing"
+        android:textAllCaps="true"
+        android:textColor="#000000"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.08"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/cardMature"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_margin="8dp"
+        android:background="@drawable/tv_badge_dark"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="3dp"
+        android:text="18+"
+        android:textColor="#FF5A5C"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/cardName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="62dp"
+        android:layout_marginBottom="8dp"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:shadowColor="#CC000000"
+        android:shadowRadius="6"
+        tools:text="eddie" />
+
+    <TextView
+        android:id="@+id/cardViewers"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="8dp"
+        android:background="@drawable/tv_badge_dark"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="2dp"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        tools:text="24.4K" />
+
+    <!-- The card after the last one: loads more channels. -->
+    <TextView
+        android:id="@+id/cardMore"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="@string/tv_more_channels"
+        android:textColor="#D0D0D0"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+</FrameLayout>

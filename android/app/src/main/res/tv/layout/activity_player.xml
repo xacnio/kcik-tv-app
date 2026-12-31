@@ -492,6 +492,138 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- 2b. Channels (LEFT): the focused channel's info, list tabs and a row of channel cards. -->
+    <LinearLayout
+        android:id="@+id/channelStrip"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/tv_fade_bottom"
+        android:orientation="vertical"
+        android:gravity="bottom"
+        android:paddingBottom="24dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:elevation="12dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="48dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/stripChannelLabel"
+                style="@style/TvCinemaKicker"
+                android:text="@string/tv_channel_label" />
+
+            <TextView
+                android:id="@+id/stripChannelNumber"
+                style="@style/TvCinemaKicker"
+                android:layout_marginStart="5dp"
+                tools:text="03" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/stripChannelName"
+            style="@style/TvCinemaName"
+            android:layout_marginStart="48dp"
+            android:layout_marginTop="8dp"
+            android:textSize="38sp"
+            tools:text="marlo" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="48dp"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/stripLiveLabel"
+                style="@style/TvCinemaLive"
+                android:layout_marginEnd="14dp" />
+
+            <TextView
+                android:id="@+id/stripMeta"
+                style="@style/TvCinemaMeta"
+                tools:text="15.4K  ·  IRL" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/stripTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="48dp"
+            android:layout_marginTop="6dp"
+            android:maxWidth="640dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="#EEEEEE"
+            android:textSize="16sp"
+            android:shadowColor="#B3000000"
+            android:shadowRadius="14"
+            tools:text="Season 2 · day 14 · cooking for everyone" />
+
+        <LinearLayout
+            android:id="@+id/stripTabs"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="36dp"
+            android:layout_marginTop="22dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tabMostViewed"
+                style="@style/TvTab"
+                android:text="@string/sort_title_viewers_desc" />
+            <TextView
+                android:id="@+id/tabFeatured"
+                style="@style/TvTab"
+                android:text="@string/sort_title_featured" />
+            <TextView
+                android:id="@+id/tabFollowing"
+                style="@style/TvTab"
+                android:text="@string/following" />
+            <TextView
+                android:id="@+id/tabSearch"
+                style="@style/TvTab"
+                android:text="@string/search" />
+            <TextView
+                android:id="@+id/tabSettings"
+                style="@style/TvTab"
+                android:text="@string/settings" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/stripRecyclerView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="48dp"
+            android:paddingEnd="48dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="14dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:descendantFocusability="afterDescendants" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="48dp"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <TextView style="@style/TvHintKey" android:text="OK" />
+            <TextView style="@style/TvHintLabel" android:text="@string/tv_hint_watch" />
+            <TextView style="@style/TvHintKey" android:text="▲" />
+            <TextView style="@style/TvHintLabel" android:text="@string/tv_hint_lists" />
+            <TextView style="@style/TvHintLabel" android:text="@string/tv_hint_profile" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- 3. Left Sidebar Menu (For Settings and Quality) -->
     <FrameLayout
         android:id="@+id/sidebarMenu"
