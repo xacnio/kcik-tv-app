@@ -40,7 +40,7 @@ const PAGES = {
  * document's built-in text looks like the styled page React puts in its place. */
 const FIRST_PAINT = `
   <style>
-    html { background: #050505; color: #fff; color-scheme: dark; }
+    html { background: #050505; color: #fff; color-scheme: dark; overflow-y: scroll; }
     body { margin: 0; background: #050505; font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
     .prerender { max-width: 48rem; margin: 0 auto; padding: 9rem 1.25rem 6rem; line-height: 1.65; font-size: 15px; color: rgba(255,255,255,.78); }
     .prerender h1 { font-size: 2.25rem; font-weight: 400; color: #fff; margin: 0; }

@@ -26,6 +26,8 @@
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+    /* The scrollbar is there from the first frame, so the page doesn't narrow when the content arrives. */
+    overflow-y: scroll;
   }
 
   body {
