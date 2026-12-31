@@ -1953,17 +1953,16 @@ class PlayerActivity : FragmentActivity() {
     private fun hideLoginPanel() {
         if (currentState != MenuState.LOGIN) return
         
-        showChannelSidebar(requestFocus = false)
-        
+        currentState = MenuState.NONE
         if (prefs.animationsEnabled) {
             binding.loginPanel.animate().alpha(0f).setDuration(200).withEndAction { 
                 binding.loginPanel.visibility = View.GONE 
-                showDrawer(focusType = "login")
             }.start()
         } else {
             binding.loginPanel.visibility = View.GONE
-            showDrawer(focusType = "login")
         }
+        lastSettingsFocusId = "account"
+        showSettingsSidebar()
     }
 
     private fun performLogin() {
@@ -2107,7 +2106,6 @@ class PlayerActivity : FragmentActivity() {
         binding.stripChannelNumber.setTextColor(themeColor)
         binding.quickChannelLabel.setTextColor(themeColor)
         binding.quickChannelNumber.setTextColor(themeColor)
-        binding.sidebarTitle.setTextColor(themeColor)
         
         binding.viewerIcon.setColorFilter(themeColor)
         binding.sidebarLoadingBar.indeterminateTintList = ColorStateList.valueOf(themeColor)
@@ -2841,8 +2839,8 @@ class PlayerActivity : FragmentActivity() {
         binding.tabFollowing.setOnClickListener { switchListFromStrip { switchListMode(ListMode.FOLLOWING) } }
         binding.tabSearch.setOnClickListener { showSearchPanel() }
         binding.tabSettings.setOnClickListener {
-            hideAllOverlays()
-            showDrawer()
+            lastSettingsFocusId = null
+            showSettingsSidebar()
         }
     }
 
@@ -3273,7 +3271,14 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun showSettingsSidebar() {
-        val items = listOf(
+        val languageCount = prefs.streamLanguages.size
+        val languageTitle = getString(R.string.stream_language).let {
+            if (languageCount > 0) "$it  ·  $languageCount" else it
+        }
+        val items = listOfNotNull(
+            SelectionItem("account", if (prefs.isLoggedIn) "${prefs.username ?: getString(R.string.guest)}  ·  ${getString(R.string.logout)}" else getString(R.string.login)),
+            if (prefs.isLoggedIn) SelectionItem("my_channel", getString(R.string.my_channel)) else null,
+            SelectionItem("stream_languages", languageTitle),
             SelectionItem("cat_general", getString(R.string.settings_category_general)),
             SelectionItem("cat_player", getString(R.string.settings_category_player)),
             SelectionItem("cat_appearance", getString(R.string.settings_category_appearance)),
@@ -3283,11 +3288,63 @@ class PlayerActivity : FragmentActivity() {
         showSidebar(getString(R.string.settings), items, "settings", animate = true, initialFocusId = lastSettingsFocusId) { item ->
             lastSettingsFocusId = item.id
             when (item.id) {
+                "account" -> if (prefs.isLoggedIn) confirmLogout() else showLoginPanel()
+                "my_channel" -> playMyChannel()
+                "stream_languages" -> { lastSubSettingsFocusId = null; showStreamLanguageSettings() }
                 "cat_general" -> showGeneralSettings()
                 "cat_player" -> showPlayerSettings()
                 "cat_appearance" -> showAppearanceSettings()
                 "about" -> { lastSubSettingsFocusId = null; showAboutSidebar() }
             }
+        }
+    }
+
+    /** Stream languages as a settings page; the list reloads when the settings close. */
+    private fun showStreamLanguageSettings() {
+        val selected = prefs.streamLanguages
+        val items = getStreamLanguages().map { (code, name) ->
+            SelectionItem(id = code, title = name, isSelected = selected.contains(code), showCheckbox = true)
+        }
+        showSidebar(getString(R.string.stream_language), items, "settings_sub", initialFocusId = lastSubSettingsFocusId ?: items.firstOrNull()?.id) { item ->
+            lastSubSettingsFocusId = item.id
+            val current = prefs.streamLanguages.toMutableSet()
+            if (!current.remove(item.id)) current.add(item.id)
+            prefs.streamLanguages = current
+            streamLanguagesChanged = true
+            (binding.sidebarRecyclerView.adapter as? GenericSelectionAdapter)?.toggleItemSelection(item.id)
+        }
+    }
+
+    private var streamLanguagesChanged = false
+
+    private fun confirmLogout() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.logout_confirm_title))
+            .setMessage(getString(R.string.logout_confirm_message))
+            .setPositiveButton(getString(R.string.yes)) { _, _ ->
+                prefs.clearAuth()
+                val cookieManager = android.webkit.CookieManager.getInstance()
+                cookieManager.removeAllCookies(null)
+                cookieManager.flush()
+                updateDrawerUserInfo()
+                Toast.makeText(this, getString(R.string.logged_out), Toast.LENGTH_SHORT).show()
+                if (currentListMode == ListMode.FOLLOWING) {
+                    currentListMode = ListMode.GLOBAL
+                    prefs.lastListMode = ListMode.GLOBAL.name
+                    streamLanguagesChanged = true
+                }
+                showSettingsSidebar()
+            }
+            .setNegativeButton(getString(R.string.no), null)
+            .show()
+    }
+
+    /** Leaves the settings for the channel strip, reloading the list when its filters changed. */
+    private fun closeSettings() {
+        showChannelStrip()
+        if (streamLanguagesChanged) {
+            streamLanguagesChanged = false
+            loadInitialChannels()
         }
     }
 
@@ -4068,8 +4125,7 @@ class PlayerActivity : FragmentActivity() {
                                 showSettingsSidebar()
                             }
                         } else if (sidebarContext == "settings") {
-                            showChannelSidebar(requestFocus = false)
-                            showDrawer(focusType = "settings") // Drawer focus wins
+                            closeSettings()
                         } else {
                             hideAllOverlays()
                         }

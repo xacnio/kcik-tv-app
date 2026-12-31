@@ -63,74 +63,48 @@ class GenericSelectionAdapter(
 
             itemView.isFocusable = true
             itemView.isClickable = true
-            itemView.setPadding(
-                (32 * itemView.resources.displayMetrics.density).toInt(),
-                (18 * itemView.resources.displayMetrics.density).toInt(),
-                (32 * itemView.resources.displayMetrics.density).toInt(),
-                (18 * itemView.resources.displayMetrics.density).toInt()
-            )
-
-            val bg = GradientDrawable()
             val density = itemView.resources.displayMetrics.density
-            bg.cornerRadius = 12f * density 
-            
-            txtName.isSelected = hasFocus
-            txtName.textSize = 14f
+            itemView.minimumHeight = 0
+            itemView.setPadding((24 * density).toInt(), (13 * density).toInt(), (24 * density).toInt(), (13 * density).toInt())
 
-            if (hasFocus) {
-                val alphaColor = (themeColor and 0x00FFFFFF) or 0x4D000000 
-                bg.setColor(alphaColor)
-                bg.setStroke((2.5f * density).toInt(), themeColor)
-                
-                txtName.setTextColor(Color.WHITE)
-                txtName.typeface = android.graphics.Typeface.DEFAULT_BOLD
-                imgIndicator.setColorFilter(Color.WHITE)
-                
-                if (item.showCheckbox && !item.isSelected) {
-                     val checkBg = GradientDrawable()
-                     checkBg.cornerRadius = 4f * density
-                     checkBg.setStroke((1.5f * density).toInt(), Color.WHITE)
-                     imgIndicator.background = checkBg
-                }
-            } else {
-                bg.setColor(Color.TRANSPARENT)
-                bg.setStroke(0, Color.TRANSPARENT)
-                
-                txtName.setTextColor(if (item.isSelected) themeColor else Color.WHITE)
-                txtName.typeface = android.graphics.Typeface.DEFAULT
-                imgIndicator.setColorFilter(if (item.isSelected) themeColor else Color.parseColor("#44FFFFFF"))
-                
-                if (item.showCheckbox && !item.isSelected) {
-                     val checkBg = GradientDrawable()
-                     checkBg.cornerRadius = 4f * density
-                     checkBg.setStroke((1.5f * density).toInt(), Color.parseColor("#44FFFFFF"))
-                     imgIndicator.background = checkBg
-                }
+            // TV look: the focused row is a white pill with black text; the chosen value is white and bold.
+            val bg = GradientDrawable()
+            bg.cornerRadius = 28f * density
+            bg.setColor(if (hasFocus) Color.WHITE else Color.TRANSPARENT)
+
+            txtName.isSelected = hasFocus
+            txtName.textSize = 19f
+            val textColor = when {
+                hasFocus -> Color.BLACK
+                item.isSelected -> Color.WHITE
+                else -> Color.parseColor("#B3FFFFFF")
             }
-            
+            txtName.setTextColor(textColor)
+            txtName.typeface = if (hasFocus || item.isSelected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+
+            imgIndicator.background = null
+            imgIndicator.setPadding(0, 0, 0, 0)
             if (item.showCheckbox) {
+                val box = GradientDrawable()
+                box.cornerRadius = 5f * density
+                val pad = (2 * density).toInt()
                 if (item.isSelected) {
-                    val checkBg = GradientDrawable()
-                    checkBg.cornerRadius = 4f * density
-                    checkBg.setColor(if (hasFocus) Color.WHITE else themeColor)
-                    imgIndicator.background = checkBg
+                    box.setColor(if (hasFocus) Color.BLACK else themeColor)
                     imgIndicator.setImageResource(R.drawable.ic_check)
-                    imgIndicator.setColorFilter(if (hasFocus) themeColor else Color.WHITE)
-                    imgIndicator.setPadding((2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt())
+                    imgIndicator.setColorFilter(if (hasFocus) Color.WHITE else Color.BLACK)
+                    imgIndicator.setPadding(pad, pad, pad, pad)
                 } else {
+                    box.setStroke((2 * density).toInt(), if (hasFocus) Color.BLACK else Color.parseColor("#66FFFFFF"))
                     imgIndicator.setImageResource(0)
-                    imgIndicator.setPadding(0, 0, 0, 0)
                 }
+                imgIndicator.background = box
+                imgIndicator.visibility = View.VISIBLE
+            } else if (item.isSelected) {
+                imgIndicator.setImageResource(R.drawable.circle_background)
+                imgIndicator.setColorFilter(if (hasFocus) Color.BLACK else themeColor)
                 imgIndicator.visibility = View.VISIBLE
             } else {
-                imgIndicator.background = null
-                imgIndicator.setPadding(0, 0, 0, 0)
-                if (item.isSelected) {
-                    imgIndicator.setImageResource(R.drawable.circle_background)
-                    imgIndicator.visibility = View.VISIBLE
-                } else {
-                    imgIndicator.visibility = View.GONE
-                }
+                imgIndicator.visibility = View.GONE
             }
             itemView.background = bg
         }
@@ -142,6 +116,11 @@ class GenericSelectionAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_setting, parent, false)
+        (view.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+            val margin = (2 * parent.resources.displayMetrics.density).toInt()
+            it.topMargin = margin
+            it.bottomMargin = margin
+        }
         return ViewHolder(view)
     }
 
