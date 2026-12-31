@@ -441,7 +441,7 @@ const PERMISSIONS = [
 
 /** `os`: the word in a release file's name (KCIKTV_<version>_<os>_…). */
 const DESKTOP_OS = [
-  { icon: WindowsLogo, name: 'Windows', os: 'windows', state: 'x64' },
+  { icon: WindowsLogo, name: 'Windows', os: 'windows', state: 'x64 · ARM64' },
   { icon: AppleLogo, name: 'macOS', os: 'macos', state: 'Apple silicon · Intel' },
   { icon: LinuxLogo, name: 'Linux', os: 'linux', state: 'x64 · ARM64 · X11 and Wayland' },
 ];
