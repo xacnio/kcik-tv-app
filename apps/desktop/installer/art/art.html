@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- The setup wizard's pictures; scripts/installer_art.py renders it with ?kind=sidebar|back|small. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Black Ops One"; src: url("../../../../docs/src/assets/fonts/BlackOpsOne.ttf") format("truetype"); }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  body { background: #050505; color: #fff; position: relative; }
+  .glow { position: absolute; border-radius: 50%; filter: blur(var(--blur)); }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size: var(--cell) var(--cell);
+  }
+  .grain {
+    position: absolute; inset: 0; opacity: .05;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* Welcome and finish pages: the tall picture on the left. */
+  body.sidebar { --blur: 36px; --cell: 22px; }
+  .sidebar .g1 { width: 160%; height: 55%; left: -55%; top: -10%; background: radial-gradient(circle, #53fc18 0%, transparent 62%); opacity: .42; }
+  .sidebar .g2 { width: 140%; height: 50%; right: -70%; top: 40%; background: radial-gradient(circle, #2fd07a 0%, transparent 62%); opacity: .28; }
+  .sidebar .g3 { width: 150%; height: 45%; left: -60%; bottom: -16%; background: radial-gradient(circle, #53fc18 0%, transparent 62%); opacity: .22; }
+  .sidebar .grid {
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 72%);
+            mask-image: linear-gradient(180deg, #000 0%, transparent 72%);
+  }
+  .sidebar .brand { position: absolute; left: 0; right: 0; top: 29%; text-align: center; }
+  .sidebar .brand svg { width: 40%; filter: drop-shadow(0 8px 22px rgba(83, 252, 24, .38)); }
+  .sidebar .name { margin-top: 10%; font-family: "Black Ops One", sans-serif; font-size: 13.5vw; color: #53fc18; letter-spacing: .02em; }
+  .sidebar .name .k { display: inline-block; transform: scaleX(-1); }
+  .sidebar .line { margin: 7% auto 0; width: 18%; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #53fc18, transparent); }
+
+  /* Inner pages: a quiet background that keeps the text readable. */
+  body.back { --blur: 52px; --cell: 28px; }
+  .back .g1 { width: 70%; height: 90%; right: -32%; bottom: -50%; background: radial-gradient(circle, #53fc18 0%, transparent 65%); opacity: .26; }
+  .back .g2 { width: 60%; height: 80%; left: -30%; bottom: -55%; background: radial-gradient(circle, #2fd07a 0%, transparent 65%); opacity: .18; }
+  .back .grid {
+    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 100%, #000 0%, transparent 75%);
+            mask-image: radial-gradient(ellipse 80% 60% at 50% 100%, #000 0%, transparent 75%);
+  }
+  .back .grain { opacity: .035; }
+
+  /* Top right corner of the inner pages: the logo alone. */
+  body.small { background: transparent; }
+  .small svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<script>
+  const kind = new URLSearchParams(location.search).get("kind") || "sidebar";
+  document.body.className = kind;
+  // apps/desktop/resources/app-icon.png as a vector (docs/public/logo.svg), with an edge for the dark wizard.
+  const logo = `<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+    <rect width="512" height="512" rx="112" fill="#000"/>
+    <rect x="3" y="3" width="506" height="506" rx="109" fill="none" stroke="#262626" stroke-width="6"/>
+    <path fill="#53FC18" d="M284.19 351.40L284.19 221.99L221.99 122.88L129.70 122.88ZM386.51 389.12L386.51 122.88L297.83 122.88L297.83 389.12ZM221.39 389.12L251.49 327.12L198.92 248.28L125.49 389.12Z"/>
+  </svg>`;
+  if (kind === "small") {
+    document.body.innerHTML = logo;
+  } else {
+    document.body.innerHTML = `<i class="glow g1"></i><i class="glow g2"></i><i class="glow g3"></i><div class="grid"></div><div class="grain"></div>`
+      + (kind === "sidebar" ? `<div class="brand">${logo}<div class="name"><span class="k">K</span>CIKTV</div><div class="line"></div></div>` : "");
+  }
+</script>
+</body>
+</html>

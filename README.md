@@ -53,7 +53,7 @@ vendor/              patched gpui, gpui-component and xattr
 
 ```powershell
 cargo run -p kciktv-desktop                     # debug
-./scripts/build-desktop.ps1                     # static-CRT release zip in artifacts/
+./scripts/build-desktop.ps1                     # setup in artifacts/ (needs Inno Setup 6.6+)
 ```
 
 **Linux.** On Debian or Ubuntu, install the build tools and libraries, then build with Cargo:
