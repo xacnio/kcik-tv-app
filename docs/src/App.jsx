@@ -1044,6 +1044,11 @@ const DownloadSection = () => {
       <div className="mx-auto max-w-6xl px-5 sm:px-6">
         <SectionHead eyebrow="Download" title="Get KCIKTV">
           <p>Every build comes from the project&apos;s GitHub releases.</p>
+          <p className="text-[13px] text-muted sm:text-[14px]">
+            KCIKTV is not approved by Kick, and Kick may restrict or ban accounts that use third-party clients. Use it
+            at your own risk; see the{' '}
+            <a href={TERMS_URL} className="link">terms of use</a>.
+          </p>
         </SectionHead>
 
         {error && <p className="mt-8 text-center text-sm text-[#FF8A80]">{error}</p>}
@@ -1150,7 +1155,9 @@ const Footer = () => (
         <p>
           KCIKTV is an independent project. It is not affiliated with, authorized by or endorsed by Kick.com, Blerp or
           any other service it connects to. All trademarks belong to their owners and are used only to name those
-          services. The apps host no content and come as is, without warranty. The screenshots on this page are of
+          services. The apps host no content and come as is, without warranty. Kick may restrict or ban accounts that
+          use third-party clients: you use KCIKTV at your own risk (see the{' '}
+          <a href={TERMS_URL} className="underline decoration-white/30 underline-offset-2 hover:text-white">terms of use</a>). The screenshots on this page are of
           the real apps, run against a local demo server: the channels, people, chats and streams in them are made
           up. The category pictures are Kick's own.
         </p>

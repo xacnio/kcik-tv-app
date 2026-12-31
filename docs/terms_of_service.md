@@ -10,6 +10,12 @@ KCIKTV is a free, open-source, unofficial client for Kick.com, made by an indepe
 
 KCIKTV hosts no content. Streams, chat, videos, clips, emotes and profiles come from Kick and are owned by their creators and by Kick.
 
+## Use at your own risk
+
+**Kick has not reviewed or approved KCIKTV.** Kick may at any time block third-party clients, change its service so that KCIKTV stops working, or restrict, suspend or ban accounts that use them. This includes features that count your watch time toward rewards and drops. We cannot know, predict or influence Kick's decisions.
+
+By using KCIKTV, and especially by signing in with your Kick account, you accept this risk. We are not responsible for any action Kick or another service takes against you or your account. If keeping your account matters to you, use Kick's official apps.
+
 ## License
 
 The source code is released under the [MIT License](https://github.com/xacnio/kcik-tv-app/blob/master/LICENSE). These terms cover your use of the apps and the extension; they do not limit the rights the license gives you over the code.
@@ -40,7 +46,7 @@ KCIKTV is provided **"as is" and "as available", without warranty of any kind**,
 
 ## Limitation of liability
 
-To the extent the law allows, we are not liable for any damages arising from your use of KCIKTV or from being unable to use it, including loss of data, loss of access to a Kick or other account, or actions taken against your account by Kick or another service.
+To the extent the law allows, we are not liable for any damages arising from your use of KCIKTV or from being unable to use it, including loss of data, loss of access to a Kick or other account, or a restriction, suspension or ban placed on your account by Kick or another service.
 
 ## Privacy
 
