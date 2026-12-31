@@ -38,8 +38,8 @@ android {
         applicationId = "dev.xacnio.kciktv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 21
-        val baseVersion = "3.0.1"
+        versionCode = 22
+        val baseVersion = "3.0.2"
         versionName = "$baseVersion-${getGitHash()}"
 
         // Native RNNoise noise-suppression library (see src/main/cpp).

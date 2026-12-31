@@ -1,9 +1,8 @@
-## KCIKTV 3.0.1
+## KCIKTV 3.0.2
 
-A quick fix for 3.0.0.
+Smaller downloads.
 
-- **Following is back:** the channels you follow show up again on the home screen, in Following and in the Android TV channel strip.
-- Other lists and screens that could come up empty in 3.0.0 load again too.
-- The update window shows only what's new, not the full list of code changes.
-
-Everything new in 3.0.0 (encrypted private messages, the redesigned Android TV app and more): see the [3.0.0 release](https://github.com/xacnio/kcik-tv-app/releases/tag/v3.0.0-99578aa).
+- **A download for each device:** the APK now comes in a version for each processor type, less than half the size of the one that runs everywhere (16 MB instead of 36 MB). Most phones take **ARM64**.
+- **Updates download less:** the app picks the file for your device by itself when it updates.
+- **Still one file for everything:** the Universal APK runs on every phone, tablet and Android TV. Take it when you're not sure.
+- The update window on Android TV shows only what's new, not the full list of code changes.
