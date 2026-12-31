@@ -88,7 +88,8 @@ def slim(release):
     }
 
 
-# The ABIs an Android release has an APK of, next to the universal one: KCIKTV-<version>-<abi>.apk.
+# The ABIs an Android release has an APK of, next to the universal one: KCIKTV-<version>-<abi>.apk. The universal
+# one is KCIKTV-<version>-all.apk (KCIKTV-<version>.apk up to 3.0.1).
 ABIS = ('arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86')
 
 

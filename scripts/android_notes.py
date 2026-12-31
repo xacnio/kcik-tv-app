@@ -2,7 +2,7 @@
 
     android_notes.py VERSION TAG < "name size" lines        the downloads part, to stdout
 
-VERSION is the files' version (3.0.2-abc1234): KCIKTV-<VERSION>.apk is the universal APK,
+VERSION is the files' version (3.0.2-abc1234): KCIKTV-<VERSION>-all.apk is the universal APK,
 KCIKTV-<VERSION>-<abi>.apk an ABI's. A file the release has no copy of gets no button. The part sits between the
 markers of desktop_notes.py: the update manifests leave it out, the apps download by themselves.
 """
@@ -23,7 +23,7 @@ ROWS = [
         ('-armeabi-v7a.apk', 'ARMv7'),
     ]),
     ('Android TV, TV boxes', 'or when you are not sure', [
-        ('.apk', 'Universal'),
+        ('-all.apk', 'Universal'),
     ]),
     ('Emulators, x86 Chromebooks', 'Intel and AMD', [
         ('-x86_64.apk', 'x86_64'),

@@ -18,7 +18,8 @@ data class GithubAsset(
     @SerializedName("size") val size: Long
 )
 
-/** The ABIs a release's APKs are split by: `KCIKTV-<version>-<abi>.apk`. The one without an ABI is universal. */
+/** The ABIs a release's APKs are split by: `KCIKTV-<version>-<abi>.apk`. The one without an ABI is universal
+ * (`KCIKTV-<version>-all.apk`). */
 private val APK_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
 /** This device's APK of a release: the one for its preferred ABI, else the universal one, else any. */

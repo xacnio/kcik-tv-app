@@ -149,7 +149,8 @@ jobs:
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "tag=v$VERSION" >> $GITHUB_OUTPUT
 
-      # One APK per ABI, KCIKTV-<version>-<abi>.apk, and the universal one, KCIKTV-<version>.apk.
+      # One APK per ABI, KCIKTV-<version>-<abi>.apk, and the universal one, KCIKTV-<version>-all.apk. GitHub lists a
+      # release's files by name, and older updaters take the first APK: "-all" comes before every ABI.
       # The signing step writes app-<abi>-release-unsigned-signed.apk next to each APK (its v1 has no output that
       # lists them all).
       - name: Name the APKs
@@ -164,11 +165,11 @@ jobs:
             if [ -n "$abi" ]; then
               mv "$f" "dist/KCIKTV-$VERSION-$abi.apk"
             else
-              [ -e "dist/KCIKTV-$VERSION.apk" ] && { echo "Two universal APKs: $name"; exit 1; }
-              mv "$f" "dist/KCIKTV-$VERSION.apk"
+              [ -e "dist/KCIKTV-$VERSION-all.apk" ] && { echo "Two universal APKs: $name"; exit 1; }
+              mv "$f" "dist/KCIKTV-$VERSION-all.apk"
             fi
           done
-          [ -e "dist/KCIKTV-$VERSION.apk" ] || { echo "No universal APK"; exit 1; }
+          [ -e "dist/KCIKTV-$VERSION-all.apk" ] || { echo "No universal APK"; exit 1; }
           ls -la dist
 
       - name: Release notes
@@ -202,8 +203,8 @@ jobs:
           } > release-body.md
           cat release-body.md
 
-      # Only the universal APK at first: updaters up to 3.0.1 take a release's first APK, and that must be the one
-      # that runs on every device. The ABIs' APKs come after it.
+      # The universal APK first, the ABIs' APKs after it: updaters up to 3.0.1 take a release's first APK (the
+      # manifest's order, GitHub's by name), and it has to run on every device.
       - name: Create Release
         id: create_release
         uses: softprops/action-gh-release@v2
@@ -215,7 +216,7 @@ jobs:
           draft: false
           # One update channel: every release is for everyone, never a pre-release.
           prerelease: false
-          files: dist/KCIKTV-${{ env.VERSION }}.apk
+          files: dist/KCIKTV-${{ env.VERSION }}-all.apk
           body_path: release-body.md
           generate_release_notes: true
 

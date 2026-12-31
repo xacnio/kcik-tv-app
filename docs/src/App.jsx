@@ -792,7 +792,8 @@ const formatDate = (dateStr) =>
 
 // Asset matchers. Desktop builds are KCIKTV_<version>_windows_<x64|arm64>_setup.exe,
 // KCIKTV_<version>_macos_universal.dmg and KCIKTV_<version>_linux_<arch>.<deb|rpm|tar.gz>.
-// Android releases have one APK per ABI, KCIKTV-<version>-<abi>.apk, and a universal one, KCIKTV-<version>.apk.
+// Android releases have one APK per ABI, KCIKTV-<version>-<abi>.apk, and a universal one, KCIKTV-<version>-all.apk
+// (KCIKTV-<version>.apk up to 3.0.1).
 const isApk = (a) => a.name.toLowerCase().endsWith('.apk');
 const ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'];
 const apkOf = (abi) => (a) => a.name.toLowerCase().endsWith(`-${abi}.apk`);

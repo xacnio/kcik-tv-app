@@ -70,9 +70,11 @@ jobs:
           ANDROID_TAG: ${{ steps.android.outputs.tag }}
         run: |
           mkdir -p bridge
-          # Only the universal APK (KCIKTV-<version>.apk), not the ABIs' (KCIKTV-<version>-<abi>.apk): an old build
-          # takes the first APK it finds, and it has to run on every device.
+          # Only the universal APK (KCIKTV-<version>-all.apk; KCIKTV-<version>.apk up to 3.0.1), not the ABIs'
+          # (KCIKTV-<version>-<abi>.apk): an old build takes the first APK it finds, and it has to run on every device.
           VERSION=${ANDROID_TAG#android-}
-          gh release download "$ANDROID_TAG" --pattern "KCIKTV-${VERSION#v}.apk" --dir bridge
+          VERSION=${VERSION#v}
+          gh release download "$ANDROID_TAG" --pattern "KCIKTV-$VERSION-all.apk" --dir bridge \
+            || gh release download "$ANDROID_TAG" --pattern "KCIKTV-$VERSION.apk" --dir bridge
           gh release upload "$TAG" bridge/*.apk --clobber
           echo "Attached $(ls bridge) from $ANDROID_TAG to $TAG"
