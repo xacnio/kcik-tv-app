@@ -14,6 +14,29 @@ use crate::queue::{Item, Queue};
 /// Consecutive read errors before the input fails.
 const MAX_ERRORS: u32 = 500;
 
+/// An error and its causes, each said once. `{:#}` repeats a cause its wrapper already prints: telecine's
+/// "I/O: Kick refused the stream playlist: HTTP 404" came out with the playlist error twice. A cause that only
+/// labels the next one ("I/O: …") gives way to it.
+pub(crate) fn spelled(e: &anyhow::Error) -> String {
+    let mut out = String::new();
+    // The part of `out` the previous cause wrote.
+    let mut last = String::new();
+    for cause in e.chain() {
+        let text = cause.to_string();
+        if text.is_empty() {
+            continue;
+        }
+        if last.ends_with(&text) {
+            out.truncate(out.len() - last.len());
+        } else if !out.is_empty() {
+            out.push_str(": ");
+        }
+        out.push_str(&text);
+        last = text;
+    }
+    out
+}
+
 pub(crate) struct VideoSource {
     pub index: i32,
     pub queue: Queue,
@@ -53,7 +76,7 @@ pub(crate) fn run(inner: &Inner, source: Source, options: &Options) {
         Ok(opened) => opened,
         Err(e) => {
             if !inner.stopping() {
-                inner.fail(format!("{e:#}"));
+                inner.fail(spelled(&e));
             }
             return;
         }
@@ -77,7 +100,7 @@ pub(crate) fn run(inner: &Inner, source: Source, options: &Options) {
             let _ = std::thread::Builder::new().name("video decode".into()).spawn_scoped(scope, move || {
                 if let Err(e) = crate::video::run(session, video) {
                     if !session.quit() {
-                        session.inner.fail(format!("video: {e:#}"));
+                        session.inner.fail(format!("video: {}", spelled(&e)));
                     }
                 }
                 session.video_done.store(true, Ordering::SeqCst);
@@ -95,7 +118,7 @@ pub(crate) fn run(inner: &Inner, source: Source, options: &Options) {
         }
         if let Err(e) = read(session, &input) {
             if !inner.stopping() {
-                inner.fail(format!("{e:#}"));
+                inner.fail(spelled(&e));
             }
         }
         session.closed.store(true, Ordering::SeqCst);
@@ -280,5 +303,32 @@ mod meter_tests {
         }
         assert_eq!(rate, Some(1000));
         assert_eq!(meter.add(Some(500.0), 5000), None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spelled;
+
+    #[derive(Debug)]
+    struct Labeled(std::io::Error);
+    impl std::fmt::Display for Labeled {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "I/O: {}", self.0)
+        }
+    }
+    impl std::error::Error for Labeled {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+
+    #[test]
+    fn says_each_cause_once() {
+        let io = std::io::Error::other("Kick refused the stream playlist: HTTP 404");
+        let e = anyhow::Error::new(Labeled(io)).context("opening the stream");
+        assert_eq!(spelled(&e), "opening the stream: Kick refused the stream playlist: HTTP 404");
+        let plain = anyhow::anyhow!("timed out").context("reading");
+        assert_eq!(spelled(&plain), "reading: timed out");
     }
 }
