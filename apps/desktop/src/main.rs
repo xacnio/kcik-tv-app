@@ -102,8 +102,10 @@ fn install_crash_log() {
 
 fn main() {
     install_crash_log();
+    // PulseAudio's client logs every closed connection (each audio output closing) as an error; real output
+    // failures come through the player's own "audio output" warning.
     env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or("info,kciktv=debug"),
+        env_logger::Env::default().default_filter_or("info,kciktv=debug,pulseaudio::client::reactor=off"),
     )
     .init();
     let args: Vec<String> = std::env::args().skip(1).collect();
