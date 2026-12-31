@@ -112,7 +112,8 @@ impl ReconnectingReader {
         self.reconnections.clone()
     }
 
-    /// The Auto controller: a new maximum height set on it applies from the next segment, without reconnecting.
+    /// The rendition's controller (Auto, else held at the chosen height): a new maximum height set on it applies
+    /// from the next segment, without reconnecting.
     pub fn abr(&self) -> Option<Arc<Mutex<Abr>>> {
         self.abr.clone()
     }
@@ -295,10 +296,15 @@ pub fn open_live_routed(
     let url = playback_url.to_owned();
     let log = callbacks.log.clone();
     let started = Instant::now();
-    let abr = adaptive.then(|| Arc::new(Mutex::new(Abr::new(maximum_height))));
-    let shared = abr.clone();
-    let abr_handle = abr.clone();
-    let stalled = abr.map(|abr| {
+    // Held when not adaptive, so a new maximum still moves it without reconnecting.
+    let abr = Arc::new(Mutex::new(if adaptive {
+        Abr::new(maximum_height)
+    } else {
+        Abr::fixed(maximum_height)
+    }));
+    let shared = Some(abr.clone());
+    let abr_handle = Some(abr.clone());
+    let stalled = adaptive.then_some(abr).map(|abr| {
         Arc::new(move || {
             abr.lock().unwrap().on_stall(started.elapsed().as_secs_f64());
         }) as Arc<dyn Fn() + Send + Sync>

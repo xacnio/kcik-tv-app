@@ -76,6 +76,8 @@ pub struct Abr {
     all: Vec<Rung>,
     /// A height the reader must move to at its next segment (a new maximum).
     forced: Option<i32>,
+    /// Holds the best allowed rung instead of following the connection (only a new maximum moves it).
+    fixed: bool,
 }
 
 impl Abr {
@@ -96,7 +98,14 @@ impl Abr {
             keeping_up: false,
             all: Vec::new(),
             forced: None,
+            fixed: false,
         }
+    }
+
+    /// A chosen height, held: the connection does not move it, [`Abr::set_maximum`] still does (from the next
+    /// segment, without reconnecting).
+    pub fn fixed(maximum_height: i32) -> Self {
+        Abr { fixed: true, ..Abr::new(maximum_height) }
     }
 
     /// The rungs at or below the maximum height, best first (the smallest there is when none fits).
@@ -164,6 +173,9 @@ impl Abr {
 
     /// The reader reconnected: one rung down, unless it was waiting on the encoder (the broadcast stalled).
     pub fn on_stall(&mut self, now: f64) -> Option<i32> {
+        if self.fixed {
+            return None;
+        }
         self.easy_run = 0;
         self.struggling = 0;
         self.lateness.clear();
@@ -177,7 +189,7 @@ impl Abr {
 
     /// A segment was read to its end at `now` (seconds on any steady clock); the new height when it changes.
     pub fn on_segment(&mut self, sample: SegmentSample, now: f64) -> Option<i32> {
-        if self.ladder.len() < 2 || sample.duration <= 0. || sample.download_secs <= 0. {
+        if self.fixed || self.ladder.len() < 2 || sample.duration <= 0. || sample.download_secs <= 0. {
             return None;
         }
         // Only the connection's share of the time: what the player held the reader up for is left out.
@@ -557,6 +569,34 @@ mod tests {
             assert_eq!(a.on_segment(live(1.7e6, 0.5, 0.2), t), None);
         }
         assert_eq!(a.height(), 480);
+    }
+
+    #[test]
+    fn a_held_height_moves_only_for_a_new_maximum() {
+        let mut a = Abr::fixed(720);
+        a.set_ladder(&ladder());
+        assert_eq!(a.height(), 720);
+        assert_eq!(a.on_stall(0.), None);
+        assert_eq!(a.on_segment(live(8e6, 2.5, 3.), 2.), None, "a slow connection does not move it");
+        // Sound only: the smallest picture, then back.
+        a.set_maximum(1);
+        assert_eq!(a.take_forced(), Some(160));
+        a.set_maximum(720);
+        assert_eq!(a.take_forced(), Some(720));
+        assert_eq!(a.on_stall(10.), None, "still held");
+    }
+
+    #[test]
+    fn sound_only_stays_put_and_comes_back_to_the_best() {
+        let mut a = abr(0);
+        a.set_maximum(1);
+        assert_eq!(a.take_forced(), Some(160));
+        assert_eq!(a.on_stall(0.), None);
+        assert_eq!(a.on_segment(live(8e6, 2.5, 3.), 2.), None);
+        a.set_ladder(&ladder());
+        assert_eq!(a.height(), 160, "a reconnection keeps it");
+        a.set_maximum(0);
+        assert_eq!(a.take_forced(), Some(1080));
     }
 
     #[test]
