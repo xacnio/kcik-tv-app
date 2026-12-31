@@ -63,11 +63,19 @@ sudo apt install build-essential cmake nasm clang libclang-dev pkg-config perl g
   libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev \
   libfontconfig-dev libfreetype-dev libvulkan-dev libasound2-dev libssl-dev libzstd-dev libva-dev
 cargo run -p kciktv-desktop
+scripts/linux-package.sh                         # .deb, .rpm and .tar.gz in artifacts/ (needs dpkg-dev and rpm)
 ```
 
 On a Wayland session with XWayland the app runs through X11, so it can hide to the tray. The first start adds a desktop entry and icon under `~/.local/share` unless a package installed them.
 
-**macOS.** You need the Xcode command line tools and CMake. `cargo build -p kciktv-desktop` builds the `kciktv` binary; put it in an app bundle (`KCIKTV.app/Contents/MacOS/`) with an `Info.plist` so the Keychain can keep the vault key.
+**macOS.** You need the Xcode command line tools and CMake. The app runs from a bundle, so the Keychain can keep the vault key:
+
+```sh
+scripts/macos-app.sh debug                      # target/dist/KCIKTV.app (or `universal` for both Mac chips)
+scripts/macos-dmg.sh target/dist/KCIKTV.app KCIKTV.dmg
+```
+
+The universal build needs `rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
 
 Release builds send anonymous usage counts only when `KCIKTV_GA_ID` (a GA4 measurement ID) and `KCIKTV_GA_SECRET` (its Measurement Protocol API secret) are set at build time; without them the app sends none.
 
