@@ -536,7 +536,7 @@ class TvVodPlayerActivity : FragmentActivity() {
 
     private fun prefsFile() = getSharedPreferences("kick_tv_prefs", MODE_PRIVATE)
 
-    /** Round icon that fills with the theme colour when focused, like the live quick menu. */
+    /** Round icon that turns white when focused, like the live player's pills. */
     private fun setupAction(action: ItemTvVodActionBinding, icon: Int, onClick: () -> Unit) {
         action.actionIcon.setImageResource(icon)
         action.root.setOnClickListener { onClick() }
@@ -544,9 +544,9 @@ class TvVodPlayerActivity : FragmentActivity() {
         fun paint(focused: Boolean) {
             action.actionCircle.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (focused) prefs.themeColor else Color.parseColor("#33FFFFFF"))
+                setColor(if (focused) Color.WHITE else Color.parseColor("#26FFFFFF"))
             }
-            action.actionIcon.setColorFilter(if (focused) Color.WHITE else idle)
+            action.actionIcon.setColorFilter(if (focused) Color.BLACK else idle)
             action.actionLabel.setTextColor(if (focused) Color.WHITE else idle)
         }
         paint(false)
