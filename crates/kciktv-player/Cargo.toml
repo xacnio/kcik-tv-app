@@ -11,8 +11,8 @@ log.workspace = true
 # DeepFilterNet3 on the CPU (model embedded): noise suppression on the played sound.
 deep-filter-rt = "0.2"
 ndarray = "0.17"
-# telecine (demux, video and audio decode) at a pinned commit.
-telecine = { git = "https://github.com/xacnio/telecine", rev = "fc5b474", default-features = false }
+# telecine (demux, video and audio decode).
+telecine = { version = "0.1.1", default-features = false }
 
 [dev-dependencies]
 kciktv-hls = { path = "../kciktv-hls" }

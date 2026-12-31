@@ -8956,8 +8956,9 @@ checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 
 [[package]]
 name = "telecine"
-version = "0.1.0"
-source = "git+https://github.com/xacnio/telecine?rev=fc5b474#fc5b4747598c8fe30b21005657902aaa3fca356a"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dde56baa5bd3dea996c4fea67b6902650a56b6340b40b601c2d3077f0e17f0e1"
 dependencies = [
  "block2",
  "cc",
@@ -11605,9 +11606,7 @@ version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5a8885a854a8bfdf87a301e53e41b17c5f8f33639903131338b997b1eb614f44"
 dependencies = [
- "as-raw-xcb-connection",
  "gethostname",
- "libc",
  "rustix 1.1.7",
  "x11rb-protocol 0.14.0",
 ]
