@@ -54,6 +54,14 @@ jobs:
         # The desktop crates (GPUI, FFmpeg) are not built on the Android runner.
         run: cargo test -p kciktv-core -p kciktv-hls
 
+      - name: Android NDKs and CMake
+        # The app's C++ builds with NDK r27 (ndkVersion), the Rust core with r25: its BoringSSL built with r27
+        # times out every request, and without r25 the build falls back to r27. The runner has neither.
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --install \
+            "ndk;27.0.12077973" "ndk;25.1.8937393" "cmake;3.22.1" > /dev/null
+          ls "$ANDROID_HOME/ndk"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
