@@ -1,28 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ArrowLeft } from '@phosphor-icons/react';
 
-// Dev: Vite serves docs/privacy_policy.md from the project root.
-// Production: the deploy workflow copies it to dist/privacy_policy.md.
-const POLICY_PATH = 'privacy_policy.md';
-
-// Heading ids as GitHub makes them, so the policy's own #links work here too.
+// Heading ids as GitHub makes them, so a document's own #links work here too.
 const text = (c) => (Array.isArray(c) ? c.map(text).join('') : typeof c === 'string' ? c : c?.props ? text(c.props.children) : '');
 const slug = (c) => text(c).trim().toLowerCase().replace(/[^\w\- ]/g, '').replace(/ /g, '-');
 
-// In-page links scroll here; a hash change would leave the privacy view.
 const jump = (e, href) => {
   const el = document.getElementById(decodeURIComponent(href.slice(1)));
   if (!el) return;
   e.preventDefault();
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  history.replaceState(null, '', href);
 };
 
 const md = {
   h1: ({ node, ...p }) => <h1 {...p} className="font-display text-3xl font-normal sm:text-4xl" />,
-  h2: ({ node, ...p }) => <h2 {...p} id={slug(p.children)} className="mt-12 scroll-mt-20 text-xl font-semibold tracking-tight" />,
-  h3: ({ node, ...p }) => <h3 {...p} id={slug(p.children)} className="mt-8 scroll-mt-20 text-base font-semibold" />,
+  h2: ({ node, ...p }) => <h2 {...p} id={slug(p.children)} className="mt-12 scroll-mt-24 text-xl font-semibold tracking-tight" />,
+  h3: ({ node, ...p }) => <h3 {...p} id={slug(p.children)} className="mt-8 scroll-mt-24 text-base font-semibold" />,
   h4: ({ node, ...p }) => <h4 {...p} className="mt-6 text-sm font-semibold" />,
   p: ({ node, ...p }) => <p {...p} className="mt-4 text-[15px] leading-relaxed text-soft" />,
   ul: ({ node, ...p }) => <ul {...p} className="mt-4 list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-soft marker:text-muted" />,
@@ -31,8 +27,11 @@ const md = {
   a: ({ node, href = '', ...p }) =>
     href.startsWith('#') ? (
       <a {...p} href={href} className="link" onClick={(e) => jump(e, href)} />
-    ) : (
+    ) : /^[a-z]+:/i.test(href) ? (
       <a {...p} href={href} className="link" target="_blank" rel="noreferrer" />
+    ) : (
+      // The other documents of this site (relative links).
+      <a {...p} href={href} className="link" />
     ),
   strong: ({ node, ...p }) => <strong {...p} className="font-semibold text-white" />,
   hr: () => <hr className="my-10 border-line" />,
@@ -47,49 +46,22 @@ const md = {
   td: ({ node, ...p }) => <td {...p} className="border-b border-line px-3 py-2 align-top text-soft" />,
 };
 
-export default function Privacy({ assetPath, sourceUrl }) {
-  const [text, setText] = useState(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    fetch(assetPath(POLICY_PATH), { cache: 'no-cache' })
-      .then((r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.text();
-      })
-      .then((t) => {
-        // A missing file can come back as the SPA's index.html.
-        if (/^\s*<!doctype html/i.test(t)) throw new Error('not markdown');
-        if (live) setText(t);
-      })
-      .catch(() => live && setFailed(true));
-    return () => {
-      live = false;
-    };
-  }, [assetPath]);
-
+/** A Markdown document (the privacy policy, the terms), built into its page. */
+export default function Doc({ markdown, sourceUrl }) {
   return (
     <main className="mx-auto max-w-3xl px-5 pb-24 pt-10 sm:px-6 sm:pt-14">
-      <a href="#top" className="inline-flex items-center gap-2 text-sm text-muted transition-colors hover:text-white">
+      <a href={import.meta.env.BASE_URL} className="inline-flex items-center gap-2 text-sm text-muted transition-colors hover:text-white">
         <ArrowLeft size={16} /> Back to the site
       </a>
 
       <article className="mt-8">
-        {text != null ? (
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={md}>{text}</ReactMarkdown>
-        ) : failed ? (
-          <div className="panel p-6">
-            <h1 className="text-2xl font-semibold">Privacy policy</h1>
-            <p className="mt-3 text-[15px] text-soft">
-              The policy could not be loaded here. Read it on{' '}
-              <a className="link" href={sourceUrl} target="_blank" rel="noreferrer">GitHub</a>.
-            </p>
-          </div>
-        ) : (
-          <p className="text-sm text-muted">Loading the privacy policy…</p>
-        )}
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={md}>{markdown}</ReactMarkdown>
       </article>
+
+      <p className="mt-12 text-[13px] text-muted">
+        Also on{' '}
+        <a className="link" href={sourceUrl} target="_blank" rel="noreferrer">GitHub</a>, with its full history.
+      </p>
     </main>
   );
 }

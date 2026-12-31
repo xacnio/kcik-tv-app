@@ -6,7 +6,7 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
-import Privacy from './Privacy';
+import Doc from './Doc';
 import { Window, Phone, Popup, Crop, shotUrl } from './Shots';
 
 const getAssetPath = (path) => {
@@ -17,7 +17,10 @@ const getAssetPath = (path) => {
 const GITHUB_REPO = 'https://github.com/xacnio/kcik-tv-app';
 const RELEASES_URL = `${GITHUB_REPO}/releases`;
 const SPONSOR_URL = 'https://github.com/sponsors/xacnio';
-const POLICY_SOURCE = `${GITHUB_REPO}/blob/master/docs/privacy_policy.md`;
+/** A place on the home page, from any page (on the home page it only scrolls). */
+const home = (hash = '') => `${import.meta.env.BASE_URL}${hash}`;
+const PRIVACY_URL = `${import.meta.env.BASE_URL}privacy/`;
+const TERMS_URL = `${import.meta.env.BASE_URL}terms/`;
 
 /* ---------- small pieces ---------- */
 
@@ -120,10 +123,10 @@ const FeatureGroups = ({ groups }) => {
 /* ---------- nav ---------- */
 
 const NAV_LINKS = [
-  { href: '#desktop', id: 'desktop', label: 'Desktop' },
-  { href: '#android', id: 'android', label: 'Android' },
-  { href: '#extension', id: 'extension', label: 'Extension' },
-  { href: '#download', id: 'download', label: 'Download' },
+  { href: home('#desktop'), id: 'desktop', label: 'Desktop' },
+  { href: home('#android'), id: 'android', label: 'Android' },
+  { href: home('#extension'), id: 'extension', label: 'Extension' },
+  { href: home('#download'), id: 'download', label: 'Download' },
 ];
 
 /** The section in view, for the nav. */
@@ -151,13 +154,13 @@ const useActiveSection = (ids) => {
 const SECTION_IDS = NAV_LINKS.map((l) => l.id);
 const NO_IDS = [];
 
-const Navbar = ({ onPrivacy }) => {
+const Navbar = ({ page }) => {
   const [open, setOpen] = useState(false);
-  const active = useActiveSection(onPrivacy ? NO_IDS : SECTION_IDS);
+  const active = useActiveSection(page === 'home' ? SECTION_IDS : NO_IDS);
   return (
     <header className="fixed inset-x-0 top-3 z-50 px-3 sm:top-4">
       <div className="float mx-auto flex h-14 max-w-5xl items-center justify-between rounded-full pl-5 pr-2">
-        <a href="#top" onClick={() => setOpen(false)} className="flex items-center gap-2.5">
+        <a href={home('#top')} onClick={() => setOpen(false)} className="flex items-center gap-2.5">
           <img src={getAssetPath('logo.svg')} alt="" className="h-7 w-7 rounded-[7px]" />
           <Wordmark className="text-[17px]" />
         </a>
@@ -174,7 +177,14 @@ const Navbar = ({ onPrivacy }) => {
               {l.label}
             </a>
           ))}
-          <a href="#/privacy" className="rounded-full px-3.5 py-1.5 text-sm text-muted transition-colors hover:text-white">Privacy</a>
+          <a
+            href={PRIVACY_URL}
+            className={`rounded-full px-3.5 py-1.5 text-sm transition-colors ${
+              page === 'privacy' ? 'bg-white/[0.09] text-white' : 'text-muted hover:text-white'
+            }`}
+          >
+            Privacy
+          </a>
         </nav>
 
         <div className="flex items-center gap-1.5">
@@ -187,7 +197,7 @@ const Navbar = ({ onPrivacy }) => {
           >
             <GithubLogo size={20} />
           </a>
-          <a href="#download" className="btn btn-brand hidden h-10 px-5 sm:inline-flex">
+          <a href={home('#download')} className="btn btn-brand hidden h-10 px-5 sm:inline-flex">
             <DownloadSimple size={16} weight="bold" /> Download
           </a>
           <button
@@ -203,7 +213,7 @@ const Navbar = ({ onPrivacy }) => {
 
       {open && (
         <nav className="float mx-auto mt-2 max-w-5xl rounded-[22px] p-2 md:hidden" aria-label="Sections">
-          {[...NAV_LINKS, { href: '#/privacy', label: 'Privacy' }, { href: GITHUB_REPO, label: 'GitHub', external: true }].map((l) => (
+          {[...NAV_LINKS, { href: PRIVACY_URL, label: 'Privacy' }, { href: TERMS_URL, label: 'Terms' }, { href: GITHUB_REPO, label: 'GitHub', external: true }].map((l) => (
             <a
               key={l.href}
               href={l.href}
@@ -1118,10 +1128,10 @@ const Footer = () => (
         <div>
           <h4 className="text-[13px] font-semibold">Apps</h4>
           <ul className="mt-4 space-y-2.5 text-sm">
-            <li><FooterLink href="#android">Android</FooterLink></li>
-            <li><FooterLink href="#desktop">Desktop</FooterLink></li>
-            <li><FooterLink href="#extension">Chrome extension</FooterLink></li>
-            <li><FooterLink href="#download">Download</FooterLink></li>
+            <li><FooterLink href={home('#android')}>Android</FooterLink></li>
+            <li><FooterLink href={home('#desktop')}>Desktop</FooterLink></li>
+            <li><FooterLink href={home('#extension')}>Chrome extension</FooterLink></li>
+            <li><FooterLink href={home('#download')}>Download</FooterLink></li>
           </ul>
         </div>
         <div>
@@ -1130,7 +1140,8 @@ const Footer = () => (
             <li><FooterLink href={GITHUB_REPO} external>GitHub</FooterLink></li>
             <li><FooterLink href={`${GITHUB_REPO}/issues`} external>Report an issue</FooterLink></li>
             <li><FooterLink href={SPONSOR_URL} external>Sponsor</FooterLink></li>
-            <li><FooterLink href="#/privacy">Privacy policy</FooterLink></li>
+            <li><FooterLink href={PRIVACY_URL}>Privacy policy</FooterLink></li>
+            <li><FooterLink href={TERMS_URL}>Terms of use</FooterLink></li>
           </ul>
         </div>
       </div>
@@ -1151,45 +1162,23 @@ const Footer = () => (
 
 /* ---------- app ---------- */
 
-const useHash = () => {
-  const [hash, setHash] = useState(() => window.location.hash);
-  useEffect(() => {
-    const on = () => setHash(window.location.hash);
-    window.addEventListener('hashchange', on);
-    return () => window.removeEventListener('hashchange', on);
-  }, []);
-  return hash;
+/** Where each document's Markdown lives in the repository. */
+const DOCS = {
+  privacy: { source: 'docs/privacy_policy.md' },
+  terms: { source: 'docs/terms_of_service.md' },
 };
 
-function App() {
-  const hash = useHash();
-  const isPrivacy = hash.startsWith('#/privacy');
-  const wasPrivacy = useRef(isPrivacy);
-
-  useEffect(() => {
-    if (isPrivacy) {
-      document.title = 'Privacy policy · KCIKTV';
-      window.scrollTo(0, 0);
-    } else {
-      document.title = 'KCIKTV: unofficial Kick client for Android, desktop and Chrome';
-      // Coming back from the privacy view: the target section only exists now.
-      if (wasPrivacy.current) {
-        const target = hash.length > 1 && document.getElementById(hash.slice(1));
-        if (target) target.scrollIntoView();
-        else window.scrollTo(0, 0);
-      }
-    }
-    wasPrivacy.current = isPrivacy;
-  }, [isPrivacy, hash]);
-
+/** `page`: home, privacy or terms (each its own HTML page, see vite.config.js). */
+function App({ page, markdown }) {
+  const doc = DOCS[page];
   return (
     <div className="relative min-h-screen overflow-x-clip text-white">
       <div className="aurora" />
       <div className="relative z-10">
-        <Navbar onPrivacy={isPrivacy} />
-        {isPrivacy ? (
+        <Navbar page={page} />
+        {doc ? (
           <div className="pt-20">
-            <Privacy assetPath={getAssetPath} sourceUrl={POLICY_SOURCE} />
+            <Doc markdown={markdown} sourceUrl={`${GITHUB_REPO}/blob/master/${doc.source}`} />
           </div>
         ) : (
           <main>

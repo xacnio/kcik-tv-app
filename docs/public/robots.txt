@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://xacnio.github.io/kcik-tv-app/sitemap.xml
