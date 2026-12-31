@@ -664,7 +664,8 @@ fn hero(e: &KickEvent, root: &WeakEntity<Root>, cx: &mut gpui::App) -> AnyElemen
     let (height, sharp_share) = (420., 8. / 15.);
     let mut panel = div()
         .relative()
-        .w_full()
+        .flex_1()
+        .min_w_0()
         .h(px(height))
         .rounded(px(theme::R_PANEL))
         .overflow_hidden()
@@ -762,8 +763,11 @@ fn hero(e: &KickEvent, root: &WeakEntity<Root>, cx: &mut gpui::App) -> AnyElemen
     let root = root.clone();
     div()
         .id(SharedString::from(format!("ev-hero-card-{}", e.id)))
-        // Sized from its content, the `w_full` panel inside collapsed to nothing.
-        .w_full()
+        // Grown like the slider cells: as a percentage of a width sized from its content (the panel has only
+        // absolute children), the card collapsed to its borders at some window widths.
+        .flex()
+        .flex_1()
+        .min_w_0()
         .cursor_pointer()
         .on_click(move |_, _, cx| {
             if let Some(r) = route.clone() {
@@ -1163,7 +1167,7 @@ impl Render for EventsPage {
                 )));
         } else {
             if let Some(e) = &hero_event {
-                page = page.child(div().w_full().pt(px(theme::S6)).child(hero(e, &root, cx)));
+                page = page.child(div().flex().pt(px(theme::S6)).child(hero(e, &root, cx)));
             }
             let hero_id = hero_event
                 .as_ref()
