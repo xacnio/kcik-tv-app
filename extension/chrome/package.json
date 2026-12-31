@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "bun run build.ts",
+    "pack": "bun run build.ts --zip",
     "test": "bun test"
   },
   "dependencies": {

@@ -87,9 +87,14 @@ Store listing text, permission justifications and the reviewer notes: `STORE.md`
 ```sh
 bun install
 bun run build          # → dist/
+bun run pack           # → dist/ and artifacts/KCIKTV_<version>_chrome.zip (the store upload)
 ```
 
 Chrome → `chrome://extensions` → Developer mode → **Load unpacked** → `dist/`.
+
+What ships is minified and has no comments, the CSS in the scripts too. Each script starts with the
+copyright line (from `LICENSE`); the bundled libraries' licenses are in `LICENSES.txt`. The version is
+the one in `static/manifest.json` and `package.json` (the build stops when they differ).
 
 ## Test
 

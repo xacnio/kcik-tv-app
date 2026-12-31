@@ -4,6 +4,7 @@
   "short_name": "KCIKTV",
   "version": "1.0.0",
   "description": "Unofficial, not affiliated with Kick. Extra features for kick.com, starting with end-to-end encrypted messages.",
+  "homepage_url": "https://kcik-tv.xacnio.dev/",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon16.png",
