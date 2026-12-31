@@ -1470,10 +1470,36 @@
         android:layout_width="300dp"
         android:layout_height="match_parent"
         android:layout_gravity="end"
-        android:background="@drawable/chat_panel_background"
+        android:background="#0A0A0A"
         android:orientation="vertical"
         android:elevation="8dp"
         android:visibility="gone">
+
+        <TextView
+            style="@style/TvCinemaKicker"
+            android:layout_marginStart="18dp"
+            android:layout_marginTop="22dp"
+            android:text="@string/chat_title" />
+
+        <TextView
+            android:id="@+id/chatChannelName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="18dp"
+            android:layout_marginEnd="18dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="6dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-black"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            tools:text="marlo" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#1FFFFFFF" />
 
         <!-- Chat Messages -->
         <androidx.recyclerview.widget.RecyclerView

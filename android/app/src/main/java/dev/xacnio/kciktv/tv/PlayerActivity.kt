@@ -4624,6 +4624,7 @@ class PlayerActivity : FragmentActivity() {
     }
     
     private fun connectToChat(slug: String) {
+        binding.chatChannelName.text = allChannels.firstOrNull { it.slug == slug }?.username ?: slug
         val slugChanged = lastSubscribedSlug != slug
         val chatMessagesEmpty = chatAdapter?.currentList?.isEmpty() != false
         Log.d("PlayerActivity", "connectToChat - slug: $slug, changed: $slugChanged, chatVisible: $isChatVisible, messagesEmpty: $chatMessagesEmpty, lastSlug: $lastSubscribedSlug")
