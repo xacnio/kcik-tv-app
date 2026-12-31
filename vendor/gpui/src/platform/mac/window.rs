@@ -963,6 +963,13 @@ impl PlatformWindow for MacWindow {
         self.0.as_ref().lock().is_maximized()
     }
 
+    fn is_minimized(&self) -> bool {
+        unsafe {
+            let minimized: BOOL = msg_send![self.0.lock().native_window, isMiniaturized];
+            minimized == YES
+        }
+    }
+
     fn content_size(&self) -> Size<Pixels> {
         self.0.as_ref().lock().content_size()
     }

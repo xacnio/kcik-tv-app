@@ -462,6 +462,10 @@ pub(crate) struct RequestFrameOptions {
 pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn bounds(&self) -> Bounds<Pixels>;
     fn is_maximized(&self) -> bool;
+    /// Minimized (iconified) where the platform tells; false where it can't (Wayland).
+    fn is_minimized(&self) -> bool {
+        false
+    }
     fn window_bounds(&self) -> WindowBounds;
     fn content_size(&self) -> Size<Pixels>;
     fn resize(&mut self, size: Size<Pixels>);
