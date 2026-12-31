@@ -279,6 +279,7 @@ class MiniPlayerManager(private val activity: MobilePlayerActivity) {
         private var cornerTried = false
 
         /** Hidden API: reflected, with the hidden-api policy lifted through Pine if the plain lookup is refused. */
+        @SuppressLint("BlockedPrivateApi")
         private fun surfaceCorner(): java.lang.reflect.Method? {
             if (cornerTried) return cornerMethod
             cornerTried = true
