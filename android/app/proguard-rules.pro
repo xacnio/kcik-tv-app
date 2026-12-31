@@ -21,6 +21,11 @@
     public <init>(...);
     @com.google.gson.annotations.SerializedName <fields>;
 }
+# Gson reads every field by its name, and the core's replies are parsed into classes all over the app
+# (shared.data.repository.ChannelListData, the Blerp, clip and cross-ban models...), not only into
+# shared.data.model: no field of the app is renamed (a renamed one comes back null, e.g. an empty
+# Following list).
+-keepclassmembers class dev.xacnio.kciktv.** { <fields>; }
 
 # Parcelize-generated CREATORs
 -keepclassmembers class * implements android.os.Parcelable {
