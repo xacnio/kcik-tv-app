@@ -1,5 +1,7 @@
 package dev.xacnio.kciktv.mobile.ui.settings
 
+import dev.xacnio.kciktv.shared.data.model.apkForThisDevice
+import dev.xacnio.kciktv.shared.data.model.plainNotes
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Build
@@ -1659,19 +1661,9 @@ class SettingsPanelManager(
         titleView.text = activity.getString(R.string.update_available_title)
         versionView.text = activity.getString(R.string.update_version_format, currentVersion, newVersion)
         
-        val changelog = release.body.trim()
+        val changelog = release.plainNotes()
         if (changelog.isNotEmpty()) {
-            val formattedChangelog = changelog
-                .replace(Regex("(?s)<details>.*?</details>"), "")              // The commit list stays on GitHub
-                .replace(Regex("^---\\s*$", RegexOption.MULTILINE), "")
-                .replace(Regex("^\\*\\*Full Changelog\\*\\*.*$", RegexOption.MULTILINE), "")
-                .replace(Regex("^#+\\s*(.+)$", RegexOption.MULTILINE), "$1")  // Remove markdown headers
-                .replace(Regex("^[-*]\\s*", RegexOption.MULTILINE), "• ")     // Convert bullets
-                .replace(Regex("\\*\\*(.+?)\\*\\*"), "$1")                     // Remove bold
-                .replace(Regex("\\*(.+?)\\*"), "$1")                           // Remove italic
-                .replace(Regex("\n{3,}"), "\n\n")
-                .trim()
-            changelogView.text = formattedChangelog
+            changelogView.text = changelog
         } else {
             changelogView.text = activity.getString(R.string.update_available_msg, newVersion)
         }
@@ -1697,7 +1689,7 @@ class SettingsPanelManager(
             downloadSize.text = ""
             downloadSpeed.text = ""
             
-            val asset = release.assets.firstOrNull { it.name.endsWith(".apk") }
+            val asset = release.apkForThisDevice()
             if (asset != null) {
                 downloadAndInstallApk(asset.downloadUrl, asset.size) { progress, downloadedBytes, totalBytes, speed ->
                     activity.runOnUiThread {

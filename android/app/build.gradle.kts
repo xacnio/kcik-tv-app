@@ -21,6 +21,12 @@ fun getGitHash(): String {
     }
 }
 
+// The app's ABIs. A release build makes one APK per ABI (16 MB instead of 36: one ABI's native libraries) and a
+// universal one, for older updaters (they take a release's first APK) and for anyone unsure. Other builds make one
+// APK with all of them (AGP refuses ndk.abiFilters next to ABI splits).
+val appAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+val splitApks = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+
 android {
     namespace = "dev.xacnio.kciktv"
     compileSdk = 34
@@ -47,8 +53,19 @@ android {
                 arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
             }
         }
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+        if (!splitApks) {
+            ndk {
+                abiFilters += appAbis
+            }
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = splitApks
+            reset()
+            include(*appAbis.toTypedArray())
+            isUniversalApk = true
         }
     }
 
@@ -58,6 +75,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // JNA ships libraries for ABIs the app has no build of; the universal APK would carry them.
+            excludes += listOf("lib/armeabi/**", "lib/mips/**", "lib/mips64/**")
         }
     }
 

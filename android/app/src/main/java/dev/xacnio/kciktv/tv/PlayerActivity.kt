@@ -2,6 +2,8 @@ package dev.xacnio.kciktv.tv
 
 
 
+import dev.xacnio.kciktv.shared.data.model.apkForThisDevice
+import dev.xacnio.kciktv.shared.data.model.plainNotes
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.util.Log
@@ -3680,15 +3682,9 @@ class PlayerActivity : FragmentActivity() {
         titleText.text = getString(R.string.update_available_title)
         versionText.text = getString(R.string.update_version_format, currentVersion, newVersion)
         
-        val changelog = release.body.trim()
+        val changelog = release.plainNotes()
         if (changelog.isNotEmpty()) {
-            val formattedChangelog = changelog
-                .replace(Regex("^#+\\s*(.+)$", RegexOption.MULTILINE), "$1")
-                .replace(Regex("^[-*]\\s*", RegexOption.MULTILINE), "• ")
-                .replace(Regex("\\*\\*(.+?)\\*\\*"), "$1")
-                .replace(Regex("\\*(.+?)\\*"), "$1")
-                .trim()
-            changelogText.text = formattedChangelog
+            changelogText.text = changelog
         } else {
             changelogText.text = getString(R.string.update_available_msg, newVersion)
         }
@@ -3717,7 +3713,7 @@ class PlayerActivity : FragmentActivity() {
             progressBar.progress = 0
             progressPercent.text = "0%"
             
-            val asset = release.assets.firstOrNull { it.name.endsWith(".apk") }
+            val asset = release.apkForThisDevice()
             if (asset != null) {
                 downloadAndInstallApk(asset.downloadUrl) { progress ->
                     runOnUiThread {

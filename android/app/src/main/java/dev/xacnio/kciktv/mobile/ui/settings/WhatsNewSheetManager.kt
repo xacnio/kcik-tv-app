@@ -19,6 +19,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import dev.xacnio.kciktv.mobile.MobilePlayerActivity
 import dev.xacnio.kciktv.R
 import dev.xacnio.kciktv.shared.data.model.GithubRelease
+import dev.xacnio.kciktv.shared.data.model.notes
 import dev.xacnio.kciktv.shared.data.repository.UpdateRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -208,7 +209,7 @@ class WhatsNewSheetManager(
     }
 
     private fun generateHtml(releases: List<GithubRelease>): String {
-        val jsonData = com.google.gson.Gson().toJson(releases)
+        val jsonData = com.google.gson.Gson().toJson(releases.map { it.copy(body = it.notes) })
         
         return """
             <!DOCTYPE html>
