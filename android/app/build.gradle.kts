@@ -33,7 +33,7 @@ android {
         minSdk = 23
         targetSdk = 34
         versionCode = 20
-        val baseVersion = "2.5.0"
+        val baseVersion = "3.0.0"
         versionName = "$baseVersion-${getGitHash()}"
 
         // Native RNNoise noise-suppression library (see src/main/cpp).
