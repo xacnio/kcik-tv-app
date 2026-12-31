@@ -128,11 +128,21 @@ jobs:
             CHANGES=$(git log --pretty=format:"- %s" -20)
           fi
 
+          # On top, what changed for the user: android/release-notes.md, when its first line names this version
+          # ("## KCIKTV 3.0.1"), so last release's notes never go out again. The commits go under it, folded.
+          NOTES=android/release-notes.md
           {
-            echo 'changes<<EOF'
+            if [ -s "$NOTES" ] && head -n 1 "$NOTES" | grep -qF "$VERSION_BASE"; then
+              cat "$NOTES"
+              printf '\n---\n\n'
+            fi
+            echo '<details>'
+            echo "<summary>All changes${PREV_TAG:+ since ${PREV_TAG#v}}</summary>"
+            echo
             echo "$CHANGES"
-            echo EOF
-          } >> $GITHUB_OUTPUT
+            echo
+            echo '</details>'
+          } > release-body.md
         
       - name: Rename file to version
         run: mv android/app/build/outputs/apk/release/KCIKTV-release.apk android/app/build/outputs/apk/release/KCIKTV-${{ env.VERSION }}.apk
@@ -149,9 +159,7 @@ jobs:
           # One update channel: every release is for everyone, never a pre-release.
           prerelease: false
           files: android/app/build/outputs/apk/release/KCIKTV-${{ env.VERSION }}.apk
-          body: |
-            ## Changes
-            ${{ steps.version.outputs.changes }}
+          body_path: release-body.md
           generate_release_notes: true
 
       - name: Upload APK Artifact
