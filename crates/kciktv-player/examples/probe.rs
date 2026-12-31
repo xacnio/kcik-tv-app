@@ -1,5 +1,6 @@
 //! Headless playback probe; reads back the picture (on Windows the shared surface, from a second D3D11 device).
-//! probe <source> [seconds] [--track N@T] [--seek S@T] [--pause T+D] [--delay MS] [--buffer MS] [--no-audio] [--speakers] [--check-output]
+//! probe <source> [seconds] [--track N@T] [--seek S@T] [--pause T+D] [--picture-off T+D] [--delay MS] [--buffer MS]
+//!       [--no-audio] [--speakers] [--check-output]
 //! <source>: a file, an http(s) file read by ranges, or an .m3u8 recording. `--check-output` only opens the device;
 //! `--speakers` plays to the default output instead of a silent one.
 
@@ -58,6 +59,8 @@ mod probe {
         let track = flag("--track").map(|v| at(&v, '@'));
         let seek = flag("--seek").map(|v| at(&v, '@'));
         let pause = flag("--pause").map(|v| at(&v, '+'));
+        let picture_off = flag("--picture-off").map(|v| at(&v, '+'));
+        let mut picture_done = (false, false);
 
         let player = if url.ends_with(".m3u8") {
             let stream = std::sync::Arc::new(kciktv_hls::RecordedStream::new(&url));
@@ -131,10 +134,23 @@ mod probe {
                     player.resume();
                 }
             }
+            if let Some((time, length)) = picture_off {
+                if !picture_done.0 && now >= time {
+                    picture_done.0 = true;
+                    println!("{now:6.2}s picture off at {:?}", stats.position);
+                    player.set_picture(false);
+                }
+                if picture_done.0 && !picture_done.1 && now >= time + length {
+                    picture_done.1 = true;
+                    println!("{now:6.2}s picture on at {:?}", player.stats().position);
+                    player.set_picture(true);
+                }
+            }
             if now >= next_line {
                 next_line += 1.0;
                 println!(
-                    "{now:6.2}s {:?} pos {:.3} frames {} dropped {} audio {:.3}s drift {:+.1} ms buffers v {:.2}s a {:.2}s",
+                    "{now:6.2}s {:?} pos {:.3} frames {} dropped {} audio {:.3}s drift {:+.1} ms buffers v {:.2}s a {:.2}s \
+                     surface {}",
                     player.state(),
                     stats.position.unwrap_or(f64::NAN),
                     stats.frames,
@@ -143,6 +159,7 @@ mod probe {
                     stats.drift_ms,
                     stats.video_buffered,
                     stats.audio_buffered,
+                    player.surface().is_some(),
                 );
             }
         }

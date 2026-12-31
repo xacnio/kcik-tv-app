@@ -1,6 +1,8 @@
 //! Live check: plays a Kick channel (the most watched one without a slug) through kciktv-hls and the player.
-//! kick_play [slug] [seconds] [--max-height N] [--mute] [--listen]
-//! `--listen` hears the audio as captions do (16 kHz mono) and prints how much arrived.
+//! kick_play [slug] [seconds] [--max-height N] [--mute] [--listen] [--sound-only T+D]
+//! `--listen` hears the audio as captions do (16 kHz mono) and prints how much arrived. `--sound-only` goes to sound
+//! only at T s for D s without stopping (the smallest rendition, its picture not decoded), as the app does.
+//! `--mute` plays to no device at all.
 
 use std::io::Read;
 use std::sync::{Arc, Mutex};
@@ -14,13 +16,17 @@ fn main() -> anyhow::Result<()> {
     let flag = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let mut positional = args.iter().filter(|a| !a.starts_with("--")).filter(|a| {
         // Skip values of flags.
-        !args.windows(2).any(|w| w[0] == "--max-height" && &w[1] == *a)
+        !args.windows(2).any(|w| (w[0] == "--max-height" || w[0] == "--sound-only") && &w[1] == *a)
     });
     let slug = positional.next().cloned();
     let seconds: f64 = positional.find_map(|s| s.parse().ok()).unwrap_or(15.0);
     let maximum_height: i32 = flag("--max-height").and_then(|h| h.parse().ok()).unwrap_or(0);
     let muted = args.iter().any(|a| a == "--mute");
     let listen = args.iter().any(|a| a == "--listen");
+    let sound_only: Option<(f64, f64)> = flag("--sound-only").and_then(|v| {
+        let (at, length) = v.split_once('+')?;
+        Some((at.parse().ok()?, length.parse().ok()?))
+    });
 
     let slug = match slug {
         Some(slug) => slug,
@@ -41,8 +47,15 @@ fn main() -> anyhow::Result<()> {
     let log: kciktv_hls::LogFn = Box::new(move |line: &str| println!("{:6.2}  {line}", stamp()));
     let changed: kciktv_hls::QualityFn = Box::new(move |height| println!("{:6.2}  quality now {height}p", stamp()));
     let found: kciktv_hls::QualitiesFn = Box::new(move |heights: &[i32]| println!("{:6.2}  ladder {heights:?}", stamp()));
-    let mut stream =
-        kciktv_hls::open_live_stream(&playback_url, Some(log), maximum_height, Some(changed), Some(found))?;
+    let abr = Arc::new(Mutex::new(kciktv_hls::Abr::new(maximum_height)));
+    let mut stream = kciktv_hls::open_live_stream_with(
+        &playback_url,
+        Some(log),
+        maximum_height,
+        Some(changed),
+        Some(found),
+        Some(abr.clone()),
+    )?;
 
     // How late each segment's last byte came against the playlist's program date-time: the network part of
     // the latency (glass-to-glass adds the encoder and the player's buffer).
@@ -53,7 +66,7 @@ fn main() -> anyhow::Result<()> {
     }));
 
     let options = Options {
-        audio: AudioOutput::Default,
+        audio: if muted { AudioOutput::Null } else { AudioOutput::Default },
         muted,
         min_buffer: Duration::from_millis(1_500),
         ..Default::default()
@@ -67,7 +80,22 @@ fn main() -> anyhow::Result<()> {
 
     let mut next_stats = 1.0;
     let mut first_picture = None;
+    let mut sound_only_done = (false, false);
     while stamp() < seconds {
+        if let Some((at, length)) = sound_only {
+            if !sound_only_done.0 && stamp() >= at {
+                sound_only_done.0 = true;
+                println!("{:6.2}  sound only", stamp());
+                abr.lock().unwrap().set_maximum(1);
+                player.set_picture(false);
+            }
+            if sound_only_done.0 && !sound_only_done.1 && stamp() >= at + length {
+                sound_only_done.1 = true;
+                println!("{:6.2}  picture again", stamp());
+                abr.lock().unwrap().set_maximum(maximum_height);
+                player.set_picture(true);
+            }
+        }
         while let Ok(event) = events.recv_timeout(Duration::from_millis(50)) {
             match event {
                 Event::Opened(info) => {
@@ -99,7 +127,7 @@ fn main() -> anyhow::Result<()> {
             }
             println!(
                 "{:6.2}  stats state {:?} surface {surface} frames {} dropped {} hw {} buffered v {:.2}s a {:.2}s \
-                 drift {:.1} ms kbps v {} a {} segment late {} est. latency {}",
+                 drift {:.1} ms kbps v {} a {} segment late {} est. latency {} heard {:.2}s",
                 stamp(),
                 player.state(),
                 stats.frames,
@@ -112,6 +140,7 @@ fn main() -> anyhow::Result<()> {
                 stats.audio_kbps,
                 late.map_or("-".into(), |l| format!("{l:.2}s")),
                 latency.map_or("-".into(), |l| format!("{l:.2}s")),
+                stats.audio_frames as f64 / stats.audio_rate.max(1) as f64,
             );
         }
     }

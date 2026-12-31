@@ -120,11 +120,17 @@ impl Dec {
     }
 }
 
+/// The output and its decoder: made while the picture is wanted, let go while it is not.
+fn open_video(source: &VideoSource) -> Result<(Output, Dec)> {
+    let output = Output::new()?;
+    let tele = Tele::open(&source.track, &output)?;
+    Ok((output, Dec { tele, draining: false, broken: false }))
+}
+
 pub(crate) fn run(session: &Session, source: &VideoSource) -> Result<()> {
     let inner = session.inner;
     let shared = &inner.shared;
-    let mut output = Output::new()?;
-    let mut dec = Dec { tele: Tele::open(&source.track, &output)?, draining: false, broken: false };
+    let mut video = inner.picture.load(Ordering::SeqCst).then(|| open_video(source)).transpose()?;
     let frame_time = source.frame_rate.map_or(0.04, |r| 1.0 / r);
 
     let mut serial = inner.serial.load(Ordering::SeqCst);
@@ -135,6 +141,52 @@ pub(crate) fn run(session: &Session, source: &VideoSource) -> Result<()> {
     let mut unanchored: Option<Instant> = None;
 
     while !session.quit() {
+        let wanted = inner.picture.load(Ordering::SeqCst);
+        if wanted != video.is_some() {
+            if wanted {
+                // Back from the newest key frame the clock reached, decoded up to the clock (frames before it
+                // skipped), so the picture shows at once and in step with the sound.
+                let (output, mut dec) = open_video(source)?;
+                dec.broken = true;
+                video = Some((output, dec));
+                first = true;
+                ended = false;
+                unanchored = None;
+                if let Some(now) = inner.clock.get() {
+                    target = Some(target.map_or(now, |t| t.max(now)));
+                }
+            } else {
+                // Sound only: the decoder, its device and the shared surface go (the UI stops drawing it).
+                video = None;
+                *shared.surface.lock().unwrap() = None;
+                inner.picture_counts.store(false, Ordering::SeqCst);
+                log::debug!("video: picture off, decoder let go");
+            }
+        }
+        let Some((output, dec)) = video.as_mut() else {
+            // No picture: packets pass undecoded as the clock reaches them (from the newest key frame it reached
+            // the picture can start again), following seeks and the end so the session stays in step.
+            match source.queue.skip_passed(inner.clock.get()) {
+                None => {
+                    std::thread::sleep(Duration::from_millis(40));
+                    session.evaluate();
+                }
+                Some(Item::Packet(_)) => {}
+                Some(Item::Flush { serial: next, target: wanted }) => {
+                    serial = next;
+                    target = wanted;
+                    first = true;
+                    ended = false;
+                    session.video_done.store(false, Ordering::SeqCst);
+                }
+                Some(Item::Eof) => {
+                    ended = true;
+                    session.video_done.store(true, Ordering::SeqCst);
+                    session.evaluate();
+                }
+            }
+            continue;
+        };
         if !ended {
             match dec.tele.receive() {
                 None if dec.draining => {
@@ -153,7 +205,7 @@ pub(crate) fn run(session: &Session, source: &VideoSource) -> Result<()> {
                         if let Some(due) =
                             wait(session, pts, serial, first, last_shown, &mut unanchored)
                         {
-                            match out::show_tele(&mut output, &picture) {
+                            match out::show_tele(output, &picture) {
                                 Ok(info) => {
                                     if info.is_some() {
                                         *shared.surface.lock().unwrap() = info;
@@ -180,6 +232,10 @@ pub(crate) fn run(session: &Session, source: &VideoSource) -> Result<()> {
                                 }
                                 drop(info);
                                 inner.emit(crate::Event::FirstPicture);
+                                // The picture is back: its queue counts toward buffering again.
+                                if inner.picture.load(Ordering::SeqCst) {
+                                    inner.picture_counts.store(true, Ordering::SeqCst);
+                                }
                             }
                             first = false;
                             last_shown = Instant::now();

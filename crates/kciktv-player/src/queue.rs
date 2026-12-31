@@ -91,6 +91,40 @@ impl Queue {
         span(&self.state.lock().unwrap())
     }
 
+    /// Without a decoder: drops the packets the clock (`now`, seconds) has passed, keeping from the newest key
+    /// frame it reached so decoding can start there again; then hands over a flush or the end if one is next.
+    pub fn skip_passed(&self, now: Option<f64>) -> Option<Item> {
+        let mut state = self.state.lock().unwrap();
+        if let Some(now) = now {
+            let mut cut = 0;
+            let mut key_seen = false;
+            for (i, item) in state.items.iter().enumerate() {
+                let Item::Packet(packet) = item else { break };
+                let time = if packet.dts != NO_TIME { packet.dts } else { packet.pts };
+                if seconds(time).is_none_or(|t| t > now) {
+                    break;
+                }
+                if packet.key {
+                    key_seen = true;
+                    cut = i;
+                } else if !key_seen {
+                    // No key frame before it here: it can't be decoded.
+                    cut = i + 1;
+                }
+            }
+            for _ in 0..cut {
+                if let Some(Item::Packet(packet)) = state.items.pop_front() {
+                    state.bytes -= packet.size();
+                    state.durations -= packet.duration;
+                }
+            }
+        }
+        match state.items.front() {
+            Some(Item::Flush { .. } | Item::Eof) => state.items.pop_front(),
+            _ => None,
+        }
+    }
+
     /// Drops packets from the front until at most `max` seconds are held.
     pub fn trim(&self, max: f64) {
         let mut state = self.state.lock().unwrap();
@@ -153,6 +187,27 @@ mod tests {
         assert_eq!(queue.bytes(), 0);
         assert!(matches!(queue.pop(Duration::ZERO), Some(Item::Eof)));
         assert!(queue.pop(Duration::from_millis(1)).is_none());
+    }
+
+    #[test]
+    fn passed_packets_go_from_the_newest_key_frame_reached() {
+        let queue = Queue::new();
+        // Key frames every second, 40 ms apart.
+        for i in 0..100 {
+            let mut p = packet(i * 40, 40, 10);
+            p.key = i % 25 == 0;
+            queue.push(Item::Packet(p));
+        }
+        assert!(queue.skip_passed(None).is_none());
+        assert_eq!(queue.bytes(), 1000, "no clock, nothing goes");
+        assert!(queue.skip_passed(Some(2.5)).is_none());
+        // Kept from the key frame at 2 s.
+        assert!(matches!(queue.pop(Duration::ZERO), Some(Item::Packet(p)) if p.key && p.dts == 2000 * 10_000));
+        // Without a key frame in front, what the clock passed can't be decoded: it goes.
+        assert!(queue.skip_passed(Some(2.9)).is_none());
+        assert!(matches!(queue.pop(Duration::ZERO), Some(Item::Packet(p)) if p.dts == 2920 * 10_000));
+        queue.reset(Item::Flush { serial: 2, target: None });
+        assert!(matches!(queue.skip_passed(Some(9.0)), Some(Item::Flush { serial: 2, .. })));
     }
 
     #[test]

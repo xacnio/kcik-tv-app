@@ -228,6 +228,10 @@ pub(crate) struct Inner {
     /// Playback speed as f64 bits.
     speed: AtomicU64,
     pub effects: Mutex<crate::effects::Effects>,
+    /// The picture is wanted ([`Player::set_picture`]); off, the decoder is let go and video packets pass undecoded.
+    pub picture: AtomicBool,
+    /// The video queue counts toward buffering: off while the picture is off and until it shows again.
+    pub picture_counts: AtomicBool,
     events: SyncSender<Event>,
 }
 
@@ -401,7 +405,8 @@ impl<'a> Session<'a> {
         if matches!(inner.state(), State::Error(_) | State::Stopped) {
             return;
         }
-        let video = self.video.as_ref().map(|v| &v.queue);
+        // Without a picture (and until it shows again) the sound alone plays on.
+        let video = self.video.as_ref().filter(|_| inner.picture_counts.load(Ordering::SeqCst)).map(|v| &v.queue);
         let audio = self.active_audio().map(|a| &a.queue);
         let ms = |span: f64| (span * 1000.0) as u64;
         inner.shared.video_buffered_ms.store(video.map_or(0, |q| ms(q.span())), Ordering::Relaxed);
@@ -506,6 +511,8 @@ impl Player {
             record: Mutex::new(None),
             speed: AtomicU64::new(1f64.to_bits()),
             effects: Mutex::new(options.effects),
+            picture: AtomicBool::new(true),
+            picture_counts: AtomicBool::new(true),
             events: sender,
         });
         let speed = options.speed.clamp(MIN_SPEED, MAX_SPEED);
@@ -554,6 +561,21 @@ impl Player {
     }
 
     /// Hands the playing audio to `listener` (16 kHz mono, ahead of the speakers) for captions; `None` stops.
+    /// Shows the picture or plays the sound only, without stopping: off lets the video decoder and its GPU
+    /// surfaces go (the sound plays on); on brings the picture back from the next key frame
+    /// ([`crate::Event::FirstPicture`] then). Only for a player opened with `Options::video`.
+    pub fn set_picture(&self, on: bool) {
+        if !on {
+            self.inner.picture_counts.store(false, Ordering::SeqCst);
+        }
+        self.inner.picture.store(on, Ordering::SeqCst);
+    }
+
+    /// Whether the picture is wanted (see [`Player::set_picture`]).
+    pub fn picture(&self) -> bool {
+        self.inner.picture.load(Ordering::SeqCst)
+    }
+
     pub fn set_listener(&self, listener: Option<Arc<dyn crate::listen::Listener>>) {
         *self.inner.shared.listener.lock().unwrap_or_else(|e| e.into_inner()) = listener;
     }
