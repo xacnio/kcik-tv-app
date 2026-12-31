@@ -12,8 +12,8 @@ The apps share one Rust core for the Kick API, chat and sessions.
 
 | Platform | Download |
 | :-- | :-- |
-| **Android**<br><sub>Phones and tablets, Android 6.0 or later</sub> | [![APK](https://img.shields.io/badge/-APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://kcik-tv.xacnio.dev/download/android) |
-| **Android TV**<br><sub>The same APK: sideload it (e.g. with Downloader)</sub> | [![APK · TV](https://img.shields.io/badge/-APK%20%C2%B7%20TV-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://kcik-tv.xacnio.dev/download/android) |
+| **Android**<br><sub>Phones and tablets, Android 6.0 or later</sub> | [![APK · ARM64](https://img.shields.io/badge/-APK%20%C2%B7%20ARM64-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://kcik-tv.xacnio.dev/download/android-arm64) [![APK · ARMv7](https://img.shields.io/badge/-APK%20%C2%B7%20ARMv7-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://kcik-tv.xacnio.dev/download/android-armv7) [![APK · Universal](https://img.shields.io/badge/-APK%20%C2%B7%20Universal-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://kcik-tv.xacnio.dev/download/android) |
+| **Android TV**<br><sub>Sideload it (e.g. with Downloader)</sub> | [![APK · Universal](https://img.shields.io/badge/-APK%20%C2%B7%20Universal-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://kcik-tv.xacnio.dev/download/android) |
 | **Windows**<br><sub>Windows 10 and 11</sub> | [![Setup · x64](https://img.shields.io/badge/-Setup%20%C2%B7%20x64-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTMgM2g4LjV2OC41SDN6TTEyLjUgM0gyMXY4LjVoLTguNXpNMyAxMi41aDguNVYyMUgzek0xMi41IDEyLjVIMjFWMjFoLTguNXoiLz48L3N2Zz4%3D&logoColor=white)](https://kcik-tv.xacnio.dev/download/windows-x64) [![Setup · ARM64](https://img.shields.io/badge/-Setup%20%C2%B7%20ARM64-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTMgM2g4LjV2OC41SDN6TTEyLjUgM0gyMXY4LjVoLTguNXpNMyAxMi41aDguNVYyMUgzek0xMi41IDEyLjVIMjFWMjFoLTguNXoiLz48L3N2Zz4%3D&logoColor=white)](https://kcik-tv.xacnio.dev/download/windows-arm64) |
 | **macOS**<br><sub>Apple silicon and Intel</sub> | [![dmg · Universal](https://img.shields.io/badge/-dmg%20%C2%B7%20Universal-1D1D1F?style=for-the-badge&logo=apple&logoColor=white)](https://kcik-tv.xacnio.dev/download/macos) |
 | **Ubuntu, Debian, Mint**<br><sub>.deb package</sub> | [![deb · x64](https://img.shields.io/badge/-deb%20%C2%B7%20x64-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://kcik-tv.xacnio.dev/download/linux-deb) [![deb · ARM64](https://img.shields.io/badge/-deb%20%C2%B7%20ARM64-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://kcik-tv.xacnio.dev/download/linux-deb-arm64) |
@@ -21,7 +21,10 @@ The apps share one Rust core for the Kick API, chat and sessions.
 | **Other Linux**<br><sub>tar.gz, run kciktv</sub> | [![tar.gz · x64](https://img.shields.io/badge/-tar.gz%20%C2%B7%20x64-333333?style=for-the-badge&logo=linux&logoColor=white)](https://kcik-tv.xacnio.dev/download/linux-tar) [![tar.gz · ARM64](https://img.shields.io/badge/-tar.gz%20%C2%B7%20ARM64-333333?style=for-the-badge&logo=linux&logoColor=white)](https://kcik-tv.xacnio.dev/download/linux-tar-arm64) |
 | **Chrome**<br><sub>The extension, for kick.com</sub> | [![Chrome extension](https://img.shields.io/badge/-Chrome%20extension-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://kcik-tv.xacnio.dev/download/extension) |
 
-Each button downloads the newest version. **Not sure which one?** Most PCs are **x64**; ARM64 is for ARM laptops
+Each button downloads the newest version. **Not sure which one?** Almost every phone of the last years is **ARM64**;
+ARMv7 is for old and low-end ones, and the Universal APK runs on every device at twice the size (emulators and x86
+Chromebooks: [x86_64](https://kcik-tv.xacnio.dev/download/android-x86_64), [x86](https://kcik-tv.xacnio.dev/download/android-x86)).
+The Android app updates itself with the file for your device. Most PCs are **x64**; ARM64 is for ARM laptops
 (Snapdragon on Windows, ARM boards on Linux). The Mac dmg runs on every Mac. Every version is on the
 [releases page](https://github.com/xacnio/kcik-tv-app/releases).
 

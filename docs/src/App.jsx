@@ -792,7 +792,18 @@ const formatDate = (dateStr) =>
 
 // Asset matchers. Desktop builds are KCIKTV_<version>_windows_<x64|arm64>_setup.exe,
 // KCIKTV_<version>_macos_universal.dmg and KCIKTV_<version>_linux_<arch>.<deb|rpm|tar.gz>.
+// Android releases have one APK per ABI, KCIKTV-<version>-<abi>.apk, and a universal one, KCIKTV-<version>.apk.
 const isApk = (a) => a.name.toLowerCase().endsWith('.apk');
+const ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'];
+const apkOf = (abi) => (a) => a.name.toLowerCase().endsWith(`-${abi}.apk`);
+const isUniversalApk = (a) => isApk(a) && !ABIS.some((abi) => apkOf(abi)(a));
+/** The chips under the Android card, after the ARM64 button. */
+const OTHER_APKS = [
+  { label: 'ARMv7', icon: AndroidLogo, match: apkOf('armeabi-v7a') },
+  { label: 'Universal · TV', icon: Television, match: isUniversalApk },
+  { label: 'x86_64', icon: AndroidLogo, match: apkOf('x86_64') },
+  { label: 'x86', icon: AndroidLogo, match: apkOf('x86') },
+];
 const desktopPackage = (suffix) => (a) => a.name.startsWith('KCIKTV_') && a.name.toLowerCase().endsWith(suffix);
 const isDesktop = desktopPackage('_windows_x64_setup.exe');
 /** The other systems' chips under the desktop card: one per package. */
@@ -856,7 +867,7 @@ const PLATFORMS = [
     label: 'Android',
     icon: AndroidLogo,
     ofApp: isAndroidTag,
-    match: isApk,
+    match: isUniversalApk,
     file: 'APK',
     none: 'No Android release yet.',
   },
@@ -1016,6 +1027,16 @@ const DownloadCard = ({ icon: Icon, name, req, found, loading, buttonLabel, fall
   </div>
 );
 
+const Chip = ({ icon: Icon, label, href, got }) => (
+  <a
+    href={href}
+    {...(got ? {} : { target: '_blank', rel: 'noreferrer' })}
+    className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors ${got ? 'bg-[var(--brand-soft)] text-brand hover:brightness-125' : 'bg-white/[0.05] text-soft hover:bg-white/[0.09] hover:text-white'}`}
+  >
+    <Icon size={13} weight="fill" /> {label}
+  </a>
+);
+
 const DownloadSection = () => {
   const [releases, setReleases] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1038,7 +1059,12 @@ const DownloadSection = () => {
       });
   }, []);
 
-  const android = findAsset(releases, isAndroidTag, isApk);
+  // The ARM64 APK of the newest Android release (most phones), or its universal one while it has no ABI APKs.
+  const androidUniversal = findAsset(releases, isAndroidTag, isUniversalApk);
+  const androidApk = (match) => androidUniversal?.release.assets.find(match);
+  const arm64 = androidApk(apkOf('arm64-v8a'));
+  const android = arm64 ? { release: androidUniversal.release, asset: arm64 } : androidUniversal;
+  const androidOther = arm64 ? OTHER_APKS.map((p) => ({ ...p, got: androidApk(p.match) })).filter((p) => p.got) : [];
   const desktop = findAsset(releases, isDesktopTag, isDesktop);
   const desktopOther = OTHER_PACKAGES.map((p) => ({ ...p, got: findAsset(releases, isDesktopTag, p.match) }));
   const extension = findAsset(releases, isExtensionTag, isExtension);
@@ -1064,10 +1090,23 @@ const DownloadSection = () => {
             req="Phone, tablet, TV · Android 6.0+"
             found={android}
             loading={loading}
-            buttonLabel="Download APK"
+            buttonLabel={arm64 ? 'Download APK · ARM64' : 'Download APK'}
             fallback="No APK found in the releases."
-            note="Allow installs from your browser or file manager when Android asks. Later updates install from inside the app."
-          />
+            note={
+              (arm64
+                ? 'Most phones are ARM64. For Android TV, or when you are not sure, take Universal: it runs on every device. '
+                : '') +
+              'Allow installs from your browser or file manager when Android asks. Later updates install from inside the app.'
+            }
+          >
+            {androidOther.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {androidOther.map(({ label, icon, got }) => (
+                  <Chip key={label} icon={icon} label={label} href={got.browser_download_url} got />
+                ))}
+              </div>
+            )}
+          </DownloadCard>
           <DownloadCard
             icon={Desktop}
             name="Desktop"
@@ -1082,19 +1121,15 @@ const DownloadSection = () => {
               {(desktopOther.some((p) => p.got)
                 ? desktopOther.filter((p) => p.got)
                 : DESKTOP_OS.filter((d) => d.os !== 'windows').map(({ os, name }) => ({ os, label: name, got: null }))
-              ).map(({ os, label, got }) => {
-                const Icon = DESKTOP_OS.find((d) => d.os === os).icon;
-                return (
-                  <a
-                    key={label}
-                    href={got ? got.asset.browser_download_url : RELEASES_URL}
-                    {...(got ? {} : { target: '_blank', rel: 'noreferrer' })}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors ${got ? 'bg-[var(--brand-soft)] text-brand hover:brightness-125' : 'bg-white/[0.05] text-soft hover:bg-white/[0.09] hover:text-white'}`}
-                  >
-                    <Icon size={13} weight="fill" /> {label}
-                  </a>
-                );
-              })}
+              ).map(({ os, label, got }) => (
+                <Chip
+                  key={label}
+                  icon={DESKTOP_OS.find((d) => d.os === os).icon}
+                  label={label}
+                  href={got ? got.asset.browser_download_url : RELEASES_URL}
+                  got={!!got}
+                />
+              ))}
             </div>
           </DownloadCard>
           <DownloadCard
