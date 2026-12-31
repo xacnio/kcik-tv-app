@@ -86,7 +86,7 @@ users, shown on kick.com and in the toolbar popup.
 Certify all three: not sold to third parties, not used or transferred for purposes unrelated to the
 single purpose, not used to determine creditworthiness or for lending.
 
-**Privacy policy URL:** https://xacnio.github.io/kcik-tv-app/#/privacy
+**Privacy policy URL:** https://xacnio.github.io/kcik-tv-app/privacy/
 
 ## Test instructions (for the reviewer)
 
