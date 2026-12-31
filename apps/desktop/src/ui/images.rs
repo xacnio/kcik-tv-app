@@ -441,9 +441,9 @@ fn report(cx: &App) -> String {
             )
         })
         .collect();
-    let (private_ws, commit) = process_memory();
+    let (own, second, second_name) = process_memory();
     format!(
-        "memory: process {private_ws} MB (commit {commit} MB); pictures {ready} ({small} shrunk; {loading} loading, {failed} failed, {broken} broken) {} MB bytes, {decoded} decoded ({moving} moving) {} MB; emote frames {} MB; biggest: {}",
+        "memory: process {own} MB ({second_name} {second} MB); pictures {ready} ({small} shrunk; {loading} loading, {failed} failed, {broken} broken) {} MB bytes, {decoded} decoded ({moving} moving) {} MB; emote frames {} MB; biggest: {}",
         bytes >> 20,
         decoded_bytes >> 20,
         crate::chat::chat_view::frames::total_bytes() >> 20,
@@ -451,8 +451,10 @@ fn report(cx: &App) -> String {
     )
 }
 
-/// The process's private working set and commit, in MB (what Task Manager shows, and what it reserved).
-fn process_memory() -> (usize, usize) {
+/// The process's memory in MB as the system's monitor shows it, then a second figure and its name. Windows: the
+/// private working set (Task Manager) and the commit. Linux: the private resident memory and all of it resident.
+/// macOS: the footprint (Activity Monitor) and the resident memory.
+fn process_memory() -> (usize, usize, &'static str) {
     #[cfg(windows)]
     // SAFETY: the counters struct is plain data sized for the call; the handle is the current process's.
     unsafe {
@@ -471,10 +473,31 @@ fn process_memory() -> (usize, usize) {
         )
         .is_ok()
         {
-            return (c.PrivateWorkingSetSize >> 20, c.PrivateUsage >> 20);
+            return (c.PrivateWorkingSetSize >> 20, c.PrivateUsage >> 20, "commit");
         }
     }
-    (0, 0)
+    #[cfg(target_os = "linux")]
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        // Lines like `RssAnon:   123456 kB`.
+        let field = |name: &str| {
+            status
+                .lines()
+                .find_map(|l| l.strip_prefix(name)?.strip_prefix(':'))
+                .and_then(|v| v.trim().strip_suffix("kB")?.trim().parse::<usize>().ok())
+                .unwrap_or(0)
+        };
+        return (field("RssAnon") >> 10, field("VmRSS") >> 10, "resident");
+    }
+    #[cfg(target_os = "macos")]
+    // SAFETY: the buffer is a zeroed rusage_info_v2, the struct the V2 flavor fills; the pid is our own.
+    unsafe {
+        let mut info = std::mem::MaybeUninit::<libc::rusage_info_v2>::zeroed();
+        if libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V2, info.as_mut_ptr().cast()) == 0 {
+            let info = info.assume_init();
+            return ((info.ri_phys_footprint >> 20) as usize, (info.ri_resident_size >> 20) as usize, "resident");
+        }
+    }
+    (0, 0, "commit")
 }
 
 /// A decoded picture not drawn for this long releases its frames and textures (re-decoded from its bytes).

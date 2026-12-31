@@ -77,6 +77,8 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSError"] }
 objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
+# The process's memory footprint for the memory log.
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 # Per-monitor DPI awareness and common controls v6, from GPUI's own manifest.
