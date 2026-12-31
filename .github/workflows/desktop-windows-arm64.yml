@@ -64,6 +64,9 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ inputs.tag }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: desktop-windows-arm64
@@ -79,3 +82,11 @@ jobs:
           cat SHA256SUMS.txt
           gh release upload "$TAG" "$setup" SHA256SUMS.txt --clobber
           echo "Added $setup to $TAG" >> "$GITHUB_STEP_SUMMARY"
+      - name: Its download button
+        run: |
+          gh release view "$TAG" --json body --jq .body > body.md
+          if grep -q '<!-- downloads -->' body.md; then
+            gh release view "$TAG" --json assets --jq '.assets[].name' \
+              | python3 scripts/desktop_notes.py downloads body.md "${TAG#desktop-v}" "$TAG"
+            gh release edit "$TAG" --notes-file body.md
+          fi
