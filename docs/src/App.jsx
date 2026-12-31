@@ -177,14 +177,6 @@ const Navbar = ({ page }) => {
               {l.label}
             </a>
           ))}
-          <a
-            href={PRIVACY_URL}
-            className={`rounded-full px-3.5 py-1.5 text-sm transition-colors ${
-              page === 'privacy' ? 'bg-white/[0.09] text-white' : 'text-muted hover:text-white'
-            }`}
-          >
-            Privacy
-          </a>
         </nav>
 
         <div className="flex items-center gap-1.5">
@@ -213,7 +205,7 @@ const Navbar = ({ page }) => {
 
       {open && (
         <nav className="float mx-auto mt-2 max-w-5xl rounded-[22px] p-2 md:hidden" aria-label="Sections">
-          {[...NAV_LINKS, { href: PRIVACY_URL, label: 'Privacy' }, { href: TERMS_URL, label: 'Terms' }, { href: GITHUB_REPO, label: 'GitHub', external: true }].map((l) => (
+          {[...NAV_LINKS, { href: GITHUB_REPO, label: 'GitHub', external: true }].map((l) => (
             <a
               key={l.href}
               href={l.href}
