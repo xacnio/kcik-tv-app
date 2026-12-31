@@ -1175,12 +1175,13 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Login Panel (Overlay for login form) -->
+    <!-- Sign-in page: the QR code and its code first, email sign-in next to it. -->
     <FrameLayout
         android:id="@+id/loginPanel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@color/black"
+        android:elevation="25dp"
         android:visibility="gone"
         android:clickable="true"
         android:focusable="true">
@@ -1192,236 +1193,39 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
-            <!-- Manual Login Section -->
+            <!-- QR sign-in -->
             <LinearLayout
-                android:layout_width="400dp"
+                android:layout_width="420dp"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:background="@drawable/login_panel_background"
-                android:padding="32dp"
-                android:elevation="25dp">
-
-                <!-- Logo and Title -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:layout_marginBottom="24dp">
-
-                    <ImageView
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:src="@drawable/ic_app_logo" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/manual_login"
-                        android:textColor="@color/brand_green"
-                        android:textSize="24sp"
-                        android:textStyle="bold"
-                        android:layout_marginStart="16dp" />
-                </LinearLayout>
-
-                <!-- Username/Email Field -->
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/email"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
-                    android:layout_marginBottom="8dp" />
-
-                <EditText
-                    android:id="@+id/loginEmailInput"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:background="@drawable/input_background"
-                    android:hint="@string/email_hint"
-                    android:textColor="@color/text_primary"
-                    android:textColorHint="@color/text_tertiary"
-                    android:textSize="14sp"
-                    android:paddingHorizontal="16dp"
-                    android:inputType="textEmailAddress"
-                    android:imeOptions="actionNext"
-                    android:nextFocusDown="@id/loginPasswordInput"
-                    android:focusable="true"
-                    android:focusableInTouchMode="true" />
-
-                <!-- Password Field -->
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/password"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
-                    android:layout_marginTop="16dp"
-                    android:layout_marginBottom="8dp" />
-
-                <RelativeLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content">
-                    <EditText
-                        android:id="@+id/loginPasswordInput"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:background="@drawable/input_background"
-                        android:textColor="@color/text_primary"
-                        android:textColorHint="@color/text_tertiary"
-                        android:textSize="14sp"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="48dp"
-                        android:inputType="textPassword"
-                        android:imeOptions="actionDone"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true" />
-
-                    <ImageView
-                        android:id="@+id/btnTogglePassword"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"
-                        android:padding="14dp"
-                        android:src="@drawable/ic_eye_off"
-                        android:background="?android:attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@string/show_password"
-                        android:focusable="true"
-                        android:clickable="true"
-                        android:tint="@color/text_secondary" />
-                </RelativeLayout>
-
-                <!-- OTP Field (Hidden by default) -->
-                <LinearLayout
-                    android:id="@+id/loginOtpContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/otp_code"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="12sp"
-                        android:layout_marginTop="16dp"
-                        android:layout_marginBottom="8dp" />
-
-                    <EditText
-                        android:id="@+id/loginOtpInput"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:background="@drawable/input_background"
-                        android:hint="@string/otp_hint"
-                        android:textColor="@color/text_primary"
-                        android:textColorHint="@color/text_tertiary"
-                        android:textSize="14sp"
-                        android:paddingHorizontal="16dp"
-                        android:inputType="number"
-                        android:maxLength="6"
-                        android:imeOptions="actionDone"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true" />
-                </LinearLayout>
-
-                <!-- Error Message -->
-                <TextView
-                    android:id="@+id/loginErrorText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/live_red"
-                    android:textSize="12sp"
-                    android:visibility="gone"
-                    android:layout_marginTop="12dp" />
-
-                <!-- Login Button -->
-                <LinearLayout
-                    android:id="@+id/loginSubmitBtn"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:background="@drawable/button_primary_background"
-                    android:gravity="center"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="24dp"
-                    android:focusable="true"
-                    android:clickable="true">
-
-                    <ProgressBar
-                        android:id="@+id/loginLoadingSpinner"
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:indeterminateTint="@color/black"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/loginSubmitText"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/login_action"
-                        android:textColor="@color/black"
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="0.05" />
-                </LinearLayout>
-
-                <!-- Cancel Button -->
-                <TextView
-                    android:id="@+id/loginCancelBtn"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/cancel"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="14sp"
-                    android:gravity="center"
-                    android:layout_marginTop="16dp"
-                    android:padding="12dp"
-                    android:focusable="true"
-                    android:clickable="true" />
-            </LinearLayout>
-
-            <!-- Divider -->
-            <View
-                android:layout_width="1dp"
-                android:layout_height="300dp"
-                android:background="#33FFFFFF"
-                android:layout_marginHorizontal="64dp" />
-
-            <!-- QR Login Section -->
-            <LinearLayout
-                android:layout_width="320dp"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:gravity="center">
+                android:orientation="vertical">
 
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/qr_login_title"
-                    android:textColor="@color/brand_green"
-                    android:textSize="24sp"
-                    android:textStyle="bold"
-                    android:layout_marginBottom="16dp" />
+                    style="@style/TvCinemaName"
+                    android:textSize="30sp"
+                    android:text="@string/qr_login_title" />
 
-                <!-- Instructions -->
                 <TextView
                     android:id="@+id/qrLoginInstructions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
                     android:text="@string/qr_login_instructions"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="14sp"
-                    android:layout_marginBottom="24dp"
-                    android:gravity="center"
-                    android:lineSpacingExtra="4dp" />
+                    android:textColor="#B3FFFFFF"
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="3dp" />
 
-                <!-- QR Image -->
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="22dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
                 <FrameLayout
-                    android:layout_width="220dp"
-                    android:layout_height="220dp"
-                    android:background="@drawable/sidebar_background"
-                    android:padding="8dp">
+                    android:layout_width="200dp"
+                    android:layout_height="200dp"
+                    android:background="@drawable/tv_qr_card"
+                    android:padding="10dp">
 
                     <ImageView
                         android:id="@+id/loginQrImage"
@@ -1434,33 +1238,198 @@
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:layout_gravity="center"
-                        android:indeterminateTint="@color/brand_green" />
+                        android:indeterminateTint="@color/black" />
                 </FrameLayout>
 
-                <!-- Large Code -->
-                <TextView
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="CODE"
-                    android:textColor="@color/text_tertiary"
-                    android:textSize="12sp"
-                    android:layout_marginTop="24dp"
-                    android:textAllCaps="true"
-                    android:letterSpacing="0.1" />
+                    android:layout_marginStart="28dp"
+                    android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/tvLoginCode"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    tools:text="123 456"
-                    android:textColor="@color/brand_green"
-                    android:textSize="42sp"
-                    android:textStyle="bold"
-                    android:fontFamily="monospace"
-                    android:letterSpacing="0.1"
-                    android:layout_marginTop="4dp" />
+                    <TextView
+                        style="@style/TvCinemaKicker"
+                        android:textColor="#8DFFFFFF"
+                        android:text="CODE" />
+
+                    <TextView
+                        android:id="@+id/tvLoginCode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="#FFFFFF"
+                        android:textSize="34sp"
+                        android:textStyle="bold"
+                        android:fontFamily="monospace"
+                        tools:text="123 456" />
+                </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
 
+            <View
+                android:layout_width="1dp"
+                android:layout_height="340dp"
+                android:layout_marginHorizontal="48dp"
+                android:background="#1FFFFFFF" />
+
+            <!-- Email sign-in -->
+            <LinearLayout
+                android:layout_width="360dp"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/TvCinemaName"
+                    android:layout_marginBottom="18dp"
+                    android:textSize="26sp"
+                    android:text="@string/manual_login" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:text="@string/email"
+                    android:textColor="#8DFFFFFF"
+                    android:textSize="13sp" />
+
+                <EditText
+                    android:id="@+id/loginEmailInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:background="@drawable/tv_input_bg"
+                    android:hint="@string/email_hint"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#59FFFFFF"
+                    android:textSize="16sp"
+                    android:paddingHorizontal="16dp"
+                    android:inputType="textEmailAddress"
+                    android:imeOptions="actionNext"
+                    android:nextFocusDown="@id/loginPasswordInput"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="8dp"
+                    android:text="@string/password"
+                    android:textColor="#8DFFFFFF"
+                    android:textSize="13sp" />
+
+                <RelativeLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <EditText
+                        android:id="@+id/loginPasswordInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:background="@drawable/tv_input_bg"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#59FFFFFF"
+                        android:textSize="16sp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="52dp"
+                        android:inputType="textPassword"
+                        android:imeOptions="actionDone"
+                        android:focusable="true"
+                        android:focusableInTouchMode="true" />
+
+                    <ImageView
+                        android:id="@+id/btnTogglePassword"
+                        android:layout_width="52dp"
+                        android:layout_height="52dp"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:padding="15dp"
+                        android:src="@drawable/ic_eye_off"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/show_password"
+                        android:focusable="true"
+                        android:clickable="true"
+                        android:tint="#B3FFFFFF" />
+                </RelativeLayout>
+
+                <LinearLayout
+                    android:id="@+id/loginOtpContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:layout_marginBottom="8dp"
+                        android:text="@string/otp_code"
+                        android:textColor="#8DFFFFFF"
+                        android:textSize="13sp" />
+
+                    <EditText
+                        android:id="@+id/loginOtpInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:background="@drawable/tv_input_bg"
+                        android:hint="@string/otp_hint"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#59FFFFFF"
+                        android:textSize="16sp"
+                        android:paddingHorizontal="16dp"
+                        android:inputType="number"
+                        android:maxLength="6"
+                        android:imeOptions="actionDone"
+                        android:focusable="true"
+                        android:focusableInTouchMode="true" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/loginErrorText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:textColor="@color/live_red"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/loginSubmitBtn"
+                    style="@style/TvPill"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="24dp"
+                    android:layout_marginEnd="0dp"
+                    android:focusableInTouchMode="false"
+                    android:gravity="center">
+
+                    <ProgressBar
+                        android:id="@+id/loginLoadingSpinner"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:indeterminateTint="#808080"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/loginSubmitText"
+                        style="@style/TvPillText"
+                        android:text="@string/login_action" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/loginCancelBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/tv_tab_bg"
+                    android:gravity="center"
+                    android:text="@string/cancel"
+                    android:textColor="@color/tv_tab_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:focusable="true"
+                    android:clickable="true" />
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 
