@@ -1,0 +1,271 @@
+name: Desktop release
+
+# Manual run (Actions > Desktop release > Run workflow). The version is the workspace's, in the root Cargo.toml;
+# the tag is desktop-v<version>. Bump it first (chore(desktop): bump version to X).
+#
+#   Windows  KCIKTV_<v>_windows_x64_setup.exe   the Inno Setup installer (scripts/build-desktop.ps1)
+#   macOS    KCIKTV_<v>_macos_universal.dmg     Apple silicon and Intel (scripts/macos-app.sh, macos-dmg.sh)
+#   Linux    KCIKTV_<v>_linux_amd64.deb, _x86_64.rpm, _x86_64.tar.gz   (scripts/linux-package.sh)
+#
+# The run makes a draft release with notes from the desktop commits since the previous desktop tag: edit them,
+# then publish. Publishing starts the site's build, which serves updates/desktop.json (what the app checks for
+# updates) and points the download links at the release. The app checks a download against the sha256 digest
+# GitHub lists for it.
+#
+# Nothing here is cached: what ships is built from scratch. The job that holds the Apple keys builds nothing.
+#
+# Secrets (all optional):
+#   KCIKTV_GA_ID, KCIKTV_GA_SECRET                          anonymous usage counts (none without them)
+#   MACOS_CERTIFICATE_BASE64, MACOS_CERTIFICATE_PASSWORD    the Developer ID Application certificate (.p12)
+#   APPLE_API_KEY_BASE64, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID    the App Store Connect key that notarizes;
+#     without them the Mac app is signed ad hoc and macOS asks before its first start
+
+on:
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: Build for macOS too
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The version in Cargo.toml is '$version', not three numbers."; exit 1
+          fi
+          tag="desktop-v$version"
+          if gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null | grep -q false; then
+            echo "::error::$tag is already published: bump the version first."; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Releasing $tag" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake nasm clang libclang-dev pkg-config \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev \
+            libfontconfig-dev libfreetype-dev libvulkan-dev libasound2-dev libssl-dev libzstd-dev libva-dev
+          echo "LIBCLANG_PATH=$(ls -d /usr/lib/llvm-*/lib | sort -V | tail -1)" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        run: cargo test --locked -p kciktv-desktop -p kciktv-core -p kciktv-hls
+
+  windows:
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      # bindgen (btls-sys, the TLS under the core's HTTP client) takes the runner's LLVM.
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
+      KCIKTV_GA_ID: ${{ secrets.KCIKTV_GA_ID }}
+      KCIKTV_GA_SECRET: ${{ secrets.KCIKTV_GA_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      # 6.6 or later: the wizard's dark style and background pictures.
+      - name: Inno Setup
+        run: choco upgrade innosetup -y --no-progress
+      - name: Package
+        run: ./scripts/build-desktop.ps1 -Arch x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: artifacts/KCIKTV_*_windows_x64_setup.exe
+          if-no-files-found: error
+
+  linux:
+    needs: prepare
+    # 22.04: glibc 2.35, so the build runs on older distributions too.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      KCIKTV_GA_ID: ${{ secrets.KCIKTV_GA_ID }}
+      KCIKTV_GA_SECRET: ${{ secrets.KCIKTV_GA_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake nasm clang libclang-dev pkg-config \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev \
+            libfontconfig-dev libfreetype-dev libvulkan-dev libasound2-dev libssl-dev libzstd-dev libva-dev \
+            dpkg-dev rpm
+          echo "LIBCLANG_PATH=$(ls -d /usr/lib/llvm-*/lib | sort -V | tail -1)" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Package
+        run: |
+          bash scripts/linux-package.sh
+          # The script skips a package whose tool is missing: here every one has to be there.
+          for f in linux_amd64.deb linux_x86_64.rpm linux_x86_64.tar.gz; do
+            ls artifacts/KCIKTV_*_"$f" > /dev/null || { echo "::error::No $f package."; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux
+          path: |
+            artifacts/KCIKTV_*_linux_*.deb
+            artifacts/KCIKTV_*_linux_*.rpm
+            artifacts/KCIKTV_*_linux_*.tar.gz
+          if-no-files-found: error
+
+  macos:
+    needs: prepare
+    if: inputs.macos
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      KCIKTV_GA_ID: ${{ secrets.KCIKTV_GA_ID }}
+      KCIKTV_GA_SECRET: ${{ secrets.KCIKTV_GA_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Package
+        run: |
+          bash scripts/macos-app.sh universal
+          lipo -archs target/dist/KCIKTV.app/Contents/MacOS/kciktv
+          tar -czf target/dist/kciktv-app.tar.gz -C target/dist KCIKTV.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-macos
+          path: target/dist/kciktv-app.tar.gz
+          if-no-files-found: error
+
+  # Signs the app with the Developer ID certificate and has Apple notarize it, once they are in the secrets.
+  macos-dmg:
+    needs: [prepare, macos]
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-macos
+          path: unsigned
+      - name: Sign and pack
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p target/dist
+          tar -xzf unsigned/kciktv-app.tar.gz -C target/dist
+          bash scripts/macos-dmg.sh target/dist/KCIKTV.app "target/dist/KCIKTV_${VERSION}_macos_universal.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos
+          path: target/dist/KCIKTV_*_macos_universal.dmg
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, test, windows, linux, macos-dmg]
+    # macOS may be left out (the run's input); anything that ran has to have passed.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          pattern: desktop-*
+          merge-multiple: true
+      - name: Checksums and notes
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          (cd files && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          prev="$(git describe --tags --abbrev=0 --match 'desktop-v[0-9]*' 2>/dev/null || true)"
+          {
+            echo "## KCIKTV Desktop $VERSION"
+            echo
+            if [ -n "$prev" ]; then
+              echo "### Changes since ${prev#desktop-v}"
+              git log --pretty=format:'- %s' "$prev"..HEAD -- apps/desktop crates vendor Cargo.toml Cargo.lock
+              echo
+            else
+              echo "The first desktop release, for Windows, macOS and Linux."
+            fi
+            echo
+            echo "### Install"
+            echo "- **Windows:** run \`KCIKTV_${VERSION}_windows_x64_setup.exe\` (no admin rights needed)."
+            echo "- **macOS:** open the dmg and drag KCIKTV to Applications."
+            echo "- **Linux:** the \`.deb\` (Debian, Ubuntu), the \`.rpm\` (Fedora, openSUSE) or the \`.tar.gz\`."
+            echo
+            echo "KCIKTV is not affiliated with Kick. Use it at your own risk."
+          } > notes.md
+          cat notes.md
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          # A draft of an earlier run of this version goes (prepare refused a published one).
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" files/* --draft --target "$GITHUB_SHA" \
+            --title "KCIKTV Desktop $VERSION" --notes-file notes.md
+          echo "Draft: https://github.com/$GITHUB_REPOSITORY/releases (check the notes, then publish)" >> "$GITHUB_STEP_SUMMARY"
+
+  # Old Android builds take the newest release as their update: this one carries the newest APK too.
+  bridge:
+    needs: [prepare, release]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/android-bridge.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}

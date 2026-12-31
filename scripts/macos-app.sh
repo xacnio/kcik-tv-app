@@ -14,15 +14,15 @@ if [ "$profile" = "universal" ]; then
     out="target/universal-apple-darwin/release"
     mkdir -p "$out"
     for target in aarch64-apple-darwin x86_64-apple-darwin; do
-        cargo build --release --target "$target" -p kciktv-desktop
+        cargo build --release --locked --target "$target" -p kciktv-desktop
     done
     lipo -create -output "$out/kciktv" \
         target/aarch64-apple-darwin/release/kciktv target/x86_64-apple-darwin/release/kciktv
 elif [ "$profile" = "release" ]; then
-    cargo build --release -p kciktv-desktop
+    cargo build --release --locked -p kciktv-desktop
     out="target/release"
 else
-    cargo build -p kciktv-desktop
+    cargo build --locked -p kciktv-desktop
     out="target/debug"
 fi
 

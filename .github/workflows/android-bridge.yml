@@ -7,8 +7,8 @@ name: Android bridge APK
 # updater go by the tag, so they ignore this APK.
 #
 # Runs when such a release is created (drafts too: create it as a draft, then publish, so it never goes out without
-# the APK) or published. A release made by a workflow with GITHUB_TOKEN starts no other workflow: run this one by
-# hand then (Actions > Android bridge APK > Run workflow, with the tag).
+# the APK) or published. A release made by a workflow with GITHUB_TOKEN starts no other workflow: that workflow calls
+# this one (desktop-release.yml does), or run it by hand (Actions > Android bridge APK > Run workflow, with the tag).
 
 on:
   release:
@@ -17,6 +17,12 @@ on:
     inputs:
       tag:
         description: 'A desktop-v… or extension-v… release tag'
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        description: 'A desktop-v… or extension-v… release tag'
+        type: string
         required: true
 
 permissions:
