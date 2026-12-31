@@ -93,3 +93,5 @@ Thumbs.db
 /artifacts/
 # Machine-local cargo settings (libclang path)
 /.cargo/config.toml
+
+__pycache__/

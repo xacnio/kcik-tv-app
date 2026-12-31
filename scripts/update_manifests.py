@@ -23,6 +23,7 @@ import datetime
 import json
 import os
 import pathlib
+import re
 import sys
 import urllib.request
 
@@ -60,12 +61,17 @@ def fetch_releases(repo):
     return releases
 
 
+# A release's download buttons (scripts/desktop_notes.py, android_notes.py): the apps download by themselves, and
+# the Android update dialog of 3.0.1 and older shows the notes as plain text.
+DOWNLOADS_PART = re.compile(r'\n*<!-- downloads -->.*?<!-- /downloads -->\n*', re.S)
+
+
 def slim(release):
     """The fields the apps read. Text fields are never null: the Android parser has no nullable ones."""
     return {
         'tag_name': release['tag_name'],
         'name': release.get('name') or release['tag_name'],
-        'body': release.get('body') or '',
+        'body': DOWNLOADS_PART.sub('\n\n', release.get('body') or '').strip(),
         'html_url': release.get('html_url') or '',
         'prerelease': bool(release.get('prerelease')),
         'draft': False,
@@ -82,12 +88,25 @@ def slim(release):
     }
 
 
+# The ABIs an Android release has an APK of, next to the universal one: KCIKTV-<version>-<abi>.apk.
+ABIS = ('arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86')
+
+
+def is_universal_apk(name):
+    name = name.lower()
+    return name.endswith('.apk') and not any(name.endswith(f'-{abi}.apk') for abi in ABIS)
+
+
 def build(releases, now):
     out = {app: [] for app in APPS}
     for r in releases:
         app = app_of(r.get('tag_name'))
         if app and not r.get('draft') and r.get('published_at'):
-            out[app].append(slim(r))
+            release = slim(r)
+            if app == 'android':
+                # Updaters up to 3.0.1 take a release's first APK: the universal one goes first.
+                release['assets'].sort(key=lambda a: not is_universal_apk(a['name']))
+            out[app].append(release)
     return {
         app: {
             'schema': 1,
@@ -99,9 +118,14 @@ def build(releases, now):
     }
 
 
-# The download pages: name → (app, the file's end).
+# The download pages: name → (app, the file's end, or a test of its name). The universal APK is the Android page;
+# an ABI's page sends to the universal APK while no release has that ABI's APK.
 DOWNLOADS = {
-    'android': ('android', '.apk'),
+    'android': ('android', is_universal_apk),
+    'android-arm64': ('android', '-arm64-v8a.apk'),
+    'android-armv7': ('android', '-armeabi-v7a.apk'),
+    'android-x86_64': ('android', '-x86_64.apk'),
+    'android-x86': ('android', '-x86.apk'),
     'windows-x64': ('desktop', '_windows_x64_setup.exe'),
     'windows-arm64': ('desktop', '_windows_arm64_setup.exe'),
     'macos': ('desktop', '_macos_universal.dmg'),
@@ -127,10 +151,14 @@ def write_downloads(manifests, out):
     """One page per download, pointing at that file of the app's newest release that has it."""
     import html
     for page, (app, end) in DOWNLOADS.items():
-        found = next(
-            (a for r in manifests[app]['releases'] for a in r['assets'] if a['name'].lower().endswith(end)),
-            None,
-        )
+        test = end if callable(end) else lambda name, end=end: name.lower().endswith(end)
+        releases = manifests[app]['releases']
+        if page.startswith('android-'):
+            # Only the newest Android release: an ABI's APK of an older one would be an older version.
+            releases = [r for r in releases if any(is_universal_apk(a['name']) for a in r['assets'])][:1]
+        found = next((a for r in releases for a in r['assets'] if test(a['name'])), None)
+        if not found and page.startswith('android-'):
+            found = next((a for r in releases for a in r['assets'] if is_universal_apk(a['name'])), None)
         url = found['browser_download_url'] if found else FALLBACK
         name = found['name'] if found else 'the download page'
         target = out / page

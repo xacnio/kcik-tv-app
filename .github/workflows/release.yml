@@ -136,9 +136,6 @@ jobs:
           keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
           keyPassword: ${{ secrets.KEY_PASSWORD }}
 
-      - name: Rename APK
-        run: mv ${{ steps.sign_app.outputs.signedReleaseFile }} android/app/build/outputs/apk/release/KCIKTV-release.apk
-
       - name: Extract Version Name
         id: version
         run: |
@@ -146,9 +143,35 @@ jobs:
           SHORT_SHA=$(git rev-parse --short HEAD)
           VERSION="${VERSION_BASE}-${SHORT_SHA}"
 
+          echo "VERSION_BASE=$VERSION_BASE" >> $GITHUB_ENV
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "tag=v$VERSION" >> $GITHUB_OUTPUT
 
+      # One APK per ABI, KCIKTV-<version>-<abi>.apk, and the universal one, KCIKTV-<version>.apk.
+      - name: Name the APKs
+        env:
+          SIGNED: ${{ steps.sign_app.outputs.signedReleaseFiles }}
+        run: |
+          mkdir -p dist
+          IFS=':' read -ra FILES <<< "$SIGNED"
+          for f in "${FILES[@]}"; do
+            name=$(basename "$f")
+            abi=""
+            for a in arm64-v8a armeabi-v7a x86_64 x86; do
+              case "$name" in *"-$a-"*) abi="$a"; break ;; esac
+            done
+            if [ -n "$abi" ]; then
+              mv "$f" "dist/KCIKTV-$VERSION-$abi.apk"
+            else
+              [ -e "dist/KCIKTV-$VERSION.apk" ] && { echo "Two universal APKs: $name"; exit 1; }
+              mv "$f" "dist/KCIKTV-$VERSION.apk"
+            fi
+          done
+          [ -e "dist/KCIKTV-$VERSION.apk" ] || { echo "No universal APK"; exit 1; }
+          ls -la dist
+
+      - name: Release notes
+        run: |
           # Android tags only (v…): the desktop app and the extension release under desktop-v… and extension-v….
           PREV_TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo "")
           if [ -n "$PREV_TAG" ]; then
@@ -158,13 +181,17 @@ jobs:
           fi
 
           # On top, what changed for the user: android/release-notes.md, when its first line names this version
-          # ("## KCIKTV 3.0.1"), so last release's notes never go out again. The commits go under it, folded.
+          # ("## KCIKTV 3.0.1"), so last release's notes never go out again. Then the download buttons, and the
+          # commits under them, folded.
           NOTES=android/release-notes.md
           {
             if [ -s "$NOTES" ] && head -n 1 "$NOTES" | grep -qF "$VERSION_BASE"; then
               cat "$NOTES"
-              printf '\n---\n\n'
+              echo
             fi
+            for f in dist/*.apk; do echo "$(basename "$f") $(stat -c %s "$f")"; done \
+              | python3 scripts/android_notes.py "$VERSION" "v$VERSION"
+            printf '\n---\n\n'
             echo '<details>'
             echo "<summary>All changes${PREV_TAG:+ since ${PREV_TAG#v}}</summary>"
             echo
@@ -172,10 +199,10 @@ jobs:
             echo
             echo '</details>'
           } > release-body.md
-        
-      - name: Rename file to version
-        run: mv android/app/build/outputs/apk/release/KCIKTV-release.apk android/app/build/outputs/apk/release/KCIKTV-${{ env.VERSION }}.apk
+          cat release-body.md
 
+      # Only the universal APK at first: updaters up to 3.0.1 take a release's first APK, and that must be the one
+      # that runs on every device. The ABIs' APKs come after it.
       - name: Create Release
         id: create_release
         uses: softprops/action-gh-release@v2
@@ -187,12 +214,17 @@ jobs:
           draft: false
           # One update channel: every release is for everyone, never a pre-release.
           prerelease: false
-          files: android/app/build/outputs/apk/release/KCIKTV-${{ env.VERSION }}.apk
+          files: dist/KCIKTV-${{ env.VERSION }}.apk
           body_path: release-body.md
           generate_release_notes: true
+
+      - name: Upload the ABIs' APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v$VERSION" dist/KCIKTV-"$VERSION"-*.apk --repo "$GITHUB_REPOSITORY"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: KCIKTV-v${{ env.VERSION }}
-          path: android/app/build/outputs/apk/release/KCIKTV-${{ env.VERSION }}.apk
+          path: dist/*.apk
