@@ -1,10 +1,33 @@
 # KCIKTV
 
+<p align="center"><img src="docs/public/og.png" alt="KCIKTV: unofficial Kick client for Android, desktop and Chrome" width="760"></p>
+
 An unofficial Kick.com client for **Windows**, **macOS**, **Linux**, **Android** (phone, tablet) and **Android TV**, plus a Chrome extension.
 The apps share one Rust core for the Kick API, chat and sessions.
 
 [![Build and Release](https://github.com/xacnio/kcik-tv-app/actions/workflows/release.yml/badge.svg)](https://github.com/xacnio/kcik-tv-app/actions/workflows/release.yml)
 [![Website](https://img.shields.io/badge/Website-KCIKTV-53FC18)](https://kcik-tv.xacnio.dev/)
+
+## Download
+
+| Platform | Download |
+| :-- | :-- |
+| **Android**<br><sub>Phones and tablets, Android 6.0 or later</sub> | [![APK](https://img.shields.io/badge/-APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://kcik-tv.xacnio.dev/download/android) |
+| **Android TV**<br><sub>The same APK: sideload it (e.g. with Downloader)</sub> | [![APK · TV](https://img.shields.io/badge/-APK%20%C2%B7%20TV-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://kcik-tv.xacnio.dev/download/android) |
+| **Windows**<br><sub>Windows 10 and 11</sub> | [![Setup · x64](https://img.shields.io/badge/-Setup%20%C2%B7%20x64-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTMgM2g4LjV2OC41SDN6TTEyLjUgM0gyMXY4LjVoLTguNXpNMyAxMi41aDguNVYyMUgzek0xMi41IDEyLjVIMjFWMjFoLTguNXoiLz48L3N2Zz4%3D&logoColor=white)](https://kcik-tv.xacnio.dev/download/windows-x64) [![Setup · ARM64](https://img.shields.io/badge/-Setup%20%C2%B7%20ARM64-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTMgM2g4LjV2OC41SDN6TTEyLjUgM0gyMXY4LjVoLTguNXpNMyAxMi41aDguNVYyMUgzek0xMi41IDEyLjVIMjFWMjFoLTguNXoiLz48L3N2Zz4%3D&logoColor=white)](https://kcik-tv.xacnio.dev/download/windows-arm64) |
+| **macOS**<br><sub>Apple silicon and Intel</sub> | [![dmg · Universal](https://img.shields.io/badge/-dmg%20%C2%B7%20Universal-1D1D1F?style=for-the-badge&logo=apple&logoColor=white)](https://kcik-tv.xacnio.dev/download/macos) |
+| **Ubuntu, Debian, Mint**<br><sub>.deb package</sub> | [![deb · x64](https://img.shields.io/badge/-deb%20%C2%B7%20x64-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://kcik-tv.xacnio.dev/download/linux-deb) [![deb · ARM64](https://img.shields.io/badge/-deb%20%C2%B7%20ARM64-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://kcik-tv.xacnio.dev/download/linux-deb-arm64) |
+| **Fedora, openSUSE**<br><sub>.rpm package</sub> | [![rpm · x64](https://img.shields.io/badge/-rpm%20%C2%B7%20x64-51A2DA?style=for-the-badge&logo=fedora&logoColor=white)](https://kcik-tv.xacnio.dev/download/linux-rpm) [![rpm · ARM64](https://img.shields.io/badge/-rpm%20%C2%B7%20ARM64-51A2DA?style=for-the-badge&logo=fedora&logoColor=white)](https://kcik-tv.xacnio.dev/download/linux-rpm-arm64) |
+| **Other Linux**<br><sub>tar.gz, run kciktv</sub> | [![tar.gz · x64](https://img.shields.io/badge/-tar.gz%20%C2%B7%20x64-333333?style=for-the-badge&logo=linux&logoColor=white)](https://kcik-tv.xacnio.dev/download/linux-tar) [![tar.gz · ARM64](https://img.shields.io/badge/-tar.gz%20%C2%B7%20ARM64-333333?style=for-the-badge&logo=linux&logoColor=white)](https://kcik-tv.xacnio.dev/download/linux-tar-arm64) |
+| **Chrome**<br><sub>The extension, for kick.com</sub> | [![Chrome extension](https://img.shields.io/badge/-Chrome%20extension-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://kcik-tv.xacnio.dev/download/extension) |
+
+Each button downloads the newest version. **Not sure which one?** Most PCs are **x64**; ARM64 is for ARM laptops
+(Snapdragon on Windows, ARM boards on Linux). The Mac dmg runs on every Mac. Every version is on the
+[releases page](https://github.com/xacnio/kcik-tv-app/releases).
+
+| Desktop | Android | Android: watching |
+| :-: | :-: | :-: |
+| <img src="docs/public/shots/desktop-watch.webp" alt="The desktop app playing a stream" width="420"> | <img src="docs/public/shots/android-home.webp" alt="The Android app's home page" width="200"> | <img src="docs/public/shots/android-watch.webp" alt="The Android app playing a stream with chat" width="200"> |
 
 ## Disclaimer
 
@@ -12,7 +35,7 @@ KCIKTV is an independent project. It is **not affiliated with, authorized by or 
 
 The app hosts no content. It is a client for endpoints that anyone can reach. It comes "as is", without warranty. You are responsible for following each platform's Terms of Service.
 
-Features, screenshots and downloads are on **[kcik-tv.xacnio.dev](https://kcik-tv.xacnio.dev/)**.
+Features and screenshots are on **[kcik-tv.xacnio.dev](https://kcik-tv.xacnio.dev/)**.
 
 ## Apps
 

@@ -60,7 +60,7 @@ jobs:
         # Fails the deploy rather than serve the site without them; the apps then keep the last deployed ones.
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/update_manifests.py docs/dist/updates
+        run: python3 scripts/update_manifests.py docs/dist/updates --downloads docs/dist/download
 
       - name: Copy Root Docs Assets
         run: |

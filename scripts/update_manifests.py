@@ -9,7 +9,11 @@ API that the apps already read, so the same parsers work on both:
 The landing page workflow runs this when it deploys, so the files are served next to the site:
 https://kcik-tv.xacnio.dev/updates/android.json
 
-    python scripts/update_manifests.py OUT_DIR [--repo owner/name]
+    python scripts/update_manifests.py OUT_DIR [--repo owner/name] [--downloads DIR]
+
+With --downloads it also writes one page per download that sends the browser to that file of the newest release,
+so a link never needs a version: https://kcik-tv.xacnio.dev/download/windows-x64 (the README's buttons). A file
+no release has yet sends to the site's download section.
 
 GITHUB_TOKEN or GH_TOKEN, when set, is sent to the API for a higher rate limit. It is never printed.
 """
@@ -95,10 +99,53 @@ def build(releases, now):
     }
 
 
+# The download pages: name → (app, the file's end).
+DOWNLOADS = {
+    'android': ('android', '.apk'),
+    'windows-x64': ('desktop', '_windows_x64_setup.exe'),
+    'windows-arm64': ('desktop', '_windows_arm64_setup.exe'),
+    'macos': ('desktop', '_macos_universal.dmg'),
+    'linux-deb': ('desktop', '_linux_amd64.deb'),
+    'linux-deb-arm64': ('desktop', '_linux_arm64.deb'),
+    'linux-rpm': ('desktop', '_linux_x86_64.rpm'),
+    'linux-rpm-arm64': ('desktop', '_linux_aarch64.rpm'),
+    'linux-tar': ('desktop', '_linux_x86_64.tar.gz'),
+    'linux-tar-arm64': ('desktop', '_linux_aarch64.tar.gz'),
+    'extension': ('extension', '.zip'),
+}
+FALLBACK = '/#download'
+
+PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0; url={url}"><title>Downloading KCIKTV</title>
+<style>html{{background:#050505;color:#fff;font-family:system-ui,sans-serif}}a{{color:#53FC18}}</style></head>
+<body><p>Downloading <a href="{url}">{name}</a>…</p><script>location.replace({url_js})</script></body></html>
+"""
+
+
+def write_downloads(manifests, out):
+    """One page per download, pointing at that file of the app's newest release that has it."""
+    import html
+    for page, (app, end) in DOWNLOADS.items():
+        found = next(
+            (a for r in manifests[app]['releases'] for a in r['assets'] if a['name'].lower().endswith(end)),
+            None,
+        )
+        url = found['browser_download_url'] if found else FALLBACK
+        name = found['name'] if found else 'the download page'
+        target = out / page
+        target.mkdir(parents=True, exist_ok=True)
+        (target / 'index.html').write_text(
+            PAGE.format(url=html.escape(url), url_js=json.dumps(url), name=html.escape(name)), encoding='utf-8'
+        )
+        print(f'download/{page}: {name}')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out_dir')
     ap.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY') or 'xacnio/kcik-tv-app')
+    ap.add_argument('--downloads', help='also write the download pages here')
     args = ap.parse_args()
     now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     manifests = build(fetch_releases(args.repo), now)
@@ -108,6 +155,8 @@ def main():
         (out / f'{app}.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
         newest = manifest['releases'][0]['tag_name'] if manifest['releases'] else 'none'
         print(f'{app}: {len(manifest["releases"])} releases, newest {newest}')
+    if args.downloads:
+        write_downloads(manifests, pathlib.Path(args.downloads))
     return 0
 
 
