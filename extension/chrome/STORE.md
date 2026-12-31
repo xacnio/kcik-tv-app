@@ -43,7 +43,7 @@ kick.com, a chat window.
 
 **Small promo tile** (440x280): optional.
 
-**Homepage URL:** https://xacnio.github.io/kcik-tv-app/
+**Homepage URL:** https://kcik-tv.xacnio.dev/
 
 **Support URL:** https://github.com/xacnio/kcik-tv-app/issues
 
@@ -86,7 +86,7 @@ users, shown on kick.com and in the toolbar popup.
 Certify all three: not sold to third parties, not used or transferred for purposes unrelated to the
 single purpose, not used to determine creditworthiness or for lending.
 
-**Privacy policy URL:** https://xacnio.github.io/kcik-tv-app/privacy/
+**Privacy policy URL:** https://kcik-tv.xacnio.dev/privacy/
 
 ## Test instructions (for the reviewer)
 

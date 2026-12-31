@@ -26,7 +26,7 @@ pub const REPO_URL: &str = "https://github.com/xacnio/kcik-tv-app";
 pub const RELEASES_URL: &str = "https://github.com/xacnio/kcik-tv-app/releases";
 /// The desktop releases, served with the site (scripts/update_manifests.py). GitHub's release list is the
 /// fallback when the site can't be reached.
-pub const MANIFEST_URL: &str = "https://xacnio.github.io/kcik-tv-app/updates/desktop.json";
+pub const MANIFEST_URL: &str = "https://kcik-tv.xacnio.dev/updates/desktop.json";
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
 pub fn current_version() -> &'static str {

@@ -4,8 +4,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
-const BASE = '/kcik-tv-app/'
-const SITE = `https://xacnio.github.io${BASE}`
+const BASE = '/'
+const SITE = `https://kcik-tv.xacnio.dev${BASE}`
 const REPO = 'https://github.com/xacnio/kcik-tv-app'
 
 const HOME_TITLE = 'KCIKTV: unofficial Kick client for Android, desktop and Chrome'

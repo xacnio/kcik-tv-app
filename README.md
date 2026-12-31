@@ -4,7 +4,7 @@ An unofficial Kick.com client for **Windows**, **macOS**, **Linux**, **Android**
 The apps share one Rust core for the Kick API, chat and sessions.
 
 [![Build and Release](https://github.com/xacnio/kcik-tv-app/actions/workflows/release.yml/badge.svg)](https://github.com/xacnio/kcik-tv-app/actions/workflows/release.yml)
-[![Website](https://img.shields.io/badge/Website-KCIKTV-53FC18)](https://xacnio.github.io/kcik-tv-app/)
+[![Website](https://img.shields.io/badge/Website-KCIKTV-53FC18)](https://kcik-tv.xacnio.dev/)
 
 ## Disclaimer
 
@@ -12,7 +12,7 @@ KCIKTV is an independent project. It is **not affiliated with, authorized by or 
 
 The app hosts no content. It is a client for endpoints that anyone can reach. It comes "as is", without warranty. You are responsible for following each platform's Terms of Service.
 
-Features, screenshots and downloads are on **[xacnio.github.io/kcik-tv-app](https://xacnio.github.io/kcik-tv-app/)**.
+Features, screenshots and downloads are on **[kcik-tv.xacnio.dev](https://kcik-tv.xacnio.dev/)**.
 
 ## Apps
 

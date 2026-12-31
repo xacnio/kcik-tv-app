@@ -484,7 +484,7 @@ class SettingsPanelManager(
 
             addSettingItem(container, R.drawable.ic_security,
                 activity.getString(R.string.privacy_policy), null) {
-                val policyUrl = "https://xacnio.github.io/kcik-tv-app/privacy/"
+                val policyUrl = "https://kcik-tv.xacnio.dev/privacy/"
                 dev.xacnio.kciktv.mobile.InternalBrowserSheet.newInstance(policyUrl).show(activity.supportFragmentManager, "PrivacyPolicy")
                 hideSettingsPanel()
             }

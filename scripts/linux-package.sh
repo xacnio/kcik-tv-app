@@ -86,7 +86,7 @@ Depends: $depends
 Recommends: gnome-keyring | kwalletmanager
 Section: video
 Priority: optional
-Homepage: https://xacnio.github.io/kcik-tv-app/
+Homepage: https://kcik-tv.xacnio.dev/
 Description: $summary
  $description
 CONTROL
@@ -110,7 +110,7 @@ Version: $version
 Release: 1
 Summary: $summary
 License: MIT
-URL: https://xacnio.github.io/kcik-tv-app/
+URL: https://kcik-tv.xacnio.dev/
 Requires: libvulkan.so.1()(64bit)
 
 %description

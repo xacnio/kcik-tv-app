@@ -60,6 +60,6 @@ class UpdateRepository {
     }
 
     private companion object {
-        const val MANIFEST_URL = "https://xacnio.github.io/kcik-tv-app/updates/android.json"
+        const val MANIFEST_URL = "https://kcik-tv.xacnio.dev/updates/android.json"
     }
 }
