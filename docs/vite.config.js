@@ -36,6 +36,25 @@ const PAGES = {
   },
 }
 
+/** Inline, so the first frame is already dark (the stylesheet comes later, through the script, in dev) and a
+ * document's built-in text looks like the styled page React puts in its place. */
+const FIRST_PAINT = `
+  <style>
+    html { background: #050505; color: #fff; color-scheme: dark; }
+    body { margin: 0; background: #050505; font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    .prerender { max-width: 48rem; margin: 0 auto; padding: 9rem 1.25rem 6rem; line-height: 1.65; font-size: 15px; color: rgba(255,255,255,.78); }
+    .prerender h1 { font-size: 2.25rem; font-weight: 400; color: #fff; margin: 0; }
+    .prerender h2 { font-size: 1.25rem; font-weight: 600; color: #fff; margin: 3rem 0 0; }
+    .prerender p, .prerender ul, .prerender table { margin: 1rem 0 0; }
+    .prerender ul { padding-left: 1.25rem; }
+    .prerender li + li { margin-top: .5rem; }
+    .prerender strong { color: #fff; font-weight: 600; }
+    .prerender a { color: #53FC18; }
+    .prerender code { font-size: 13px; }
+    .prerender table { border-collapse: collapse; font-size: 14px; }
+    .prerender th, .prerender td { text-align: left; vertical-align: top; padding: .5rem .75rem; border-bottom: 1px solid rgba(255,255,255,.08); }
+  </style>`
+
 const escape = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /** What search engines read about the apps on the home page. */
@@ -63,7 +82,7 @@ const head = (id) => {
   const title = escape(page.title)
   const description = escape(page.description)
   const image = `${SITE}og.png`
-  return `
+  return `${FIRST_PAINT}
   <title>${title}</title>
   <meta name="description" content="${description}" />
   <link rel="canonical" href="${url}" />
@@ -97,7 +116,7 @@ const pages = () => ({
     if (file) {
       const markdown = readFileSync(resolve(root, file), 'utf8')
       const body = renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, markdown))
-      out = out.replace('<div id="root"></div>', `<div id="root"><main class="mx-auto max-w-3xl px-5 pt-32">${body}</main></div>`)
+      out = out.replace('<div id="root"></div>', `<div id="root"><main class="prerender">${body}</main></div>`)
     }
     return out
   },
