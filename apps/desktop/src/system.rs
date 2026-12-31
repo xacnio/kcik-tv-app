@@ -2,6 +2,7 @@
 //! the services that run in the background.
 
 pub(crate) mod analytics;
+pub(crate) mod app_icon;
 pub(crate) mod assets;
 pub(crate) mod background;
 pub(crate) mod discord;

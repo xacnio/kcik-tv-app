@@ -156,6 +156,7 @@ fn main() {
             // Links in text views go through the same leave-the-app prompt.
             gpui_component::text::set_link_opener(|url, cx| crate::ui::link_prompt::ask(url, cx));
             ui::theme::apply_component_theme(cx);
+            system::app_icon::install();
             let (bounds, display_id) = system::window_state::initial(cx);
             let options = WindowOptions {
                 window_bounds: Some(bounds),
@@ -169,6 +170,7 @@ fn main() {
                 window_decorations: cfg!(target_os = "linux")
                     .then_some(gpui::WindowDecorations::Client),
                 window_min_size: Some(size(px(system::window_state::MIN_W), px(system::window_state::MIN_H))),
+                app_id: system::app_icon::app_id(),
                 ..Default::default()
             };
             let opened = cx.open_window(options, move |window, cx| {
