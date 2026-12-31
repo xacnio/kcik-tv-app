@@ -3,9 +3,14 @@ name: Desktop release
 # Manual run (Actions > Desktop release > Run workflow). The version is the workspace's, in the root Cargo.toml;
 # the tag is desktop-v<version>. Bump it first (chore(desktop): bump version to X).
 #
-#   Windows  KCIKTV_<v>_windows_x64_setup.exe   the Inno Setup installer (scripts/build-desktop.ps1)
-#   macOS    KCIKTV_<v>_macos_universal.dmg     Apple silicon and Intel (scripts/macos-app.sh, macos-dmg.sh)
-#   Linux    KCIKTV_<v>_linux_amd64.deb, _x86_64.rpm, _x86_64.tar.gz   (scripts/linux-package.sh)
+#   Windows  KCIKTV_<v>_windows_<x64|arm64>_setup.exe       the Inno Setup installer (scripts/build-desktop.ps1)
+#   macOS    KCIKTV_<v>_macos_universal.dmg                  Apple silicon and Intel (scripts/macos-app.sh,
+#                                                            macos-dmg.sh)
+#   Linux    KCIKTV_<v>_linux_<amd64|arm64>.deb, _<x86_64|aarch64>.rpm, _<x86_64|aarch64>.tar.gz
+#                                                            (scripts/linux-package.sh)
+#
+# Each is built on its own system and architecture, no cross-compiling. The Windows ARM64 build doesn't hold the
+# release up: if it fails, the release goes out without it.
 #
 # The run makes a draft release with notes from the desktop commits since the previous desktop tag: edit them,
 # then publish. Publishing starts the site's build, which serves updates/desktop.json (what the app checks for
@@ -86,14 +91,21 @@ jobs:
 
   windows:
     needs: prepare
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.arch == 'arm64' }}
     timeout-minutes: 90
     defaults:
       run:
         shell: pwsh
     env:
-      # bindgen (btls-sys, the TLS under the core's HTTP client) takes the runner's LLVM.
-      LIBCLANG_PATH: C:\Program Files\LLVM\bin
       KCIKTV_GA_ID: ${{ secrets.KCIKTV_GA_ID }}
       KCIKTV_GA_SECRET: ${{ secrets.KCIKTV_GA_SECRET }}
     steps:
@@ -101,21 +113,38 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+      # bindgen (btls-sys, the TLS under the core's HTTP client) needs libclang: the runner's LLVM.
+      - name: LLVM
+        run: |
+          $bin = "$env:ProgramFiles\LLVM\bin"
+          if (-not (Test-Path "$bin\libclang.dll")) { choco install llvm -y --no-progress }
+          if (-not (Test-Path "$bin\libclang.dll")) { throw "No libclang.dll in $bin" }
+          "LIBCLANG_PATH=$bin" >> $env:GITHUB_ENV
       # 6.6 or later: the wizard's dark style and background pictures.
       - name: Inno Setup
         run: choco upgrade innosetup -y --no-progress
       - name: Package
-        run: ./scripts/build-desktop.ps1 -Arch x64
+        run: ./scripts/build-desktop.ps1 -Arch ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-windows
-          path: artifacts/KCIKTV_*_windows_x64_setup.exe
+          name: desktop-windows-${{ matrix.arch }}
+          path: artifacts/KCIKTV_*_windows_${{ matrix.arch }}_setup.exe
           if-no-files-found: error
 
   linux:
     needs: prepare
-    # 22.04: glibc 2.35, so the build runs on older distributions too.
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 22.04: glibc 2.35, so the build runs on older distributions too.
+          - arch: x86_64
+            deb: amd64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            deb: arm64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
       KCIKTV_GA_ID: ${{ secrets.KCIKTV_GA_ID }}
@@ -137,12 +166,12 @@ jobs:
         run: |
           bash scripts/linux-package.sh
           # The script skips a package whose tool is missing: here every one has to be there.
-          for f in linux_amd64.deb linux_x86_64.rpm linux_x86_64.tar.gz; do
+          for f in linux_${{ matrix.deb }}.deb linux_${{ matrix.arch }}.rpm linux_${{ matrix.arch }}.tar.gz; do
             ls artifacts/KCIKTV_*_"$f" > /dev/null || { echo "::error::No $f package."; exit 1; }
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-linux
+          name: desktop-linux-${{ matrix.arch }}
           path: |
             artifacts/KCIKTV_*_linux_*.deb
             artifacts/KCIKTV_*_linux_*.rpm
@@ -241,9 +270,10 @@ jobs:
             fi
             echo
             echo "### Install"
-            echo "- **Windows:** run \`KCIKTV_${VERSION}_windows_x64_setup.exe\` (no admin rights needed)."
-            echo "- **macOS:** open the dmg and drag KCIKTV to Applications."
-            echo "- **Linux:** the \`.deb\` (Debian, Ubuntu), the \`.rpm\` (Fedora, openSUSE) or the \`.tar.gz\`."
+            echo "- **Windows:** run the setup, \`x64\` or \`arm64\` (no admin rights needed)."
+            echo "- **macOS:** open the dmg and drag KCIKTV to Applications (Apple silicon and Intel)."
+            echo "- **Linux:** the \`.deb\` (Debian, Ubuntu), the \`.rpm\` (Fedora, openSUSE) or the \`.tar.gz\`;"
+            echo "  \`amd64\`/\`x86_64\` for most PCs, \`arm64\`/\`aarch64\` for ARM ones."
             echo
             echo "KCIKTV is not affiliated with Kick. Use it at your own risk."
           } > notes.md
