@@ -1,6 +1,8 @@
 //! Updates from GitHub releases (Android's `UpdateRepository`), checked at start and every 6 hours unless off.
-//! "Download & install" verifies size and SHA-256, unpacks with `tar.exe` and hands over to a script that waits
-//! for this process to exit, copies the files over and restarts. Nothing installs without being asked.
+//! Each system takes its own file: the Windows setup, the Linux .deb, .rpm or .tar.gz, the macOS .dmg. The
+//! download is checked against its size and SHA-256. On Windows "Download & install" runs the setup silently;
+//! it closes this app, installs and opens it again. Elsewhere the package is saved to Downloads and shown.
+//! Nothing installs without being asked.
 
 use crate::system::i18n::{t, tf};
 use crate::root::{Root, Route, go};
@@ -79,13 +81,48 @@ impl Release {
         tag.trim_start_matches(['v', 'V'])
     }
 
-    /// The Windows desktop build (`KCIKTV_…x64….zip`), if this release has one.
+    /// This system's desktop build, if this release has one (see [`package_suffixes`]).
     pub fn desktop_asset(&self) -> Option<&Asset> {
-        self.assets.iter().find(|a| {
-            let n = a.name.to_ascii_lowercase();
-            n.ends_with(".zip") && a.name.contains("KCIKTV_") && n.contains("x64")
+        package_suffixes().iter().find_map(|suffix| {
+            self.assets.iter().find(|a| {
+                a.name.starts_with("KCIKTV_") && a.name.to_ascii_lowercase().ends_with(suffix)
+            })
         })
     }
+}
+
+/// The ends of this system's release files (`KCIKTV_<version>_<end>`), in order of preference.
+fn package_suffixes() -> &'static [&'static str] {
+    if cfg!(all(windows, target_arch = "aarch64")) {
+        &["_windows_arm64_setup.exe"]
+    } else if cfg!(windows) {
+        &["_windows_x64_setup.exe"]
+    } else if cfg!(target_os = "macos") {
+        &["_macos_universal.dmg"]
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        linux_suffixes(["_linux_arm64.deb", "_linux_aarch64.rpm", "_linux_aarch64.tar.gz"])
+    } else if cfg!(target_os = "linux") {
+        linux_suffixes(["_linux_amd64.deb", "_linux_x86_64.rpm", "_linux_x86_64.tar.gz"])
+    } else {
+        &[]
+    }
+}
+
+/// Linux: the package this distribution installs (.deb on Debian and Ubuntu, .rpm on Fedora, openSUSE and
+/// their kin), else the archive.
+fn linux_suffixes(files: [&'static str; 3]) -> &'static [&'static str] {
+    static PICKED: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    PICKED.get_or_init(|| {
+        let [deb, rpm, archive] = files;
+        let has = |path: &str| std::path::Path::new(path).exists();
+        if has("/usr/bin/dpkg") {
+            vec![deb, archive]
+        } else if has("/usr/bin/rpm") {
+            vec![rpm, archive]
+        } else {
+            vec![archive]
+        }
+    })
 }
 
 /// `2.4.6-beta-4d98436` → ((2, 4, 6), has a pre-release part). A build hash after it is ignored.
@@ -345,34 +382,20 @@ fn mark_seen() {
     save();
 }
 
-/// Saves the update's zip in the Downloads folder, then shows it in Explorer.
+/// Saves the update's file in the Downloads folder, then shows it in the file manager.
 pub fn download(cx: &mut App) {
     fetch_update(false, cx);
 }
 
-/// Downloads, unpacks and restarts into the update; where that can't work, shows the zip like [`download`].
+/// Downloads the setup and runs it, which restarts into the update; where that can't work, shows the file like
+/// [`download`].
 pub fn install(cx: &mut App) {
     fetch_update(can_install(), cx);
 }
 
-/// Whether "Download & install" can work here: Windows, and the app's folder is writable.
+/// Whether "Download & install" can work here: Windows, where the setup updates the installed app.
 pub fn can_install() -> bool {
-    static WRITABLE: LazyLock<bool> = LazyLock::new(|| {
-        if !cfg!(windows) {
-            return false;
-        }
-        let Some(dir) = std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(|p| p.to_path_buf()))
-        else {
-            return false;
-        };
-        let probe = dir.join(format!(".kciktv-write-test-{}", std::process::id()));
-        let ok = std::fs::write(&probe, b"").is_ok();
-        let _ = std::fs::remove_file(&probe);
-        ok
-    });
-    *WRITABLE
+    cfg!(windows)
 }
 
 fn fetch_update(install: bool, cx: &mut App) {
@@ -425,15 +448,10 @@ fn fetch_update(install: bool, cx: &mut App) {
         finished.store(true, Ordering::Release);
         drop(ticker);
         if install {
-            if let Some(Ok(zip)) = &result {
+            if let Some(Ok(setup)) = &result {
                 STATE.write().unwrap().download = Download::Installing;
                 let _ = cx.update(|cx| cx.refresh_windows());
-                let zip = zip.clone();
-                let prepared = cx
-                    .background_executor()
-                    .spawn(async move { prepare_install(&zip) })
-                    .await;
-                match prepared.and_then(|script| launch(&script)) {
+                match run_setup(setup) {
                     Ok(()) => {
                         log::info!("installing the update; restarting");
                         let _ = cx.update(|cx| cx.quit());
@@ -477,7 +495,7 @@ fn safe_name(name: &str) -> String {
         .filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
         .collect();
     if n.trim().is_empty() {
-        "KCIKTV_update.zip".into()
+        "KCIKTV_update".into()
     } else {
         n
     }
@@ -497,7 +515,9 @@ async fn fetch_to(asset: Asset, target: PathBuf) -> Result<PathBuf, String> {
         return Err(format!("HTTP {}", reply.status().as_u16()));
     }
     let total = reply.content_length();
-    let part = target.with_extension("zip.part");
+    let mut part = target.clone().into_os_string();
+    part.push(".part");
+    let part = PathBuf::from(part);
     let mut file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
     let mut done = 0u64;
     let mut hash = sha2::Sha256::new();
@@ -530,98 +550,26 @@ async fn fetch_to(asset: Asset, target: PathBuf) -> Result<PathBuf, String> {
     Ok(target)
 }
 
-/// Unpacks `zip` next to it and writes the script that swaps the files in; returns the script.
+/// Runs the downloaded setup silently: it closes this app (Restart Manager), installs over it and opens it again
+/// (`/RELAUNCH`, see apps/desktop/installer/kciktv.iss). It keeps the earlier install's place: for all users
+/// (Program Files, asks for administrator rights) or for this user only.
 #[cfg(windows)]
-fn prepare_install(zip: &std::path::Path) -> Result<PathBuf, String> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let work = zip.parent().ok_or("no folder")?.to_path_buf();
-    let unpacked = work.join("unpacked");
-    let _ = std::fs::remove_dir_all(&unpacked);
-    std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
-    let tar = std::env::var_os("SystemRoot")
-        .map(|root| PathBuf::from(root).join("System32").join("tar.exe"))
-        .filter(|p| p.exists())
-        .unwrap_or_else(|| PathBuf::from("tar.exe"));
-    let status = std::process::Command::new(tar)
-        .arg("-xf")
-        .arg(zip)
-        .arg("-C")
-        .arg(&unpacked)
-        .creation_flags(CREATE_NO_WINDOW)
-        .status()
-        .map_err(|e| format!("tar: {e}"))?;
-    if !status.success() {
-        return Err(format!("unpacking failed ({status})"));
-    }
-    // `KCIKTV\kciktv.exe` in the release zip; the zip's root or any one folder will do too.
-    let has_exe = |dir: &std::path::Path| dir.join("kciktv.exe").is_file();
-    let source = if has_exe(&unpacked) {
-        unpacked.clone()
-    } else {
-        std::fs::read_dir(&unpacked)
-            .map_err(|e| e.to_string())?
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .find(|p| p.is_dir() && has_exe(p))
-            .ok_or("the update has no kciktv.exe")?
-    };
+fn run_setup(setup: &std::path::Path) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let target = exe.parent().ok_or("no app folder")?.to_path_buf();
-    let quote = |p: &std::path::Path| {
-        let s = p.display().to_string();
-        if s.contains(['%', '"', '\r', '\n']) {
-            Err(format!("unusable path: {s}"))
-        } else {
-            Ok(s)
-        }
-    };
-    let (source, target, work_s) = (quote(&source)?, quote(&target)?, quote(&work)?);
-    let pid = std::process::id();
-    let script = [
-        "@echo off".to_string(),
-        "setlocal".into(),
-        "set /a tries=0".into(),
-        ":wait".into(),
-        format!("tasklist /FI \"PID eq {pid}\" /NH 2>NUL | find \" {pid} \" >NUL"),
-        "if errorlevel 1 goto copy".into(),
-        "set /a tries+=1".into(),
-        "if %tries% GEQ 120 goto copy".into(),
-        "ping -n 2 127.0.0.1 >NUL".into(),
-        "goto wait".into(),
-        ":copy".into(),
-        "ping -n 2 127.0.0.1 >NUL".into(),
-        format!("robocopy \"{source}\" \"{target}\" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >NUL"),
-        format!("start \"\" \"{target}\\kciktv.exe\""),
-        format!("rmdir /S /Q \"{work_s}\\unpacked\""),
-        format!("del /Q \"{}\"", quote(zip)?),
-        "(goto) 2>NUL & del \"%~f0\"".into(),
-    ]
-    .join("\r\n")
-        + "\r\n";
-    let path = work.join("install-update.cmd");
-    std::fs::write(&path, script).map_err(|e| e.to_string())?;
-    Ok(path)
-}
-
-#[cfg(not(windows))]
-fn prepare_install(_zip: &std::path::Path) -> Result<PathBuf, String> {
-    Err("not supported on this system".into())
-}
-
-/// Starts the install script hidden; it outlives this process.
-#[cfg(windows)]
-fn launch(script: &std::path::Path) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    std::process::Command::new(script)
-        .creation_flags(CREATE_NO_WINDOW)
+    let for_everyone = [std::env::var_os("ProgramFiles"), std::env::var_os("ProgramFiles(x86)")]
+        .into_iter()
+        .flatten()
+        .any(|dir| exe.starts_with(dir));
+    std::process::Command::new(setup)
+        .args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH=1"])
+        .arg(if for_everyone { "/ALLUSERS" } else { "/CURRENTUSER" })
         .spawn()
         .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(|e| format!("the setup did not start: {e}"))
 }
 
 #[cfg(not(windows))]
-fn launch(_script: &std::path::Path) -> Result<(), String> {
+fn run_setup(_setup: &std::path::Path) -> Result<(), String> {
     Err("not supported on this system".into())
 }
 
@@ -890,24 +838,34 @@ mod tests {
         assert!(!is_newer("2.4.5", "2.4.6-beta"));
         assert!(!is_newer("2.4.6-beta-4d98436", "2.4.6-beta-1234567"));
         assert!(same_version("v2.4.6-beta-abc1234", "2.4.6-beta"));
-        let r = Release {
-            assets: vec![
-                Asset {
-                    name: "KCIKTV-2.4.6.apk".into(),
+        let with = |names: &[&str]| Release {
+            assets: names
+                .iter()
+                .map(|n| Asset {
+                    name: (*n).into(),
                     ..Default::default()
-                },
-                Asset {
-                    name: "KCIKTV_2.4.6_windows_x64.zip".into(),
-                    ..Default::default()
-                },
-            ],
+                })
+                .collect(),
             ..Default::default()
         };
-        assert_eq!(
-            r.desktop_asset().unwrap().name,
-            "KCIKTV_2.4.6_windows_x64.zip"
-        );
-        assert_eq!(safe_name("a/b:c.zip"), "abc.zip");
+        let r = with(&[
+            "KCIKTV-2.4.6.apk",
+            "KCIKTV_2.4.6_windows_x64_setup.exe",
+            "KCIKTV_2.4.6_windows_arm64_setup.exe",
+            "KCIKTV_2.4.6_macos_universal.dmg",
+            "KCIKTV_2.4.6_linux_amd64.deb",
+            "KCIKTV_2.4.6_linux_x86_64.rpm",
+            "KCIKTV_2.4.6_linux_x86_64.tar.gz",
+        ]);
+        // Each system takes its own file.
+        let got = r.desktop_asset().unwrap().name.clone();
+        assert!(got.ends_with(package_suffixes()[0]), "{got}");
+        if cfg!(all(windows, target_arch = "x86_64")) {
+            assert_eq!(got, "KCIKTV_2.4.6_windows_x64_setup.exe");
+        }
+        // The old portable zip is no update for an installed app.
+        assert!(with(&["KCIKTV_2.4.6_windows_x64.zip"]).desktop_asset().is_none());
+        assert_eq!(safe_name("a/b:c.exe"), "abc.exe");
         let tagged = |tag: &str| Release {
             tag_name: tag.into(),
             ..Default::default()
@@ -919,7 +877,9 @@ mod tests {
         assert!(!tagged("extension-v0.2.0").is_desktop());
         let m: Manifest = serde_json::from_str(
             r#"{"schema":1,"app":"desktop","releases":[{"tag_name":"desktop-v0.2.0","body":"","assets":[
-                {"name":"KCIKTV_0.2.0_windows_x64.zip","browser_download_url":"https://x/y.zip","size":1,"digest":null}]}]}"#,
+                {"name":"KCIKTV_0.2.0_windows_x64_setup.exe","browser_download_url":"https://x/y.exe","size":1,"digest":null},
+                {"name":"KCIKTV_0.2.0_macos_universal.dmg","browser_download_url":"https://x/y.dmg","size":1,"digest":null},
+                {"name":"KCIKTV_0.2.0_linux_x86_64.tar.gz","browser_download_url":"https://x/y.tgz","size":1,"digest":null}]}]}"#,
         )
         .unwrap();
         assert_eq!(m.releases[0].version(), "0.2.0");
