@@ -21,20 +21,24 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO = os.environ.get('GITHUB_REPOSITORY') or 'xacnio/kcik-tv-app'
 START, END = '<!-- downloads -->', '<!-- /downloads -->'
 
-# Simple Icons has no Windows logo any more: the four panes, white.
+# The buttons: dark, with the logo in its own color and white text, on GitHub's light and dark pages alike.
+BUTTON = '24292F'
+
+# Simple Icons has no Windows logo any more: the four panes, in Windows blue.
 WINDOWS_SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#fff" '
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#00A4EF" '
     'd="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>'
 )
 WINDOWS_LOGO = 'data:image/svg+xml;base64,' + base64.b64encode(WINDOWS_SVG.encode()).decode()
 
-# One row per system: its name, who it is for, and its buttons (the file's end, the button's text).
+# One row per system: its name, who it is for, its logo and the logo's color, and its buttons (the file's end, the
+# button's text).
 ROWS = [
-    ('Windows', 'Windows 10 and 11', WINDOWS_LOGO, '0078D4', [
+    ('Windows', 'Windows 10 and 11', WINDOWS_LOGO, '00A4EF', [
         ('_windows_x64_setup.exe', 'Setup · x64'),
         ('_windows_arm64_setup.exe', 'Setup · ARM64'),
     ]),
-    ('macOS', 'Apple silicon and Intel', 'apple', '1D1D1F', [
+    ('macOS', 'Apple silicon and Intel', 'apple', 'FFFFFF', [
         ('_macos_universal.dmg', 'dmg · Universal'),
     ]),
     ('Ubuntu, Debian, Mint', '.deb package', 'ubuntu', 'E95420', [
@@ -45,19 +49,19 @@ ROWS = [
         ('_linux_x86_64.rpm', 'rpm · x64'),
         ('_linux_aarch64.rpm', 'rpm · ARM64'),
     ]),
-    ('Other Linux', 'tar.gz, run kciktv', 'linux', '333333', [
+    ('Other Linux', 'tar.gz, run kciktv', 'linux', 'FCC624', [
         ('_linux_x86_64.tar.gz', 'tar.gz · x64'),
         ('_linux_aarch64.tar.gz', 'tar.gz · ARM64'),
     ]),
 ]
 
 
-def badge(text, color, logo):
+def badge(text, logo, logo_color):
     """A shields.io button: dashes and underscores doubled, the rest URL-encoded."""
     text = text.replace('-', '--').replace('_', '__')
     return (
-        f'https://img.shields.io/badge/-{quote(text)}-{color}?style=for-the-badge'
-        f'&logo={quote(logo, safe="")}&logoColor=white'
+        f'https://img.shields.io/badge/-{quote(text)}-{BUTTON}?style=for-the-badge'
+        f'&logo={quote(logo, safe="")}&logoColor={logo_color}'
     )
 
 
@@ -69,7 +73,7 @@ def downloads(version, tag, assets):
         for suffix, text in files:
             file = f'KCIKTV_{version}{suffix}'
             if file in assets:
-                buttons.append(f'[![{text}]({badge(text, color, logo)})]({url}{quote(file)} "{file}")')
+                buttons.append(f'[![{text}]({badge(text, logo, color)})]({url}{quote(file)} "{file}")')
         if buttons:
             rows.append(f'| **{name}**<br><sub>{who}</sub> | {" ".join(buttons)} |')
     if not rows:

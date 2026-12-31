@@ -14,7 +14,7 @@ from urllib.parse import quote
 from desktop_notes import END, START, badge
 
 REPO = os.environ.get('GITHUB_REPOSITORY') or 'xacnio/kcik-tv-app'
-GREEN = '3DDC84'
+GREEN = '3DDC84'  # The Android logo's.
 
 # One row per kind of device: its name, who it is for, and its buttons (the file's end, the button's text).
 ROWS = [
@@ -41,7 +41,7 @@ def downloads(version, tag, sizes):
             file = f'KCIKTV-{version}{suffix}'
             if file in sizes:
                 label = f'{text} · {round(sizes[file] / 1048576)} MB'
-                buttons.append(f'[![{label}]({badge(label, GREEN, "android")})]({url}{quote(file)} "{file}")')
+                buttons.append(f'[![{label}]({badge(label, "android", GREEN)})]({url}{quote(file)} "{file}")')
         if buttons:
             rows.append(f'| **{name}**<br><sub>{who}</sub> | {" ".join(buttons)} |')
     if not rows:
