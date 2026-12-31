@@ -194,6 +194,13 @@ impl Home {
         let timer = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
+                // Out of sight the slides hold (each would fetch and decode its picture for nobody).
+                if !crate::system::background::visible() {
+                    if this.upgrade().is_none() {
+                        break;
+                    }
+                    continue;
+                }
                 let alive = this.update(cx, |home, cx| {
                     let preview = home.preview.read(cx);
                     let due = if preview.active() {

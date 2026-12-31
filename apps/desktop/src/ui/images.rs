@@ -590,32 +590,41 @@ pub fn clear(window: &mut gpui::Window, cx: &mut App) -> usize {
 /// [`get`] shrunk once, off the UI thread, to twice `size` for pictures drawn far smaller than they are: GPU
 /// sampling makes them jagged. The full picture shows until then; animations are left as they are.
 pub fn get_small(url: &str, size: f32, cx: &mut App) -> Option<Arc<Image>> {
+    if let Some(small) = small_ready(url, size, false, false) {
+        return Some(small);
+    }
     let original = get(url, cx)?;
     if moves(&original) {
         return Some(original);
     }
-    small_of(url, &original, size, false, cx).or(Some(original))
+    small_of(url, &original, size, false, false, cx).or(Some(original))
 }
 
 /// [`get_small`] center-cropped to a square first, for round boxes (a non-square picture came out with square
 /// corners). Until ready, a square original shows, a non-square one nothing.
 pub fn get_round(url: &str, size: f32, cx: &mut App) -> Option<Arc<Image>> {
+    if let Some(small) = small_ready(url, size, true, false) {
+        return Some(small);
+    }
     let original = get(url, cx)?;
     if moves(&original) {
         return Some(original);
     }
     let square = self::size(url).is_some_and(|(w, h)| w == h);
-    small_of(url, &original, size, true, cx).or_else(|| square.then_some(original))
+    small_of(url, &original, size, true, false, cx).or_else(|| square.then_some(original))
 }
 
 /// A small still picture: [`get_small`], or a GIF/WebP's first frame shrunk to `size`. Never the animated
 /// original: GPUI would keep every full-size frame (a 512 px 40-frame GIF is ~40 MB).
 pub fn still(url: &str, size: f32, cx: &mut App) -> Option<Arc<Image>> {
+    if let Some(small) = small_ready(url, size, false, true).or_else(|| small_ready(url, size, false, false)) {
+        return Some(small);
+    }
     let original = get(url, cx)?;
     if moves(&original) {
-        return small_of(url, &original, size, false, cx);
+        return small_of(url, &original, size, false, true, cx);
     }
-    small_of(url, &original, size, false, cx).or(Some(original))
+    small_of(url, &original, size, false, false, cx).or(Some(original))
 }
 
 /// A GIF or an animated WebP.
@@ -630,17 +639,19 @@ fn moves(image: &Image) -> bool {
     }
 }
 
-/// `original` shrunk to twice `size` (center-cropped when `square`), computed off the UI thread; `None`
-/// meanwhile, `original` itself when it can't be shrunk.
+/// `original` shrunk to twice `size` (center-cropped when `square`; `first_frame` of an animation, kept apart
+/// from the animation [`get_small`] shows), computed off the UI thread; `None` meanwhile, `original` itself when
+/// it can't be shrunk.
 fn small_of(
     url: &str,
     original: &Arc<Image>,
     size: f32,
     square: bool,
+    first_frame: bool,
     cx: &mut App,
 ) -> Option<Arc<Image>> {
     let side = small_side(size);
-    let key = format!("{url}#small{side}{}", if square { "sq" } else { "" });
+    let key = small_key(url, side, square, first_frame);
     {
         let mut cache = CACHE.lock().unwrap();
         match cache.get_mut(&key) {
@@ -672,6 +683,29 @@ fn small_of(
     })
     .detach();
     None
+}
+
+/// The cache key of `url` shrunk to `side` (center-cropped when `square`, an animation's `first_frame`).
+fn small_key(url: &str, side: u32, square: bool, first_frame: bool) -> String {
+    let kind = match (square, first_frame) {
+        (true, _) => "sq",
+        (false, true) => "still",
+        (false, false) => "",
+    };
+    format!("{url}#small{side}{kind}")
+}
+
+/// The shrunk copy [`small_of`] already made, without asking for the original: drawn small, its full-size bytes
+/// are then left to go once idle.
+fn small_ready(url: &str, size: f32, square: bool, first_frame: bool) -> Option<Arc<Image>> {
+    let key = small_key(url, small_side(size), square, first_frame);
+    match CACHE.lock().unwrap().get_mut(&key) {
+        Some(Slot::Ready(image, used)) => {
+            *used = Instant::now();
+            Some(image.clone())
+        }
+        _ => None,
+    }
 }
 
 /// Kept pixels for a picture drawn `size` px tall: twice that for 2x screens; the GPU halves it cleanly.

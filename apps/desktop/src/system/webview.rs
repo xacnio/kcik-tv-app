@@ -7,6 +7,17 @@ use std::time::Duration;
 
 /// The bridge is dropped after this long unused (the next call loads it again).
 pub const IDLE_TEARDOWN: Duration = Duration::from_secs(5 * 60);
+/// ... and after this long while the app is out of sight (its Edge processes hold a lot of memory).
+const AWAY_TEARDOWN: Duration = Duration::from_secs(60);
+
+/// How long the bridge may sit unused before it goes.
+fn idle_teardown() -> Duration {
+    if crate::system::background::away() {
+        AWAY_TEARDOWN
+    } else {
+        IDLE_TEARDOWN
+    }
+}
 /// A request (including the first page load) fails after this long.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(45);
 const KICK_HOME: &str = "https://kick.com/";
@@ -705,6 +716,15 @@ mod imp {
 
 /// A hidden Blerp popup is dropped after this long (reopening is then slower).
     const BLERP_KEEP_HIDDEN: Duration = Duration::from_secs(10 * 60);
+
+    /// How long a hidden popup or panel is kept: not at all once the app is out of sight.
+    fn keep_hidden() -> Duration {
+        if crate::system::background::away() {
+            Duration::ZERO
+        } else {
+            BLERP_KEEP_HIDDEN
+        }
+    }
 
     const CLASS: PCWSTR = w!("KCIKTVWebHost");
 
@@ -1471,7 +1491,7 @@ mod imp {
                 .blerp
                 .as_ref()
                 .and_then(|b| b.hidden_at)
-                .is_some_and(|at| at.elapsed() >= BLERP_KEEP_HIDDEN)
+                .is_some_and(|at| at.elapsed() >= keep_hidden())
             {
                 self.close_blerp(false);
             }
@@ -1498,7 +1518,7 @@ mod imp {
                 && self.queued.is_empty()
                 && self.inflight.is_empty()
                 && self.browser.is_none()
-                && self.last_used.elapsed() >= super::IDLE_TEARDOWN
+                && self.last_used.elapsed() >= super::idle_teardown()
             {
                 log::info!("bridge: idle, closing it");
                 self.drop_hidden();
@@ -1951,7 +1971,7 @@ mod imp {
                 .iter()
                 .filter(|(_, e)| {
                     e.hidden_at
-                        .is_some_and(|at| at.elapsed() >= BLERP_KEEP_HIDDEN)
+                        .is_some_and(|at| at.elapsed() >= keep_hidden())
                 })
                 .map(|(id, _)| id.clone())
                 .collect();

@@ -78,6 +78,9 @@ const KEEP: usize = 500;
 const HIDDEN_REDRAW: Duration = Duration::from_millis(750);
 /// Lines per second above which new lines stop animating in.
 const BUSY_LINES_PER_S: u32 = 5;
+/// Not drawn for this long, the emote clock rests: it looks in this often (a new moving emote starts within it).
+const EMOTE_CLOCK_IDLE_AFTER: Duration = Duration::from_secs(1);
+const EMOTE_CLOCK_IDLE: Duration = Duration::from_millis(250);
 /// The least time between batches of new lines in a busy chat, in ms.
 const BUSY_REFRESH_MS: u64 = 250;
 /// Kick's message length limit.
@@ -1310,16 +1313,22 @@ impl ChatPanel {
                 }),
             );
         }
-        // The emote clock: one redraw per tick while something on screen moves.
+        // The emote clock: one redraw per tick while something on screen moves. Not drawn for a while (nothing
+        // moves, or its window is minimized or in the tray), it only looks in now and then.
         cx.spawn(async move |this, cx| {
             loop {
-                let Ok((busy, fps)) = this.update(cx, |panel, _| {
-                    (panel.lines_per_s > BUSY_LINES_PER_S, panel.view.emote_fps)
+                let Ok((busy, fps, drawn)) = this.update(cx, |panel, _| {
+                    (panel.lines_per_s > BUSY_LINES_PER_S, panel.view.emote_fps, panel.last_draw)
                 }) else {
                     return;
                 };
                 let tick = frames::tick(fps, busy);
-                cx.background_executor().timer(tick).await;
+                let wait = if drawn.elapsed() > EMOTE_CLOCK_IDLE_AFTER {
+                    EMOTE_CLOCK_IDLE.max(tick)
+                } else {
+                    tick
+                };
+                cx.background_executor().timer(wait).await;
                 let alive = this.update(cx, |panel, cx| {
                     // A draw for new lines just moved them too.
                     if panel.moving.get() && panel.last_draw.elapsed() >= tick / 2 {

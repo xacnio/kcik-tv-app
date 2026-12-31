@@ -633,7 +633,9 @@ impl BlerpChannel {
                     }
                     img(frames.at(self.panel.clock.elapsed().as_millis() as u64))
                 }
-                _ => img(image),
+                // Until its frames are ready: a small still (the original would have every frame of a full-size
+                // clip decoded); a still picture as it is.
+                _ => img(images::still(url, look::TILE_H, cx)?),
             },
         )
     }

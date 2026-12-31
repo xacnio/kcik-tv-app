@@ -202,6 +202,14 @@ fn pump(cx: &mut App) {
                 s.busy = None;
                 match made {
                     Some(image) => {
+                        // The user's own picture is large: one copy (moving its sliders makes new ones).
+                        if url.starts_with(FILE) {
+                            let (old, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut s.cache)
+                                .into_iter()
+                                .partition(|(key, _)| key.starts_with(FILE));
+                            s.cache = keep;
+                            s.drop_later.extend(old.into_iter().map(|(_, image)| image));
+                        }
                         s.cache.push((url.clone(), Arc::new(image)));
                         while s.cache.len() > CACHE_MAX {
                             let (_, old) = s.cache.remove(0);

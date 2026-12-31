@@ -35,6 +35,11 @@ use windows::core::{PCSTR, PCWSTR};
 const BEAT: Duration = Duration::from_millis(20);
 /// How often the watchdog checks the heartbeat while all is well.
 const TICK: Duration = Duration::from_millis(25);
+/// Out of sight ([`crate::system::background::away`]) both rest: nobody sees a stall there.
+const AWAY_BEAT: Duration = Duration::from_millis(500);
+const AWAY_TICK: Duration = Duration::from_millis(500);
+/// Back in sight, watching resumes after this (the heartbeat may still be in its long rest).
+const RESUME_MS: u64 = 1_000;
 const SAMPLE_EVERY: Duration = Duration::from_millis(15);
 const DEFAULT_THRESHOLD_MS: u64 = 120;
 /// A freeze is reported after 5 s while it lasts, then every 30 s.
@@ -65,7 +70,8 @@ fn beat() {
 
 async fn heartbeat(executor: BackgroundExecutor) {
     loop {
-        executor.timer(BEAT).await;
+        let away = crate::system::background::away();
+        executor.timer(if away { AWAY_BEAT } else { BEAT }).await;
         beat();
     }
 }
@@ -106,14 +112,23 @@ fn watch(mut sampler: Sampler, threshold: u64) {
     }
     let mut symbols = Symbols::new();
     let mut last_tick = now_ms();
+    let mut quiet_until = 0;
     loop {
-        std::thread::sleep(TICK);
+        let away = crate::system::background::away();
+        std::thread::sleep(if away { AWAY_TICK } else { TICK });
         let now = now_ms();
         // The watchdog itself slept for seconds: the PC was asleep, not the UI.
         if now - last_tick > 2_000 {
             LAST_BEAT.store(now, Ordering::Relaxed);
         }
         last_tick = now;
+        if away {
+            quiet_until = now + RESUME_MS;
+        }
+        if now < quiet_until {
+            LAST_BEAT.store(now, Ordering::Relaxed);
+            continue;
+        }
         let beat_at = LAST_BEAT.load(Ordering::Relaxed);
         if beat_at == 0 || now.saturating_sub(beat_at) < threshold {
             continue;
