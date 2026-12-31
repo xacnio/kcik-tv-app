@@ -1372,6 +1372,55 @@ impl PlatformWindow for X11Window {
         .log_err();
     }
 
+    fn set_hidden(&self, hidden: bool) {
+        let state = self.0.state.borrow();
+        let to_window_manager =
+            xproto::EventMask::SUBSTRUCTURE_REDIRECT | xproto::EventMask::SUBSTRUCTURE_NOTIFY;
+        if hidden {
+            // Withdrawn (ICCCM 4.1.4: unmapped, and the window manager told): off the screen and the dock.
+            check_reply(
+                || "X11 UnmapWindow failed.",
+                self.0.xcb.unmap_window(self.0.x_window),
+            )
+            .log_err();
+            let event = xproto::UnmapNotifyEvent {
+                response_type: xproto::UNMAP_NOTIFY_EVENT,
+                sequence: 0,
+                event: state.x_root_window,
+                window: self.0.x_window,
+                from_configure: false,
+            };
+            check_reply(
+                || "X11 SendEvent to withdraw the window failed.",
+                self.0
+                    .xcb
+                    .send_event(false, state.x_root_window, to_window_manager, event),
+            )
+            .log_err();
+        } else {
+            check_reply(
+                || "X11 MapWindow failed.",
+                self.0.xcb.map_window(self.0.x_window),
+            )
+            .log_err();
+            // Source 2 (a pager): a direct user action, so focus stealing prevention lets it come forward.
+            let message = ClientMessageEvent::new(
+                32,
+                self.0.x_window,
+                state.atoms._NET_ACTIVE_WINDOW,
+                [2, xproto::Time::CURRENT_TIME.into(), 0, 0, 0],
+            );
+            check_reply(
+                || "X11 SendEvent to activate the window failed.",
+                self.0
+                    .xcb
+                    .send_event(false, state.x_root_window, to_window_manager, message),
+            )
+            .log_err();
+        }
+        xcb_flush(&self.0.xcb);
+    }
+
     fn map_window(&mut self) -> anyhow::Result<()> {
         check_reply(
             || "X11 MapWindow failed.",

@@ -101,6 +101,12 @@ fn install_crash_log() {
 }
 
 fn main() {
+    // Wayland can't hide a window, which the tray needs: with XWayland there, run through it.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty()) {
+        // SAFETY: first thing in main, before any other thread starts or reads the environment.
+        unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
+    }
     install_crash_log();
     // PulseAudio's client logs every closed connection (each audio output closing) as an error; real output
     // failures come through the player's own "audio output" warning.

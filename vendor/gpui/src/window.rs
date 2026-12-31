@@ -4360,6 +4360,11 @@ impl Window {
         self.platform_window.minimize();
     }
 
+    /// Hide the window without closing it, off the taskbar too, or show it again (X11; elsewhere nothing).
+    pub fn set_window_hidden(&self, hidden: bool) {
+        self.platform_window.set_hidden(hidden);
+    }
+
     /// Toggle full screen status on the current window at the platform level.
     pub fn toggle_fullscreen(&self) {
         self.platform_window.toggle_fullscreen();

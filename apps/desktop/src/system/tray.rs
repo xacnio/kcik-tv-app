@@ -133,11 +133,16 @@ pub(crate) fn hwnd(window: &Window) -> Option<windows::Win32::Foundation::HWND> 
 }
 
 fn hide(window: &Window, cx: &mut App) -> bool {
-    // Wayland has no hiding a window: it is minimized, and the tray brings it back.
+    // X11 (Wayland sessions run through XWayland, see main): withdrawn, off the screen and the dock, everything
+    // kept. Wayland alone has no hiding a window: it is minimized.
     #[cfg(target_os = "linux")]
     {
         let _ = cx;
-        window.minimize_window();
+        if on_x11() {
+            window.set_window_hidden(true);
+        } else {
+            window.minimize_window();
+        }
         HIDDEN.store(true, Ordering::Release);
         return true;
     }
@@ -166,6 +171,12 @@ fn hide(window: &Window, cx: &mut App) -> bool {
     }
 }
 
+/// GPUI runs on X11: no Wayland display to use (main drops it when XWayland is there).
+#[cfg(target_os = "linux")]
+pub(crate) fn on_x11() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_none_or(|d| d.is_empty())
+}
+
 /// Shows the window (from the tray or minimized) and brings it to the front.
 pub(crate) fn show(window: &Window, cx: &mut App) {
     #[cfg(windows)]
@@ -184,9 +195,13 @@ pub(crate) fn show(window: &Window, cx: &mut App) {
             let _ = SetForegroundWindow(hwnd);
         }
     }
-    // X11 raises it; Wayland asks the compositor, which may only flag it (GNOME: "KCIKTV is ready").
+    // X11: mapped again and brought forward. Wayland asks the compositor, which may only flag it.
     #[cfg(target_os = "linux")]
-    window.activate_window();
+    if on_x11() {
+        window.set_window_hidden(false);
+    } else {
+        window.activate_window();
+    }
     // Activating unhides the app.
     #[cfg(target_os = "macos")]
     {
@@ -371,8 +386,8 @@ fn serve(
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(150))
                 .await;
-            // Linux and macOS: brought back by the Dock or the taskbar rather than the tray.
-            #[cfg(not(windows))]
+            // macOS: brought back by the Dock rather than the menu bar icon.
+            #[cfg(target_os = "macos")]
             if HIDDEN.load(Ordering::Acquire) {
                 let back = cx.update(|cx| {
                     cx.windows()
