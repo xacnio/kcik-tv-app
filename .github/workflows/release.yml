@@ -4,18 +4,47 @@ on:
   push:
     branches:
       - master
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.gitignore'
-      - 'LICENSE'
+    # What goes into the APK: the app and the Rust core. A push of anything else (the desktop app, the extension,
+    # the site, the workflows) makes no Android release.
+    paths:
+      - 'android/**'
+      - '!android/**.md'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
 
 permissions:
   contents: write
 
 jobs:
+  # One release per version: a push that leaves baseVersion as it is releases nothing (bump it to release).
+  check:
+    name: New version?
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          base=$(grep 'val baseVersion =' android/app/build.gradle.kts | head -n 1 | awk -F '"' '{print $2}')
+          if gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -q "^v${base//./\\.}-"; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "Android $base is already released: bump baseVersion (and versionCode) to release." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "Releasing Android $base" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   build:
     name: Build APK
+    needs: check
+    if: needs.check.outputs.release == 'true'
     runs-on: ubuntu-latest
 
     steps:
