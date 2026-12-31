@@ -439,10 +439,10 @@ const PERMISSIONS = [
   ['STORAGE (Android 9 and older)', 'Save update APKs on older devices.'],
 ];
 
-/** `os`: the word in a release file's name (KCIKTV_<version>_<os>_….zip). */
+/** `os`: the word in a release file's name (KCIKTV_<version>_<os>_…). */
 const DESKTOP_OS = [
   { icon: WindowsLogo, name: 'Windows', os: 'windows', state: 'x64' },
-  { icon: AppleLogo, name: 'macOS', os: 'macos', state: 'Metal' },
+  { icon: AppleLogo, name: 'macOS', os: 'macos', state: 'Apple silicon · Intel' },
   { icon: LinuxLogo, name: 'Linux', os: 'linux', state: 'x64 · X11 and Wayland' },
 ];
 
@@ -790,16 +790,18 @@ const formatBytes = (bytes) => {
 const formatDate = (dateStr) =>
   new Date(dateStr).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
 
-// Asset matchers. Desktop builds are KCIKTV_<version>_<os>_<arch>.<zip|tar.gz|dmg>; a zip that names no system
-// is the Windows one (the older releases).
+// Asset matchers. Desktop builds are KCIKTV_<version>_windows_x64_setup.exe, KCIKTV_<version>_macos_universal.dmg
+// and KCIKTV_<version>_linux_<arch>.<deb|rpm|tar.gz>.
 const isApk = (a) => a.name.toLowerCase().endsWith('.apk');
-const OTHER_OS = ['macos', 'linux'];
-const desktopFor = (os) => (a) => {
-  const n = a.name.toLowerCase();
-  if (!a.name.includes('KCIKTV_') || !/\.(zip|tar\.gz|dmg)$/.test(n)) return false;
-  return os === 'windows' ? n.endsWith('.zip') && n.includes('x64') && !OTHER_OS.some((o) => n.includes(o)) : n.includes(`_${os}`);
-};
-const isDesktop = desktopFor('windows');
+const desktopPackage = (suffix) => (a) => a.name.startsWith('KCIKTV_') && a.name.toLowerCase().endsWith(suffix);
+const isDesktop = desktopPackage('_windows_x64_setup.exe');
+/** The other systems' chips under the desktop card: one per package. */
+const OTHER_PACKAGES = [
+  { os: 'macos', label: 'macOS', match: desktopPackage('_macos_universal.dmg') },
+  { os: 'linux', label: 'Linux .deb', match: desktopPackage('_linux_amd64.deb') },
+  { os: 'linux', label: 'Linux .rpm', match: desktopPackage('_linux_x86_64.rpm') },
+  { os: 'linux', label: 'Linux .tar.gz', match: desktopPackage('_linux_x86_64.tar.gz') },
+];
 const isExtension = (a) => {
   const n = a.name.toLowerCase();
   return n.endsWith('.crx') || (n.endsWith('.zip') && /(extension|chrome)/.test(n));
@@ -1034,7 +1036,7 @@ const DownloadSection = () => {
 
   const android = findAsset(releases, isAndroidTag, isApk);
   const desktop = findAsset(releases, isDesktopTag, isDesktop);
-  const desktopOther = Object.fromEntries(OTHER_OS.map((os) => [os, findAsset(releases, isDesktopTag, desktopFor(os))]));
+  const desktopOther = OTHER_PACKAGES.map((p) => ({ ...p, got: findAsset(releases, isDesktopTag, p.match) }));
   const extension = findAsset(releases, isExtensionTag, isExtension);
 
   return (
@@ -1070,19 +1072,22 @@ const DownloadSection = () => {
             loading={loading}
             buttonLabel="Download for Windows"
             fallback="No desktop build is attached to a release yet. They will appear on the releases page."
-            note={desktop ? 'Unzip and run kciktv.exe. The app checks GitHub for updates and can install them.' : null}
+            note={desktop ? 'Run the setup; it needs no admin rights. The app checks GitHub for updates and installs them.' : null}
           >
             <div className="mt-4 flex flex-wrap gap-1.5">
-              {DESKTOP_OS.filter((d) => d.os !== 'windows').map(({ icon: Icon, name, os }) => {
-                const got = desktopOther[os];
+              {(desktopOther.some((p) => p.got)
+                ? desktopOther.filter((p) => p.got)
+                : DESKTOP_OS.filter((d) => d.os !== 'windows').map(({ os, name }) => ({ os, label: name, got: null }))
+              ).map(({ os, label, got }) => {
+                const Icon = DESKTOP_OS.find((d) => d.os === os).icon;
                 return (
                   <a
-                    key={name}
+                    key={label}
                     href={got ? got.asset.browser_download_url : RELEASES_URL}
                     {...(got ? {} : { target: '_blank', rel: 'noreferrer' })}
                     className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors ${got ? 'bg-[var(--brand-soft)] text-brand hover:brightness-125' : 'bg-white/[0.05] text-soft hover:bg-white/[0.09] hover:text-white'}`}
                   >
-                    <Icon size={13} weight="fill" /> {name}{got ? ' · download' : ''}
+                    <Icon size={13} weight="fill" /> {label}
                   </a>
                 );
               })}
