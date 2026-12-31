@@ -87,8 +87,13 @@ pub fn window_buttons(window: &Window) -> Div {
             WindowControlArea::Close,
             gpui::rgb(0xc42b1c).into(),
         )
+        // Windows routes it through the system's close; here it asks the same (hide to the tray, or quit).
         .when(!cfg!(windows), |b| {
-            b.on_click(|_, window, _| window.remove_window())
+            b.on_click(|_, window, cx| {
+                if crate::system::tray::should_close(window, cx) {
+                    window.remove_window();
+                }
+            })
         }),
     )
 }

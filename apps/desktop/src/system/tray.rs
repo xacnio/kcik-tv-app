@@ -88,26 +88,30 @@ pub fn is_hidden() -> bool {
     HIDDEN.load(Ordering::Acquire)
 }
 
-/// Hooks the window's close button: hide to the tray when configured, else close and quit.
+/// Hooks the window's close (the system's: Alt+F4, the taskbar, Windows' close button) to [`should_close`].
 pub fn install(window: &mut Window, cx: &mut App) {
-    window.on_window_should_close(cx, |window, cx| {
-        // Something playing: ask what to do (or do as answered before).
-        if crate::player::media_controls::now_playing() && ACTIVE.load(Ordering::Acquire) {
-            match playing_close() {
-                PlayingClose::Ask => {
-                    crate::ui::close_prompt::ask(cx);
-                    return false;
-                }
-                PlayingClose::Keep => return !hide_to_tray(window, cx),
-                PlayingClose::Pause => {
-                    crate::player::media_controls::pause_playing();
-                    return !hide_to_tray(window, cx);
-                }
-                PlayingClose::Quit => return true,
+    window.on_window_should_close(cx, should_close);
+}
+
+/// Closing the window: hides it to the tray when configured (asking first while something plays) and returns
+/// `false`; `true` when it should close and quit. The app's own close button (Linux) asks this too.
+pub(crate) fn should_close(window: &mut Window, cx: &mut App) -> bool {
+    // Something playing: ask what to do (or do as answered before).
+    if crate::player::media_controls::now_playing() && ACTIVE.load(Ordering::Acquire) {
+        match playing_close() {
+            PlayingClose::Ask => {
+                crate::ui::close_prompt::ask(cx);
+                return false;
             }
+            PlayingClose::Keep => return !hide_to_tray(window, cx),
+            PlayingClose::Pause => {
+                crate::player::media_controls::pause_playing();
+                return !hide_to_tray(window, cx);
+            }
+            PlayingClose::Quit => return true,
         }
-        !(close_to_tray() && hide_to_tray(window, cx))
-    });
+    }
+    !(close_to_tray() && hide_to_tray(window, cx))
 }
 
 /// Hides the window to the tray (only when its icon is up, so there's a way back).
