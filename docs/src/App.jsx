@@ -228,8 +228,8 @@ const HERO_PLATFORMS = [
   { icon: AndroidLogo, name: 'Android' },
   { icon: Television, name: 'Android TV' },
   { icon: WindowsLogo, name: 'Windows' },
-  { icon: AppleLogo, name: 'macOS', soon: true },
-  { icon: LinuxLogo, name: 'Linux', soon: true },
+  { icon: AppleLogo, name: 'macOS' },
+  { icon: LinuxLogo, name: 'Linux' },
   { icon: GoogleChromeLogo, name: 'Chrome' },
 ];
 
@@ -287,7 +287,7 @@ const Hero = () => (
     <Reveal className="mx-auto mt-16 flex max-w-[1320px] items-end gap-3 px-4 pb-20 sm:mt-20 sm:gap-6 sm:px-6 sm:pb-28 lg:gap-8">
       <a href="#desktop" className="group min-w-0 flex-1">
         <Window name="desktop-watch" alt="The KCIKTV desktop app playing a stream with translated live captions" eager />
-        <DeviceLabel icon={Desktop} name="Desktop app" short="Desktop" where="Windows · macOS and Linux soon" />
+        <DeviceLabel icon={Desktop} name="Desktop app" short="Desktop" where="Windows · macOS · Linux" />
       </a>
       <a href="#android" className="group w-[22%] min-w-[84px] max-w-[260px] shrink-0">
         <Phone name="android-home" alt="The home screen of the KCIKTV Android app" eager />
@@ -439,10 +439,11 @@ const PERMISSIONS = [
   ['STORAGE (Android 9 and older)', 'Save update APKs on older devices.'],
 ];
 
+/** `os`: the word in a release file's name (KCIKTV_<version>_<os>_….zip). */
 const DESKTOP_OS = [
-  { icon: WindowsLogo, name: 'Windows', state: 'Available', ready: true },
-  { icon: AppleLogo, name: 'macOS', state: 'In progress' },
-  { icon: LinuxLogo, name: 'Linux', state: 'In progress' },
+  { icon: WindowsLogo, name: 'Windows', os: 'windows', state: 'x64' },
+  { icon: AppleLogo, name: 'macOS', os: 'macos', state: 'Metal' },
+  { icon: LinuxLogo, name: 'Linux', os: 'linux', state: 'x64 · X11 and Wayland' },
 ];
 
 const DESKTOP_FEATURES = [
@@ -671,16 +672,16 @@ const DesktopSection = () => (
     intro={
       <p>
         Written in Rust with GPUI, the UI framework of the Zed editor. It draws on the GPU and has its own title bar,
-        tray icon and keyboard shortcuts. The Windows build is out; macOS and Linux come from the same code.
+        tray icon and keyboard shortcuts. One codebase runs on all three systems.
       </p>
     }
     extra={
       <Reveal className="mt-8 flex flex-wrap justify-center gap-2">
-        {DESKTOP_OS.map(({ icon: Icon, name, state, ready }) => (
+        {DESKTOP_OS.map(({ icon: Icon, name, state }) => (
           <span key={name} className="glass inline-flex h-10 items-center gap-2 rounded-full pl-3.5 pr-4 text-[13px]">
             <Icon size={17} weight="fill" className="text-white" />
             <span className="font-semibold">{name}</span>
-            <span className={ready ? 'text-brand' : 'text-muted'}>{state}</span>
+            <span className="text-muted">{state}</span>
           </span>
         ))}
       </Reveal>
@@ -789,12 +790,16 @@ const formatBytes = (bytes) => {
 const formatDate = (dateStr) =>
   new Date(dateStr).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
 
-// Asset matchers. Desktop follows the app's updater: a KCIKTV_…x64….zip.
+// Asset matchers. Desktop builds are KCIKTV_<version>_<os>_<arch>.<zip|tar.gz|dmg>; a zip that names no system
+// is the Windows one (the older releases).
 const isApk = (a) => a.name.toLowerCase().endsWith('.apk');
-const isDesktop = (a) => {
+const OTHER_OS = ['macos', 'linux'];
+const desktopFor = (os) => (a) => {
   const n = a.name.toLowerCase();
-  return n.endsWith('.zip') && a.name.includes('KCIKTV_') && n.includes('x64');
+  if (!a.name.includes('KCIKTV_') || !/\.(zip|tar\.gz|dmg)$/.test(n)) return false;
+  return os === 'windows' ? n.endsWith('.zip') && n.includes('x64') && !OTHER_OS.some((o) => n.includes(o)) : n.includes(`_${os}`);
 };
+const isDesktop = desktopFor('windows');
 const isExtension = (a) => {
   const n = a.name.toLowerCase();
   return n.endsWith('.crx') || (n.endsWith('.zip') && /(extension|chrome)/.test(n));
@@ -1029,6 +1034,7 @@ const DownloadSection = () => {
 
   const android = findAsset(releases, isAndroidTag, isApk);
   const desktop = findAsset(releases, isDesktopTag, isDesktop);
+  const desktopOther = Object.fromEntries(OTHER_OS.map((os) => [os, findAsset(releases, isDesktopTag, desktopFor(os))]));
   const extension = findAsset(releases, isExtensionTag, isExtension);
 
   return (
@@ -1059,19 +1065,27 @@ const DownloadSection = () => {
           <DownloadCard
             icon={Desktop}
             name="Desktop"
-            req="Windows x64 · portable"
+            req="Windows · macOS · Linux"
             found={desktop}
             loading={loading}
             buttonLabel="Download for Windows"
-            fallback="No Windows build is attached to a release yet. Watch the releases page, or build it from the source."
+            fallback="No desktop build is attached to a release yet. They will appear on the releases page."
             note={desktop ? 'Unzip and run kciktv.exe. The app checks GitHub for updates and can install them.' : null}
           >
             <div className="mt-4 flex flex-wrap gap-1.5">
-              {DESKTOP_OS.map(({ icon: Icon, name, ready }) => (
-                <span key={name} className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] ${ready ? 'bg-[var(--brand-soft)] text-brand' : 'bg-white/[0.05] text-muted'}`}>
-                  <Icon size={13} weight="fill" /> {name}{!ready && ' · soon'}
-                </span>
-              ))}
+              {DESKTOP_OS.filter((d) => d.os !== 'windows').map(({ icon: Icon, name, os }) => {
+                const got = desktopOther[os];
+                return (
+                  <a
+                    key={name}
+                    href={got ? got.asset.browser_download_url : RELEASES_URL}
+                    {...(got ? {} : { target: '_blank', rel: 'noreferrer' })}
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors ${got ? 'bg-[var(--brand-soft)] text-brand hover:brightness-125' : 'bg-white/[0.05] text-soft hover:bg-white/[0.09] hover:text-white'}`}
+                  >
+                    <Icon size={13} weight="fill" /> {name}{got ? ' · download' : ''}
+                  </a>
+                );
+              })}
             </div>
           </DownloadCard>
           <DownloadCard

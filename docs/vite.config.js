@@ -15,7 +15,7 @@ const REPO = 'https://github.com/xacnio/kcik-tv-app'
 
 const HOME_TITLE = 'KCIKTV: unofficial Kick client for Android, desktop and Chrome'
 const HOME_DESCRIPTION =
-  'KCIKTV is a free, open-source and unofficial Kick.com client: an Android app for phones, tablets and Android TV, a native desktop app for Windows (macOS and Linux next), and a Chrome extension with end-to-end encrypted messages.'
+  'KCIKTV is a free, open-source and unofficial Kick.com client: an Android app for phones, tablets and Android TV, a native desktop app for Windows, macOS and Linux, and a Chrome extension with end-to-end encrypted messages.'
 
 /** Every page: its address, title, description and, for a document, its Markdown. */
 const PAGES = {
@@ -66,7 +66,7 @@ const softwareJsonLd = () =>
     url: SITE,
     description: HOME_DESCRIPTION,
     applicationCategory: 'MultimediaApplication',
-    operatingSystem: 'Android, Android TV, Windows, Chrome',
+    operatingSystem: 'Android, Android TV, Windows, macOS, Linux, Chrome',
     image: `${SITE}og.png`,
     license: `${REPO}/blob/master/LICENSE`,
     codeRepository: REPO,
