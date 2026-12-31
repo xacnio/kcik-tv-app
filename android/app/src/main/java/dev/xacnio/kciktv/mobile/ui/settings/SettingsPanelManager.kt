@@ -1662,10 +1662,14 @@ class SettingsPanelManager(
         val changelog = release.body.trim()
         if (changelog.isNotEmpty()) {
             val formattedChangelog = changelog
+                .replace(Regex("(?s)<details>.*?</details>"), "")              // The commit list stays on GitHub
+                .replace(Regex("^---\\s*$", RegexOption.MULTILINE), "")
+                .replace(Regex("^\\*\\*Full Changelog\\*\\*.*$", RegexOption.MULTILINE), "")
                 .replace(Regex("^#+\\s*(.+)$", RegexOption.MULTILINE), "$1")  // Remove markdown headers
                 .replace(Regex("^[-*]\\s*", RegexOption.MULTILINE), "• ")     // Convert bullets
                 .replace(Regex("\\*\\*(.+?)\\*\\*"), "$1")                     // Remove bold
                 .replace(Regex("\\*(.+?)\\*"), "$1")                           // Remove italic
+                .replace(Regex("\n{3,}"), "\n\n")
                 .trim()
             changelogView.text = formattedChangelog
         } else {
