@@ -146,11 +146,12 @@ fn hide(window: &Window, cx: &mut App) -> bool {
         HIDDEN.store(true, Ordering::Release);
         return true;
     }
-    // The app hides, as Cmd+H does; the menu bar icon or the Dock brings it back.
+    // The app hides, as Cmd+H does, and leaves the Dock (an accessory app); the menu bar icon brings it back.
     #[cfg(target_os = "macos")]
     {
         let _ = window;
         cx.hide();
+        set_in_dock(false);
         HIDDEN.store(true, Ordering::Release);
         return true;
     }
@@ -175,6 +176,22 @@ fn hide(window: &Window, cx: &mut App) -> bool {
 #[cfg(target_os = "linux")]
 pub(crate) fn on_x11() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_none_or(|d| d.is_empty())
+}
+
+/// macOS: a regular app (in the Dock, with its menu) or an accessory one (menu bar icon only).
+#[cfg(target_os = "macos")]
+fn set_in_dock(in_dock: bool) {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    // NSApplicationActivationPolicyRegular, NSApplicationActivationPolicyAccessory.
+    let policy: isize = if in_dock { 0 } else { 1 };
+    // SAFETY: the shared NSApplication, on the main thread (the UI thread); the policy is one of the two above.
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        if !app.is_null() {
+            let _: bool = msg_send![app, setActivationPolicy: policy];
+        }
+    }
 }
 
 /// Shows the window (from the tray or minimized) and brings it to the front.
@@ -202,9 +219,10 @@ pub(crate) fn show(window: &Window, cx: &mut App) {
     } else {
         window.activate_window();
     }
-    // Activating unhides the app.
+    // Back in the Dock; activating unhides the app.
     #[cfg(target_os = "macos")]
     {
+        set_in_dock(true);
         cx.activate(true);
         window.activate_window();
     }
@@ -386,7 +404,7 @@ fn serve(
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(150))
                 .await;
-            // macOS: brought back by the Dock rather than the menu bar icon.
+            // macOS: brought back some other way than the menu bar icon (another launch): back in the Dock too.
             #[cfg(target_os = "macos")]
             if HIDDEN.load(Ordering::Acquire) {
                 let back = cx.update(|cx| {
@@ -398,6 +416,7 @@ fn serve(
                 });
                 if matches!(back, Ok(true)) {
                     HIDDEN.store(false, Ordering::Release);
+                    set_in_dock(true);
                 }
             }
             let muted = cx
