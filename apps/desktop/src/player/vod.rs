@@ -31,6 +31,8 @@ pub enum VodTarget {
     Clip { id: String, channel_slug: String },
 }
 
+use crate::player::watch::PICTURE_AWAY_AFTER;
+
 const SKIP: f64 = 10.0;
 /// Chat lines kept on screen.
 const CHAT_KEEP: usize = 200;
@@ -313,6 +315,10 @@ pub struct VodPage {
     hwnd: isize,
     /// The sound only (the smallest rendition, its picture not decoded).
     audio_only: bool,
+    /// The main window is minimized and nothing else shows the picture: it is not decoded, the sound plays on.
+    out_of_sight: bool,
+    /// Since when the window has been minimized with the picture nowhere else.
+    minimized_since: Option<Instant>,
     popped: Option<AnyWindowHandle>,
     eq_panel: Option<Entity<EqPanel>>,
     /// The captions panel (the CC button's right click, the settings menu's Captions).
@@ -407,6 +413,8 @@ impl VodPage {
             id: cx.entity_id().as_u64(),
             hwnd: media_controls::native_handle(window),
             audio_only: false,
+            out_of_sight: false,
+            minimized_since: None,
             popped: None,
             eq_panel: None,
             captions_panel: None,
@@ -588,7 +596,9 @@ impl VodPage {
     /// Every 100 ms while a player is on.
     fn tick(&mut self, cx: &mut Context<Self>) {
         pv::follow_effects(self.player.as_ref());
-        if crate::player::captions::follow(self.player.as_ref(), None) {
+        // Unseen (minimized, in the tray), captions stop asking: the speech model goes after its idle time.
+        let seen = crate::system::background::visible() || self.popped.is_some();
+        if crate::player::captions::follow(self.player.as_ref().filter(|_| seen), None) {
             cx.notify();
         }
         if self.caption.is_some() && !player_prefs::get().captions {
@@ -663,6 +673,7 @@ impl VodPage {
             }
             popout::AutoPopAction::None => {}
         }
+        self.follow_sight();
         if self.download.is_some() {
             // The download button shows the progress.
             cx.notify();
@@ -685,6 +696,31 @@ impl VodPage {
         if second != self.clock_second {
             self.clock_second = second;
             cx.notify();
+        }
+    }
+
+    /// Minimized with the picture nowhere else (the pop-out), it stops being decoded after a moment; back in
+    /// sight, it returns from the next key frame. The sound plays on throughout.
+    fn follow_sight(&mut self) {
+        let minimized = popout::minimized(self.hwnd) && self.popped.is_none();
+        if !minimized {
+            self.minimized_since = None;
+        } else if self.minimized_since.is_none() {
+            self.minimized_since = Some(Instant::now());
+        }
+        let away = self
+            .minimized_since
+            .is_some_and(|at| at.elapsed() >= PICTURE_AWAY_AFTER);
+        if away == self.out_of_sight {
+            return;
+        }
+        self.out_of_sight = away;
+        if let Some(player) = self.player.as_ref().filter(|_| !self.audio_only) {
+            player.set_picture(!away);
+            if !away {
+                // Until the next key frame (its first picture).
+                self.picture_ready = false;
+            }
         }
     }
 
@@ -1100,6 +1136,9 @@ impl VodPage {
             ..Default::default()
         };
         let player = pv::open_recording(url, options);
+        if self.out_of_sight && !self.audio_only {
+            player.set_picture(false);
+        }
         let events = player.events();
         self.player = Some(player);
         self.phase = Phase::Ready;
@@ -1157,7 +1196,7 @@ impl VodPage {
             Event::State(State::Playing) => {
                 self.buffering = false;
                 self.ended = false;
-                if self.audio_only {
+                if self.audio_only || self.out_of_sight {
                     self.picture_ready = true;
                 }
             }

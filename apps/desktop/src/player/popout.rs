@@ -565,7 +565,8 @@ impl AutoPop {
     }
 }
 
-/// Whether the main window (`hwnd`) is minimized.
+/// Whether the main window (`hwnd`) is minimized (elsewhere than Windows: as of the last second, where the
+/// platform tells, see [`crate::system::background::minimized`]).
 pub fn minimized(hwnd: isize) -> bool {
     #[cfg(windows)]
     if hwnd != 0 {
@@ -575,7 +576,7 @@ pub fn minimized(hwnd: isize) -> bool {
         return unsafe { IsIconic(HWND(hwnd as *mut _)).as_bool() };
     }
     let _ = hwnd;
-    false
+    !cfg!(windows) && crate::system::background::minimized()
 }
 
 /// Closes the pop-out window `handle` (the page shows its picture again).

@@ -43,8 +43,12 @@ const NEAR_LIVE: f64 = 15.0;
 const CATCH_UP_SPEED: f64 = 1.1;
 /// From this far behind (seconds, with catch-up on) the stream jumps to the live edge by itself.
 const AUTO_JUMP_SECS: f64 = 12.;
-/// Audio only: the smallest rendition (its picture is not decoded).
+/// Sound only: the smallest rendition is read, its picture not decoded, so the picture comes back without
+/// reconnecting (a rewind reads the archive's sound alone).
 const AUDIO_ONLY_HEIGHT: i32 = 1;
+/// Minimized this long with nothing else showing the picture: it stops being decoded (a quick look back stays
+/// instant). The sound plays on.
+pub(crate) const PICTURE_AWAY_AFTER: Duration = Duration::from_secs(3);
 
 thread_local! {
     /// The watch header's last drawn width (whether the goals fit beside the bar).
@@ -332,6 +336,14 @@ pub struct Watch {
     audio_only: bool,
     /// Sound only while the window is in the tray, whatever the saved choice.
     background_audio: bool,
+    /// The main window is minimized and nothing else shows the picture: it is not decoded, the sound plays on.
+    out_of_sight: bool,
+    /// Since when the window has been minimized with the picture nowhere else.
+    minimized_since: Option<Instant>,
+    /// The player's picture can be switched off and on while it plays (it was opened with one).
+    switchable: bool,
+    /// The live reader is held at its smallest picture for sound only.
+    sound_rung: bool,
     catching_up: bool,
     /// When the stream last jumped to the live edge for being far behind (not again within a minute).
     last_live_jump: Option<Instant>,
@@ -585,6 +597,10 @@ impl Watch {
             hwnd,
             audio_only: player_prefs::get().audio_only,
             background_audio: false,
+            out_of_sight: false,
+            minimized_since: None,
+            switchable: false,
+            sound_rung: false,
             catching_up: false,
             last_live_jump: None,
             dvr: DvrLookup::Unknown,
@@ -753,12 +769,86 @@ impl Watch {
         }
         self.background_audio = on;
         let wanted = player_prefs::get().audio_only || on;
-        if wanted != self.audio_only
-            && self.player.is_some()
-            && self.rewind.is_none()
-            && self.paused_at.is_none()
-        {
+        if wanted == self.audio_only || self.player.is_none() {
+            return;
+        }
+        if self.switchable {
+            self.audio_only = wanted;
+            self.apply_picture(cx);
+        } else if self.rewind.is_none() && self.paused_at.is_none() {
             self.go_live(cx);
+        }
+    }
+
+    /// Whether the picture is off: sound only, or out of sight.
+    fn picture_off(&self) -> bool {
+        self.audio_only || self.out_of_sight
+    }
+
+    /// Applies sound only and being out of sight to the playing stream without stopping it: the picture's
+    /// decoding stops or comes back (from the next key frame), and for sound only the live reader moves to its
+    /// smallest picture from the next segment. False when it can't (a player opened without a picture).
+    fn apply_picture(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(player) = &self.player else {
+            return true;
+        };
+        let off = self.picture_off();
+        if !self.switchable {
+            return off;
+        }
+        if self.rewind.is_none() && self.sound_rung != self.audio_only {
+            if let Some(abr) = &self.abr {
+                let height = if self.audio_only {
+                    AUDIO_ONLY_HEIGHT
+                } else {
+                    settings::get().max_height
+                };
+                abr.lock().unwrap().set_maximum(height);
+            }
+            self.sound_rung = self.audio_only;
+        }
+        if player.picture() == !off {
+            return true;
+        }
+        player.set_picture(!off);
+        if off {
+            // The sound playing is the picture's stand-in (still opening, the first sound is).
+            if player.state() == State::Playing {
+                self.picture_ready = true;
+                self.status = None;
+            }
+        } else {
+            // Until the next key frame: the stream's thumbnail, as while opening.
+            self.picture_ready = false;
+            self.status = None;
+            self.opened_at = Instant::now();
+        }
+        self.frames = (0, Instant::now());
+        cx.notify();
+        true
+    }
+
+    /// Minimized with the picture nowhere else (the pop-out), it stops being decoded after a moment; back in
+    /// sight, it returns from the next key frame. The sound plays on throughout.
+    fn follow_sight(&mut self, cx: &mut Context<Self>) {
+        let minimized = popout::minimized(self.hwnd) && self.popped.is_none();
+        if !minimized {
+            self.minimized_since = None;
+        } else if self.minimized_since.is_none() {
+            self.minimized_since = Some(Instant::now());
+        }
+        let away = self
+            .minimized_since
+            .is_some_and(|at| at.elapsed() >= PICTURE_AWAY_AFTER);
+        if away != self.out_of_sight {
+            self.out_of_sight = away;
+            log::debug!(
+                "{}: picture {} (window {})",
+                self.info.slug,
+                if away { "off" } else { "on" },
+                if away { "minimized" } else { "back" }
+            );
+            self.apply_picture(cx);
         }
     }
 
@@ -922,21 +1012,25 @@ impl Watch {
             }),
         };
         self.audio_only = player_prefs::get().audio_only || self.background_audio;
-        let height = if self.audio_only {
-            AUDIO_ONLY_HEIGHT
-        } else {
-            saved.max_height
-        };
         // Auto follows the connection (down when it struggles, up again carefully); a chosen height is its ceiling
         // with dynamic quality, else kept.
-        let adaptive =
-            !self.audio_only && (saved.max_height == 0 || player_prefs::get().dynamic_quality);
+        let adaptive = saved.max_height == 0 || player_prefs::get().dynamic_quality;
         let via_proxy = settings::stream_via_proxy(self.info.restricted);
-        let reader =
-            kciktv_hls::open_live_routed(playback_url, height, adaptive, via_proxy, callbacks);
+        let reader = kciktv_hls::open_live_routed(
+            playback_url,
+            saved.max_height,
+            adaptive,
+            via_proxy,
+            callbacks,
+        );
         self.stop = Some(reader.stop_handle());
         self.reconnections = Some(reader.reconnections());
         self.abr = reader.abr();
+        // Sound only reads the smallest picture (not decoded), so the picture can come back without reconnecting.
+        if let Some(abr) = self.abr.as_ref().filter(|_| self.audio_only) {
+            abr.lock().unwrap().set_maximum(AUDIO_ONLY_HEIGHT);
+        }
+        self.sound_rung = self.audio_only;
         let options = Options {
             audio: AudioOutput::Default,
             // Low latency: start as soon as this much is buffered, like the IVS player's low-latency mode.
@@ -947,14 +1041,13 @@ impl Watch {
             volume: self.volume,
             // Silent while the handed-over stream still plays (its sound goes on until this one's picture).
             muted: self.muted || self.bridge.is_some(),
-            video: !self.audio_only,
             effects: player_prefs::effects(),
             ..Default::default()
         };
-        self.player = Some(Player::open_reader(
-            Box::new(reader) as Box<dyn Read + Send>,
-            options,
-        ));
+        let player = Player::open_reader(Box::new(reader) as Box<dyn Read + Send>, options);
+        player.set_picture(!self.picture_off());
+        self.player = Some(player);
+        self.switchable = true;
         self.feed = feed;
         self.rewind = None;
         self.rewinding_to = None;
@@ -1043,7 +1136,7 @@ impl Watch {
                     player.seek(at);
                 }
             }
-            Event::State(State::Playing) if self.audio_only && !self.picture_ready => {
+            Event::State(State::Playing) if self.picture_off() && !self.picture_ready => {
                 // No picture comes: the sound playing is the start.
                 self.picture_ready = true;
                 self.buffering = false;
@@ -1127,7 +1220,7 @@ impl Watch {
             return true;
         }
         let stats = player.stats();
-        let frames = if self.audio_only {
+        let frames = if self.picture_off() {
             stats.audio_frames
         } else {
             stats.frames
@@ -1224,13 +1317,17 @@ impl Watch {
         self.reconnections = None;
         self.picture_ready = false;
         self.catching_up = false;
+        self.switchable = false;
         media_controls::hide(self.id);
     }
 
     /// Every 100 ms while a player is on: sound effects, catch-up, media controls, the pop-out and the note's time.
     fn tick(&mut self, cx: &mut Context<Self>) {
         pv::follow_effects(self.player.as_ref());
-        if crate::player::captions::follow(self.player.as_ref(), self.info.language.as_deref()) {
+        // Unseen (minimized, in the tray), captions stop asking: the speech model goes after its idle time.
+        let seen = crate::system::background::visible() || self.popped.is_some();
+        let captioned = self.player.as_ref().filter(|_| seen);
+        if crate::player::captions::follow(captioned, self.info.language.as_deref()) {
             cx.notify();
         }
         if self.caption.is_some() && !player_prefs::get().captions {
@@ -1267,6 +1364,7 @@ impl Watch {
             }
             popout::AutoPopAction::None => {}
         }
+        self.follow_sight(cx);
         if self
             .note
             .as_ref()
@@ -1297,7 +1395,7 @@ impl Watch {
             && self.phase == Phase::Live;
         let thresholds = player_prefs::get().catch_up.thresholds().filter(|_| active);
         let stats = player.stats();
-        let held = if self.audio_only {
+        let held = if self.picture_off() {
             stats.audio_buffered
         } else {
             stats.video_buffered
@@ -1542,7 +1640,13 @@ impl Watch {
         // The snapshot's addresses are absolute: any base will do.
         let stream =
             kciktv_hls::RecordedStream::from_text("https://kick.com/", playlist.text.clone());
-        self.player = Some(pv::open_playlist(stream, options));
+        let player = pv::open_playlist(stream, options);
+        // Read with a picture (not sound only): minimized, it stops being decoded like the live one.
+        self.switchable = !self.audio_only;
+        if self.switchable {
+            player.set_picture(!self.picture_off());
+        }
+        self.player = Some(player);
         self.pending_seek = Some(position);
         self.rewind = Some(Rewind { playlist });
         self.rewinding_to = None;
@@ -1786,8 +1890,11 @@ impl Watch {
             crate::system::analytics::feature("quality_audio_only");
         }
         player_prefs::update(|p| p.audio_only = on);
-        self.audio_only = on;
-        self.go_live(cx);
+        self.audio_only = on || self.background_audio;
+        // The playing stream follows without stopping; one opened without a picture opens again.
+        if self.player.is_none() || !self.apply_picture(cx) {
+            self.go_live(cx);
+        }
     }
 
     fn accept_mature(&mut self, cx: &mut Context<Self>) {
@@ -1801,7 +1908,7 @@ impl Watch {
 
     /// The picture, for the mini player and the pop-out window.
     fn texture(&self) -> Option<pv::Picture> {
-        pv::texture(self.player.as_ref()).filter(|_| self.picture_ready)
+        pv::texture(self.player.as_ref()).filter(|_| self.picture_ready && !self.picture_off())
     }
 
     pub fn toggle_pause(&mut self, cx: &mut Context<Self>) {
@@ -1877,8 +1984,15 @@ impl Watch {
             && self.player.is_some()
             && self.rewind.is_none()
             && self.rewinding_to.is_none();
-        if !self.audio_only && playing_live && player_prefs::get().dynamic_quality {
-            if let Some(abr) = &self.abr {
+        if playing_live && player_prefs::get().dynamic_quality {
+            if self.audio_only && !self.background_audio && self.switchable {
+                // Out of sound only: the picture comes back at the chosen height, the sound going on.
+                player_prefs::update(|p| p.audio_only = false);
+                self.audio_only = false;
+                self.apply_picture(cx);
+                return;
+            }
+            if let Some(abr) = self.abr.as_ref().filter(|_| !self.audio_only) {
                 abr.lock().unwrap().set_maximum(height);
                 cx.notify();
                 return;
@@ -1986,7 +2100,7 @@ impl Watch {
                 (t.last_byte_late, stalled)
             })?;
         let stats = self.player.as_ref()?.stats();
-        let buffered = if self.audio_only {
+        let buffered = if self.picture_off() {
             stats.audio_buffered
         } else {
             stats.video_buffered

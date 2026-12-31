@@ -1,5 +1,7 @@
-//! While the main window is minimized or in the tray, a grace period later the decoded pictures, emotes and
-//! kept pages are released and the heap handed back. In the tray the live stream continues as sound only.
+//! While the main window is minimized or in the tray, a grace period later the decoded pictures, emotes, kept
+//! pages and hover previews are released and the heap handed back; hidden web windows close sooner
+//! ([`away`]). In the tray the live stream continues as sound only (the players stop decoding pictures of
+//! their own once minimized).
 
 use gpui::{AnyWindowHandle, App};
 use std::sync::OnceLock;
@@ -16,10 +18,22 @@ const KEPT_EVERY: Duration = Duration::from_secs(30);
 
 static MAIN: OnceLock<AnyWindowHandle> = OnceLock::new();
 static VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+static AWAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static MINIMIZED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the main window is minimized, as of the last second (X11 and macOS tell; Wayland can't).
+pub fn minimized() -> bool {
+    MINIMIZED.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// Whether the main window is visible, as of the last second.
 pub fn visible() -> bool {
     VISIBLE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Out of sight past the grace period: what only the visible window needs has been let go (any thread).
+pub fn away() -> bool {
+    AWAY.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The main window, set once it's open.
@@ -41,7 +55,13 @@ fn seen(cx: &mut App) -> Option<Seen> {
     let handle = MAIN.get()?;
     handle
         .update(cx, |_, window, _| {
-            if crate::player::popout::minimized(crate::player::media_controls::native_handle(window)) {
+            let minimized = if cfg!(windows) {
+                crate::player::popout::minimized(crate::player::media_controls::native_handle(window))
+            } else {
+                window.is_minimized()
+            };
+            MINIMIZED.store(minimized, std::sync::atomic::Ordering::Relaxed);
+            if minimized {
                 Seen::Minimized
             } else {
                 Seen::Visible
@@ -75,6 +95,7 @@ pub fn start(cx: &mut App) {
                 state = now;
                 since = Instant::now();
                 released = false;
+                AWAY.store(false, std::sync::atomic::Ordering::Relaxed);
             }
             let grace = match state {
                 Seen::Visible => None,
@@ -83,6 +104,7 @@ pub fn start(cx: &mut App) {
             };
             if !released && grace.is_some_and(|g| since.elapsed() >= g) {
                 released = true;
+                AWAY.store(true, std::sync::atomic::Ordering::Relaxed);
                 let _ = cx.update(release);
             } else if released {
                 // Paused after going out of sight (media keys, the tray menu).
@@ -111,6 +133,10 @@ fn release(cx: &mut App) {
         root.update(cx, |r, _| r.release_kept(true));
     }
     release_paused(cx);
+    // A hover preview whose mouse-leave never came (the window went away under it).
+    crate::player::card_preview::close(cx);
+    crate::player::side_peek::close(cx);
+    crate::ui::backdrop::clear(cx);
     let pictures = crate::ui::images::release_decoded(cx);
     let emotes = crate::chat::chat_view::frames::release_all(cx);
     give_back_heap();
