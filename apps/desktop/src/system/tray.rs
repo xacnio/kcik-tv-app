@@ -152,6 +152,7 @@ fn hide(window: &Window, cx: &mut App) -> bool {
         let _ = window;
         cx.hide();
         set_in_dock(false);
+        HIDDEN_AT.set(Some(std::time::Instant::now()));
         HIDDEN.store(true, Ordering::Release);
         return true;
     }
@@ -192,6 +193,50 @@ fn set_in_dock(in_dock: bool) {
             let _: bool = msg_send![app, setActivationPolicy: policy];
         }
     }
+    if in_dock {
+        crate::system::app_icon::set_dock_icon();
+    }
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    /// When [`hide`] hid the app: AppKit flags it hidden a moment later.
+    static HIDDEN_AT: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// macOS: whether the app is hidden (Cmd+H, or [`hide`]).
+#[cfg(target_os = "macos")]
+fn app_hidden() -> bool {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    // SAFETY: the shared NSApplication, on the main thread.
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        !app.is_null() && msg_send![app, isHidden]
+    }
+}
+
+/// macOS: unhides the app and makes it the active one. Activating alone doesn't always unhide it, and
+/// `activateIgnoringOtherApps:` is deprecated (macOS 14 has `activate`).
+#[cfg(target_os = "macos")]
+fn bring_back() {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send, sel};
+    // SAFETY: the shared NSApplication, on the main thread; `activate` is sent only where it exists.
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        if app.is_null() {
+            return;
+        }
+        let none: *mut AnyObject = std::ptr::null_mut();
+        let _: () = msg_send![app, unhide: none];
+        let modern: bool = msg_send![app, respondsToSelector: sel!(activate)];
+        if modern {
+            let _: () = msg_send![app, activate];
+        } else {
+            let _: () = msg_send![app, activateIgnoringOtherApps: true];
+        }
+    }
 }
 
 /// Shows the window (from the tray or minimized) and brings it to the front.
@@ -219,11 +264,11 @@ pub(crate) fn show(window: &Window, cx: &mut App) {
     } else {
         window.activate_window();
     }
-    // Back in the Dock; activating unhides the app.
+    // Back in the Dock, unhidden and in front.
     #[cfg(target_os = "macos")]
     {
         set_in_dock(true);
-        cx.activate(true);
+        bring_back();
         window.activate_window();
     }
     HIDDEN.store(false, Ordering::Release);
@@ -286,12 +331,15 @@ pub fn start(cx: &mut App) {
     }
     let (tx, rx) = channel::<Command>();
     let clicks = Mutex::new(tx.clone());
+    // Windows: a left click shows the window. macOS: a click opens the menu, whose toggle would then undo a
+    // show sent here (hiding the window just brought back).
     TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
         if let TrayIconEvent::Click {
             button: MouseButton::Left,
             button_state: MouseButtonState::Up,
             ..
         } = event
+            && cfg!(windows)
         {
             let _ = clicks.lock().unwrap().send(Command::Show);
         }
@@ -404,20 +452,14 @@ fn serve(
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(150))
                 .await;
-            // macOS: brought back some other way than the menu bar icon (another launch): back in the Dock too.
+            // macOS: unhidden some other way than the menu bar icon (another launch): back in the Dock too.
             #[cfg(target_os = "macos")]
-            if HIDDEN.load(Ordering::Acquire) {
-                let back = cx.update(|cx| {
-                    cx.windows()
-                        .into_iter()
-                        .next()
-                        .and_then(|h| h.update(cx, |_, window, _| window.is_window_active()).ok())
-                        .unwrap_or(false)
-                });
-                if matches!(back, Ok(true)) {
-                    HIDDEN.store(false, Ordering::Release);
-                    set_in_dock(true);
-                }
+            if HIDDEN.load(Ordering::Acquire)
+                && HIDDEN_AT.get().is_none_or(|at| at.elapsed().as_secs() >= 2)
+                && !app_hidden()
+            {
+                HIDDEN.store(false, Ordering::Release);
+                set_in_dock(true);
             }
             let muted = cx
                 .update(|cx| crate::player::watch::current(cx).map(|w| w.read(cx).is_muted()))
