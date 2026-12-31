@@ -25,8 +25,9 @@ The first module: end-to-end encrypted messages between KCIKTV users.
 - Write to other KCIKTV users from kick.com: from a channel, a chat user card or the panel.
 - The browser is a linked device of your account in the KCIKTV Android app. The phone keeps the
   identity key; the browser gets its own device key, your contacts and your history.
-- Messages are encrypted on your device (NIP-44, wrapped per NIP-59) and travel through public
-  Nostr relays, which cannot read them.
+- Messages are encrypted on your device (NIP-44, wrapped per NIP-59, with post-quantum ML-KEM-768
+  next to X25519; each device renews its keys every week) and travel through public Nostr relays,
+  which cannot read them. There is no KCIKTV server and no account with us.
 - Presence, read receipts and who may write to you are your choice.
 
 More modules for chat, the player and the interface will come as separate switches.
@@ -36,12 +37,15 @@ It is an independent project, not affiliated with, authorized or endorsed by Kic
 ads and no analytics in the extension.
 ```
 
-**Icon:** `static/icons/icon128.png`
+**Store icon** (128x128, the logo at 96x96 with 16 px of transparent padding): `store-icon-128.png`
 
-**Screenshots** (1280x800 or 640x400, at least one): the toolbar popup, the messenger panel on
-kick.com, a chat window.
+**Screenshots** (1280x800, made with made-up users): `screenshot-1-messenger.png` (the panel and a
+chat window), `screenshot-2-popup.png` (the settings), `screenshot-3-link.png` (linking the phone).
 
-**Small promo tile** (440x280): optional.
+**Small promo tile** (440x280): `promo-small-440x280.png`. **Marquee** (1400x560):
+`promo-marquee-1400x560.png`.
+
+The images are in `artifacts/chrome-store/` (not in git).
 
 **Homepage URL:** https://kcik-tv.xacnio.dev/
 
