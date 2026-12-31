@@ -443,7 +443,7 @@ const PERMISSIONS = [
 const DESKTOP_OS = [
   { icon: WindowsLogo, name: 'Windows', os: 'windows', state: 'x64' },
   { icon: AppleLogo, name: 'macOS', os: 'macos', state: 'Apple silicon · Intel' },
-  { icon: LinuxLogo, name: 'Linux', os: 'linux', state: 'x64 · X11 and Wayland' },
+  { icon: LinuxLogo, name: 'Linux', os: 'linux', state: 'x64 · ARM64 · X11 and Wayland' },
 ];
 
 const DESKTOP_FEATURES = [
@@ -790,17 +790,21 @@ const formatBytes = (bytes) => {
 const formatDate = (dateStr) =>
   new Date(dateStr).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
 
-// Asset matchers. Desktop builds are KCIKTV_<version>_windows_x64_setup.exe, KCIKTV_<version>_macos_universal.dmg
-// and KCIKTV_<version>_linux_<arch>.<deb|rpm|tar.gz>.
+// Asset matchers. Desktop builds are KCIKTV_<version>_windows_<x64|arm64>_setup.exe,
+// KCIKTV_<version>_macos_universal.dmg and KCIKTV_<version>_linux_<arch>.<deb|rpm|tar.gz>.
 const isApk = (a) => a.name.toLowerCase().endsWith('.apk');
 const desktopPackage = (suffix) => (a) => a.name.startsWith('KCIKTV_') && a.name.toLowerCase().endsWith(suffix);
 const isDesktop = desktopPackage('_windows_x64_setup.exe');
 /** The other systems' chips under the desktop card: one per package. */
 const OTHER_PACKAGES = [
+  { os: 'windows', label: 'Windows ARM64', match: desktopPackage('_windows_arm64_setup.exe') },
   { os: 'macos', label: 'macOS', match: desktopPackage('_macos_universal.dmg') },
   { os: 'linux', label: 'Linux .deb', match: desktopPackage('_linux_amd64.deb') },
   { os: 'linux', label: 'Linux .rpm', match: desktopPackage('_linux_x86_64.rpm') },
   { os: 'linux', label: 'Linux .tar.gz', match: desktopPackage('_linux_x86_64.tar.gz') },
+  { os: 'linux', label: 'Linux ARM64 .deb', match: desktopPackage('_linux_arm64.deb') },
+  { os: 'linux', label: 'Linux ARM64 .rpm', match: desktopPackage('_linux_aarch64.rpm') },
+  { os: 'linux', label: 'Linux ARM64 .tar.gz', match: desktopPackage('_linux_aarch64.tar.gz') },
 ];
 const isExtension = (a) => {
   const n = a.name.toLowerCase();
