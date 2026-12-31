@@ -6,10 +6,6 @@
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 compile_error!("kciktv-player plays on Windows, Linux and macOS");
 
-// Off Windows telecine comes from its own pin (see Cargo.toml).
-#[cfg(not(windows))]
-extern crate telecine_unix as telecine;
-
 mod audio;
 #[cfg_attr(not(windows), path = "capture_cpu.rs")]
 pub mod capture;

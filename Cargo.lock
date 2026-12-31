@@ -4966,8 +4966,7 @@ dependencies = [
  "log",
  "ndarray",
  "serde_json",
- "telecine 0.0.0 (git+https://github.com/xacnio/telecine?rev=67a804b)",
- "telecine 0.0.0 (git+https://github.com/xacnio/telecine?rev=6beda8d)",
+ "telecine",
  "ureq",
  "windows 0.101.0",
  "windows 0.61.3",
@@ -8957,29 +8956,8 @@ checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 
 [[package]]
 name = "telecine"
-version = "0.0.0"
-source = "git+https://github.com/xacnio/telecine?rev=67a804b#67a804bd9d2c4bfbcd4d545ca27c5470113c3380"
-dependencies = [
- "block2",
- "cc",
- "cmake",
- "dispatch2",
- "libc",
- "libloading 0.8.9",
- "objc2",
- "objc2-core-foundation",
- "objc2-core-media",
- "objc2-foundation",
- "objc2-screen-capture-kit",
- "windows 0.101.0",
- "windows-core 0.101.0",
- "x11rb 0.14.0",
-]
-
-[[package]]
-name = "telecine"
-version = "0.0.0"
-source = "git+https://github.com/xacnio/telecine?rev=6beda8d#6beda8d242e84cc79750f4dfc66f30261eb7e445"
+version = "0.1.0"
+source = "git+https://github.com/xacnio/telecine?rev=fc5b474#fc5b4747598c8fe30b21005657902aaa3fca356a"
 dependencies = [
  "block2",
  "cc",
