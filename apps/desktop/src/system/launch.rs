@@ -260,7 +260,7 @@ pub fn start(cx: &mut App) {
                 };
                 let _ = handle.update(cx, |_, window, cx| {
                     if pending.len() > held {
-                        crate::system::tray::show(window);
+                        crate::system::tray::show(window, cx);
                     }
                     // Behind the lock screen: opened once it's passed.
                     let root = crate::root::current().filter(|_| !crate::account::lock::is_locked());
@@ -294,6 +294,8 @@ pub fn forward_or_listen(args: &[String]) -> bool {
         // comes with `--single-instance` and hands it over).
         #[cfg(windows)]
         let _ = pipe::listen();
+        #[cfg(unix)]
+        let _ = socket::listen();
         return false;
     }
     #[cfg(windows)]
@@ -303,8 +305,123 @@ pub fn forward_or_listen(args: &[String]) -> bool {
         }
         return pipe::forward(args);
     }
+    #[cfg(unix)]
+    {
+        if socket::listen() {
+            return false;
+        }
+        return socket::forward(args);
+    }
     #[allow(unreachable_code)]
     false
+}
+
+/// Linux and macOS: a Unix socket in a folder only this user can enter, carrying the same JSON as the pipe.
+#[cfg(unix)]
+mod socket {
+    use super::{Launch, push};
+    use std::io::{Read, Write};
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::{Path, PathBuf};
+
+    /// A message is a JSON list of the arguments; anything longer isn't ours.
+    const MAX: usize = 64 * 1024;
+
+    /// A folder of this user's that nobody else can enter.
+    fn private(dir: &Path) -> bool {
+        // SAFETY: getuid has no preconditions.
+        let uid = unsafe { libc::getuid() };
+        std::fs::symlink_metadata(dir)
+            .is_ok_and(|m| m.is_dir() && m.uid() == uid && m.mode() & 0o077 == 0)
+    }
+
+    /// `$XDG_RUNTIME_DIR` (the user's own, 0700), else a 0700 folder of ours in the temp folder (per user on
+    /// macOS). Per user, so another account can't hold it or read what's sent.
+    fn path() -> Option<PathBuf> {
+        let dev = if cfg!(debug_assertions) { "-dev" } else { "" };
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|d| d.is_absolute() && private(d));
+        let dir = match runtime {
+            Some(dir) => dir,
+            None => {
+                // SAFETY: getuid has no preconditions.
+                let uid = unsafe { libc::getuid() };
+                let dir = std::env::temp_dir().join(format!("kciktv-{uid}"));
+                let _ = std::fs::DirBuilder::new().mode(0o700).create(&dir);
+                if !private(&dir) {
+                    log::warn!("launch socket: {} isn't private; starting on our own", dir.display());
+                    return None;
+                }
+                dir
+            }
+        };
+        Some(dir.join(format!("kciktv{dev}.sock")))
+    }
+
+    /// Binds the socket and serves it on a thread; `false` when another instance answers on it. A socket file
+    /// nobody answers on is left from a crash and replaced.
+    pub fn listen() -> bool {
+        let Some(path) = path() else {
+            return false;
+        };
+        let listener = match UnixListener::bind(&path) {
+            Ok(l) => l,
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+                if UnixStream::connect(&path).is_ok() {
+                    return false;
+                }
+                let _ = std::fs::remove_file(&path);
+                match UnixListener::bind(&path) {
+                    Ok(l) => l,
+                    Err(e) => {
+                        log::warn!("launch socket: {e}");
+                        return false;
+                    }
+                }
+            }
+            Err(e) => {
+                log::warn!("launch socket: {e}");
+                return false;
+            }
+        };
+        std::thread::Builder::new()
+            .name("kciktv-launch".into())
+            .spawn(move || serve(listener))
+            .is_ok()
+    }
+
+    fn serve(listener: UnixListener) {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { continue };
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let mut message = Vec::new();
+            // One more than allowed, to tell a too-long message from one exactly at the limit.
+            if stream.take(MAX as u64 + 1).read_to_end(&mut message).is_err() || message.len() > MAX {
+                continue;
+            }
+            // An empty message is another instance checking whether this one is alive.
+            if let Ok(args) = serde_json::from_slice::<Vec<String>>(&message) {
+                log::info!("launched again with {args:?}");
+                push(super::from_args(&args).unwrap_or(Launch::Focus));
+            }
+        }
+    }
+
+    /// Sends `args` to the listening instance; `false` when none answers (then this one starts on its own).
+    pub fn forward(args: &[String]) -> bool {
+        let (Ok(message), Some(path)) = (serde_json::to_vec(args), path()) else {
+            return false;
+        };
+        for _ in 0..5 {
+            if let Ok(mut stream) = UnixStream::connect(&path) {
+                return stream.write_all(&message).is_ok();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        false
+    }
 }
 
 #[cfg(windows)]

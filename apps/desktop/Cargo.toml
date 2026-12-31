@@ -68,6 +68,16 @@ embed-resource = "3"
 gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "wayland", "x11"] }
 # The vault's key in the Secret Service (GNOME Keyring, KWallet) over pure-Rust D-Bus (no libdbus).
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
+# The tray icon as a StatusNotifierItem over pure-Rust D-Bus (no GTK).
+ksni = { version = "0.3.9", default-features = false, features = ["blocking", "async-io"] }
+
+[target.'cfg(unix)'.dependencies]
+# The user id for the launch socket's folder, and the macOS memory footprint.
+libc = "0.2"
+
+# The tray icon: the notification area (Windows) and the menu bar (macOS).
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = { version = "0.23", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "macos-blade"] }
@@ -77,8 +87,6 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSError"] }
 objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
-# The process's memory footprint for the memory log.
-libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 # Per-monitor DPI awareness and common controls v6, from GPUI's own manifest.
@@ -123,8 +131,7 @@ windows = { version = "0.61", features = [
     # The hang watch: the UI thread's context, unwound and named through dbghelp.
     "Win32_System_Kernel",
 ] }
-# The notification-area icon and the window handle to hide and show the window.
-tray-icon = { version = "0.23", default-features = false }
+# The window handle to hide and show the window.
 raw-window-handle = "0.6"
 # A hidden WebView2 on kick.com, so Kasada's own script signs sign-in and other blocked calls
 # and the "sign in with a browser window" flow.

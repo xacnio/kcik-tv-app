@@ -1,4 +1,6 @@
-//! The notification-area icon (Windows only): show/hide, mute, lock, "Keep running in the tray" and quit.
+//! The tray icon: show/hide, mute, lock, "Keep running in the tray" and quit. Windows: the notification area.
+//! macOS: the menu bar. Linux: a StatusNotifierItem over D-Bus (KDE, and GNOME with its AppIndicator extension,
+//! as Ubuntu ships it); without a tray host there is no icon and closing quits.
 //! Closing the window hides it to the tray unless that's off; saved in `tray.json`.
 
 use gpui::{App, Window};
@@ -110,7 +112,7 @@ pub fn install(window: &mut Window, cx: &mut App) {
 
 /// Hides the window to the tray (only when its icon is up, so there's a way back).
 pub(crate) fn hide_to_tray(window: &Window, cx: &mut App) -> bool {
-    if ACTIVE.load(Ordering::Acquire) && hide(window) {
+    if ACTIVE.load(Ordering::Acquire) && hide(window, cx) {
         crate::account::lock::hidden_to_tray(cx);
         return true;
     }
@@ -126,7 +128,23 @@ pub(crate) fn hwnd(window: &Window) -> Option<windows::Win32::Foundation::HWND> 
     }
 }
 
-fn hide(window: &Window) -> bool {
+fn hide(window: &Window, cx: &mut App) -> bool {
+    // Wayland has no hiding a window: it is minimized, and the tray brings it back.
+    #[cfg(target_os = "linux")]
+    {
+        let _ = cx;
+        window.minimize_window();
+        HIDDEN.store(true, Ordering::Release);
+        return true;
+    }
+    // The app hides, as Cmd+H does; the menu bar icon or the Dock brings it back.
+    #[cfg(target_os = "macos")]
+    {
+        let _ = window;
+        cx.hide();
+        HIDDEN.store(true, Ordering::Release);
+        return true;
+    }
     #[cfg(windows)]
     if let Some(hwnd) = hwnd(window) {
         use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
@@ -137,12 +155,15 @@ fn hide(window: &Window) -> bool {
         HIDDEN.store(true, Ordering::Release);
         return true;
     }
-    let _ = window;
-    false
+    #[allow(unreachable_code)]
+    {
+        let _ = (window, cx);
+        false
+    }
 }
 
 /// Shows the window (from the tray or minimized) and brings it to the front.
-pub(crate) fn show(window: &Window) {
+pub(crate) fn show(window: &Window, cx: &mut App) {
     #[cfg(windows)]
     if let Some(hwnd) = hwnd(window) {
         use windows::Win32::UI::WindowsAndMessaging::{
@@ -159,11 +180,20 @@ pub(crate) fn show(window: &Window) {
             let _ = SetForegroundWindow(hwnd);
         }
     }
+    // X11 raises it; Wayland asks the compositor, which may only flag it (GNOME: "KCIKTV is ready").
+    #[cfg(target_os = "linux")]
+    window.activate_window();
+    // Activating unhides the app.
+    #[cfg(target_os = "macos")]
+    {
+        cx.activate(true);
+        window.activate_window();
+    }
     HIDDEN.store(false, Ordering::Release);
-    let _ = window;
+    let _ = (window, cx);
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 #[derive(Clone, Copy, Debug)]
 enum Command {
     Toggle,
@@ -174,8 +204,20 @@ enum Command {
     Quit,
 }
 
-/// Puts the icon (the exe's resource 1) in the notification area, once.
-#[cfg(windows)]
+/// What the menu shows; it changes with the window, the stream and the app lock.
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Shown {
+    hidden: bool,
+    /// The playing stream (if any) and whether it's muted.
+    muted: Option<bool>,
+    /// Lock is offered while the app lock is on and the app isn't locked.
+    can_lock: bool,
+    keep: bool,
+}
+
+/// Puts the icon in the notification area (Windows: the exe's resource 1) or the menu bar (macOS), once.
+#[cfg(any(windows, target_os = "macos"))]
 pub fn start(cx: &mut App) {
     use crate::system::i18n::t;
     use std::sync::Mutex;
@@ -229,8 +271,17 @@ pub fn start(cx: &mut App) {
         };
         let _ = menu_tx.lock().unwrap().send(command);
     }));
-    let side = small_icon_size();
-    let icon = match Icon::from_resource(1, Some((side, side))) {
+    #[cfg(windows)]
+    let icon = {
+        let side = small_icon_size();
+        Icon::from_resource(1, Some((side, side)))
+    };
+    #[cfg(target_os = "macos")]
+    let icon = {
+        let (rgba, side) = app_icon_rgba(44);
+        Icon::from_rgba(rgba, side, side)
+    };
+    let icon = match icon {
         Ok(i) => i,
         Err(e) => {
             log::warn!("tray icon: {e}");
@@ -241,7 +292,8 @@ pub fn start(cx: &mut App) {
         .with_icon(icon)
         .with_tooltip("KCIKTV")
         .with_menu(Box::new(menu.clone()))
-        .with_menu_on_left_click(false)
+        // macOS: a menu bar icon opens its menu on a click.
+        .with_menu_on_left_click(cfg!(target_os = "macos"))
         .build()
     {
         Ok(t) => t,
@@ -251,46 +303,98 @@ pub fn start(cx: &mut App) {
         }
     };
     ACTIVE.store(true, Ordering::Release);
+    // The icon and menu live as long as the loop (on the UI thread).
+    serve(cx, rx, (tray, menu.clone()), move |shown| {
+        toggle.set_text(if shown.hidden {
+            t("tray_show_window")
+        } else {
+            t("tray_hide_window")
+        });
+        mute.set_text(if shown.muted == Some(true) {
+            t("pip_action_unmute")
+        } else {
+            t("pip_action_mute")
+        });
+        mute.set_enabled(shown.muted.is_some());
+        lock.set_enabled(shown.can_lock);
+        keep.set_checked(shown.keep);
+    });
+}
+
+/// Puts a StatusNotifierItem up over D-Bus, once; no tray host (plain GNOME), no icon.
+#[cfg(target_os = "linux")]
+pub fn start(cx: &mut App) {
+    use ksni::blocking::TrayMethods;
+
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let (tx, rx) = std::sync::mpsc::channel::<Command>();
+    let tray = Sni {
+        tx,
+        shown: Shown {
+            keep: close_to_tray(),
+            ..Default::default()
+        },
+        icons: sni_icons(),
+    };
+    let handle = match tray.spawn() {
+        Ok(h) => h,
+        Err(e) => {
+            log::info!("no tray icon on this desktop: {e}");
+            return;
+        }
+    };
+    ACTIVE.store(true, Ordering::Release);
+    serve(cx, rx, (), move |shown| {
+        handle.update(|tray| tray.shown = shown);
+    });
+}
+
+/// Keeps the menu up to date and runs what's picked in it, on the UI thread, while `keep` lives.
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+fn serve(
+    cx: &mut App,
+    rx: std::sync::mpsc::Receiver<Command>,
+    keep: impl Sized + 'static,
+    mut show_menu: impl FnMut(Shown) + 'static,
+) {
     cx.spawn(async move |cx| {
-        // The icon and menu live as long as this loop (on the UI thread).
-        let _tray = tray;
-        let _menu = menu;
-        let mut shown_hidden = false;
-        // The playing stream (if any) and whether it's muted, as the Mute item shows it.
-        let mut shown_mute: Option<Option<bool>> = None;
-        // Lock is offered while the app lock is on and the app isn't locked.
-        let mut shown_lock = false;
+        let _keep = keep;
+        let mut shown: Option<Shown> = None;
         loop {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(150))
                 .await;
-            let hidden = HIDDEN.load(Ordering::Acquire);
-            if hidden != shown_hidden {
-                shown_hidden = hidden;
-                toggle.set_text(if hidden {
-                    t("tray_show_window")
-                } else {
-                    t("tray_hide_window")
+            // Linux and macOS: brought back by the Dock or the taskbar rather than the tray.
+            #[cfg(not(windows))]
+            if HIDDEN.load(Ordering::Acquire) {
+                let back = cx.update(|cx| {
+                    cx.windows()
+                        .into_iter()
+                        .next()
+                        .and_then(|h| h.update(cx, |_, window, _| window.is_window_active()).ok())
+                        .unwrap_or(false)
                 });
+                if matches!(back, Ok(true)) {
+                    HIDDEN.store(false, Ordering::Release);
+                }
             }
             let muted = cx
                 .update(|cx| crate::player::watch::current(cx).map(|w| w.read(cx).is_muted()))
                 .ok()
                 .flatten();
-            if shown_mute != Some(muted) {
-                shown_mute = Some(muted);
-                mute.set_text(if muted == Some(true) {
-                    t("pip_action_unmute")
-                } else {
-                    t("pip_action_mute")
-                });
-                mute.set_enabled(muted.is_some());
-            }
-            let can_lock =
-                crate::account::vault::method() != crate::account::vault::Method::Off && !crate::account::lock::is_locked();
-            if can_lock != shown_lock {
-                shown_lock = can_lock;
-                lock.set_enabled(can_lock);
+            let now = Shown {
+                hidden: HIDDEN.load(Ordering::Acquire),
+                muted,
+                can_lock: crate::account::vault::method() != crate::account::vault::Method::Off
+                    && !crate::account::lock::is_locked(),
+                keep: close_to_tray(),
+            };
+            if shown != Some(now) {
+                shown = Some(now);
+                show_menu(now);
             }
             for command in rx.try_iter().collect::<Vec<_>>() {
                 if let Command::Mute = command {
@@ -307,7 +411,6 @@ pub fn start(cx: &mut App) {
                 }
                 if let Command::KeepInTray = command {
                     set_close_to_tray(!close_to_tray());
-                    keep.set_checked(close_to_tray());
                     continue;
                 }
                 if let Command::Quit = command {
@@ -319,10 +422,10 @@ pub fn start(cx: &mut App) {
                         return false;
                     };
                     let _ = handle.update(cx, |_, window, cx| match command {
-                        Command::Show => show(window),
-                        Command::Toggle if HIDDEN.load(Ordering::Acquire) => show(window),
+                        Command::Show => show(window, cx),
+                        Command::Toggle if HIDDEN.load(Ordering::Acquire) => show(window, cx),
                         Command::Toggle => {
-                            if hide(window) {
+                            if hide(window, cx) {
                                 crate::account::lock::hidden_to_tray(cx);
                             }
                         }
@@ -339,7 +442,143 @@ pub fn start(cx: &mut App) {
     .detach();
 }
 
-#[cfg(not(windows))]
+/// The StatusNotifierItem: its menu sends commands to the UI thread.
+#[cfg(target_os = "linux")]
+struct Sni {
+    tx: std::sync::mpsc::Sender<Command>,
+    shown: Shown,
+    icons: Vec<ksni::Icon>,
+}
+
+#[cfg(target_os = "linux")]
+impl Sni {
+    fn send(command: Command) -> Box<dyn Fn(&mut Self) + Send> {
+        Box::new(move |tray: &mut Self| {
+            let _ = tray.tx.send(command);
+        })
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl ksni::Tray for Sni {
+    fn id(&self) -> String {
+        "kciktv".into()
+    }
+
+    fn title(&self) -> String {
+        "KCIKTV".into()
+    }
+
+    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+        self.icons.clone()
+    }
+
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip {
+            title: "KCIKTV".into(),
+            ..Default::default()
+        }
+    }
+
+    fn activate(&mut self, _x: i32, _y: i32) {
+        let _ = self.tx.send(Command::Show);
+    }
+
+    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        use crate::system::i18n::t;
+        use ksni::menu::{CheckmarkItem, StandardItem};
+        let shown = self.shown;
+        vec![
+            StandardItem {
+                label: t(if shown.hidden { "tray_show_window" } else { "tray_hide_window" }).to_string(),
+                activate: Self::send(Command::Toggle),
+                ..Default::default()
+            }
+            .into(),
+            StandardItem {
+                label: t(if shown.muted == Some(true) {
+                    "pip_action_unmute"
+                } else {
+                    "pip_action_mute"
+                })
+                .to_string(),
+                enabled: shown.muted.is_some(),
+                activate: Self::send(Command::Mute),
+                ..Default::default()
+            }
+            .into(),
+            StandardItem {
+                label: t("tray_lock").to_string(),
+                enabled: shown.can_lock,
+                activate: Self::send(Command::Lock),
+                ..Default::default()
+            }
+            .into(),
+            ksni::MenuItem::Separator,
+            CheckmarkItem {
+                label: t("tray_keep_running").to_string(),
+                checked: shown.keep,
+                activate: Self::send(Command::KeepInTray),
+                ..Default::default()
+            }
+            .into(),
+            ksni::MenuItem::Separator,
+            StandardItem {
+                label: t("tray_quit").to_string(),
+                activate: Self::send(Command::Quit),
+                ..Default::default()
+            }
+            .into(),
+        ]
+    }
+
+    /// The tray host went away: closing quits again until it's back (a hidden window would be lost).
+    fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
+        ACTIVE.store(false, Ordering::Release);
+        true
+    }
+
+    fn watcher_online(&self) {
+        ACTIVE.store(true, Ordering::Release);
+    }
+}
+
+/// The app icon `side` pixels square, as RGBA (empty if it can't be read).
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn app_icon_rgba(side: u32) -> (Vec<u8>, u32) {
+    static PNG: &[u8] = include_bytes!("../../resources/app-icon.png");
+    match image::load_from_memory_with_format(PNG, image::ImageFormat::Png) {
+        Ok(image) => (
+            image
+                .resize_exact(side, side, image::imageops::FilterType::Lanczos3)
+                .into_rgba8()
+                .into_raw(),
+            side,
+        ),
+        Err(_) => (Vec::new(), 0),
+    }
+}
+
+/// The app icon at the sizes trays draw, as ARGB32 in network byte order.
+#[cfg(target_os = "linux")]
+fn sni_icons() -> Vec<ksni::Icon> {
+    [32u32, 64]
+        .into_iter()
+        .filter_map(|side| {
+            let (rgba, side) = app_icon_rgba(side);
+            (side > 0).then(|| ksni::Icon {
+                width: side as i32,
+                height: side as i32,
+                data: rgba
+                    .chunks_exact(4)
+                    .flat_map(|p| [p[3], p[0], p[1], p[2]])
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub fn start(_cx: &mut App) {}
 
 #[cfg(windows)]
