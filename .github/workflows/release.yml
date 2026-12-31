@@ -12,6 +12,8 @@ on:
       - 'crates/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
+  # By hand, e.g. after a fix to this workflow: still only when the version has no release yet.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -148,13 +150,12 @@ jobs:
           echo "tag=v$VERSION" >> $GITHUB_OUTPUT
 
       # One APK per ABI, KCIKTV-<version>-<abi>.apk, and the universal one, KCIKTV-<version>.apk.
+      # The signing step writes app-<abi>-release-unsigned-signed.apk next to each APK (its v1 has no output that
+      # lists them all).
       - name: Name the APKs
-        env:
-          SIGNED: ${{ steps.sign_app.outputs.signedReleaseFiles }}
         run: |
           mkdir -p dist
-          IFS=':' read -ra FILES <<< "$SIGNED"
-          for f in "${FILES[@]}"; do
+          for f in android/app/build/outputs/apk/release/*-signed.apk; do
             name=$(basename "$f")
             abi=""
             for a in arm64-v8a armeabi-v7a x86_64 x86; do
