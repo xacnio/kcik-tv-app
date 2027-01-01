@@ -81,6 +81,10 @@ mkdir -p "$tarball"
 cp "$stage/usr/bin/kciktv" LICENSE "$tarball/"
 # Next to kciktv here: the app looks beside itself first.
 cp -a "$helpers/." "$tarball/"
+# Each helper starts from where it is installed, its libraries found (no input: it ends at once).
+for helper in "$helpers"/kciktv-captions "$helpers"/kciktv-translate "$tarball"/kciktv-captions; do
+    "$helper" < /dev/null > /dev/null || { echo "$helper does not start" >&2; exit 1; }
+done
 cp -r "$stage/usr/share" "$tarball/share"
 tar -C "$work" -czf "$dist/${name}_$arch.tar.gz" KCIKTV
 echo "packaged $dist/${name}_$arch.tar.gz"

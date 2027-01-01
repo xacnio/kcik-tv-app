@@ -115,4 +115,8 @@ else
     codesign --force --options runtime --sign - "$app"
 fi
 codesign --verify --strict "$app"
+# Each helper starts from the bundle, its dylibs found (no input: it ends at once).
+for helper in "${helpers[@]}"; do
+    "$app/Contents/MacOS/$helper" < /dev/null > /dev/null || { echo "$helper does not start" >&2; exit 1; }
+done
 echo "Done: $app"
