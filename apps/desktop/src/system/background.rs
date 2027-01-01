@@ -1,6 +1,6 @@
 //! While the main window is minimized or in the tray, a grace period later the decoded pictures, emotes, kept
-//! pages and hover previews are released and the heap handed back; hidden web windows close sooner
-//! ([`away`]). In the tray the live stream continues as sound only (the players stop decoding pictures of
+//! pages and hover previews are released and the heap handed back (in the tray the pages still held too);
+//! hidden web windows close sooner ([`away`]). In the tray the live stream continues as sound only (the players stop decoding pictures of
 //! their own once minimized).
 
 use gpui::{AnyWindowHandle, App};
@@ -140,6 +140,7 @@ fn release(cx: &mut App) {
     let pictures = crate::ui::images::release_decoded(cx);
     let emotes = crate::chat::chat_view::frames::release_all(cx);
     give_back_heap();
+    trim_in_tray();
     give_back_later(cx);
     log::debug!("out of sight: {pictures} pictures and {emotes} animated emotes let go");
 }
@@ -153,8 +154,25 @@ fn give_back_later(cx: &mut App) {
     cx.spawn(async move |cx| {
         cx.background_executor().timer(Duration::from_secs(3)).await;
         give_back_heap();
+        trim_in_tray();
     })
     .detach();
+}
+
+/// In the tray: the process's pages go to the system's standby list, free for other programs (Task Manager's
+/// figure drops with them). What is still used comes back at once, from memory unless the system ran short and
+/// wrote it out meanwhile. Minimized windows keep theirs: a restore there is often seconds away.
+fn trim_in_tray() {
+    if !crate::system::tray::is_hidden() {
+        return;
+    }
+    #[cfg(windows)]
+    // SAFETY: the current process's pseudo handle; trimming only pages out, nothing is freed.
+    unsafe {
+        use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+        use windows::Win32::System::Threading::GetCurrentProcess;
+        let _ = K32EmptyWorkingSet(GetCurrentProcess());
+    }
 }
 
 /// Hands the heap's free blocks back to the OS (no paging: only memory already freed).
