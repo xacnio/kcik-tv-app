@@ -17,6 +17,7 @@ const getAssetPath = (path) => {
 const GITHUB_REPO = 'https://github.com/xacnio/kcik-tv-app';
 const RELEASES_URL = `${GITHUB_REPO}/releases`;
 const SPONSOR_URL = 'https://github.com/sponsors/xacnio';
+const CHROME_STORE_URL = 'https://chromewebstore.google.com/detail/kciktv/deohmnljbhahkmoecfcmmplbecamcicb';
 /** A place on the home page, from any page (on the home page it only scrolls). */
 const home = (hash = '') => `${import.meta.env.BASE_URL}${hash}`;
 const PRIVACY_URL = `${import.meta.env.BASE_URL}privacy/`;
@@ -724,6 +725,13 @@ const ExtensionSection = () => (
         them all. Settings are in the toolbar popup and in a menu on kick.com.
       </p>
     }
+    extra={
+      <Reveal className="mt-8 flex justify-center">
+        <a href={CHROME_STORE_URL} target="_blank" rel="noreferrer" className="btn btn-brand h-12 px-7 text-[15px]">
+          <GoogleChromeLogo size={18} weight="fill" /> Add to Chrome <ArrowUpRight size={15} />
+        </a>
+      </Reveal>
+    }
   >
     <Reveal className="glass mt-12 rounded-[28px] p-5 sm:p-10">
       <ExtensionPanel />
@@ -985,7 +993,8 @@ const ReleaseNotes = ({ releases }) => {
   );
 };
 
-const DownloadCard = ({ icon: Icon, name, req, found, loading, buttonLabel, fallback, note, children }) => (
+/** `action` ({ href, label, icon }) takes the place of the download button (a store page, say). */
+const DownloadCard = ({ icon: Icon, name, req, found, loading, buttonLabel, fallback, note, action, children }) => (
   <div className="glass flex flex-col rounded-[22px] p-6">
     <div className="flex items-center gap-3.5">
       <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-white/[0.07]">
@@ -1015,7 +1024,11 @@ const DownloadCard = ({ icon: Icon, name, req, found, loading, buttonLabel, fall
     </div>
     {note && <p className="mt-2 text-[13px] leading-relaxed text-muted">{note}</p>}
     <div className="mt-auto pt-6">
-      {found ? (
+      {action ? (
+        <a href={action.href} target="_blank" rel="noreferrer" className="btn btn-brand h-11 w-full">
+          <action.icon size={17} weight="bold" /> {action.label}
+        </a>
+      ) : found ? (
         <a href={found.asset.browser_download_url} className="btn btn-brand h-11 w-full">
           <DownloadSimple size={17} weight="bold" /> {buttonLabel}
         </a>
@@ -1136,13 +1149,18 @@ const DownloadSection = () => {
           <DownloadCard
             icon={GoogleChromeLogo}
             name="Chrome extension"
-            req="Chrome 116+"
+            req="Chrome 116+ · Chrome Web Store"
             found={extension}
             loading={loading}
-            buttonLabel="Download zip"
-            fallback="No extension build is attached to a release yet. Build it from extension/chrome in the source."
-            note="Load it in chrome://extensions with Developer mode on: Load unpacked, then pick the folder."
-          />
+            action={{ href: CHROME_STORE_URL, label: 'Add to Chrome', icon: GoogleChromeLogo }}
+            note="Install it from the Chrome Web Store; Chrome keeps it up to date. The zip is for loading it unpacked."
+          >
+            {extension && (
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                <Chip icon={DownloadSimple} label="zip" href={extension.asset.browser_download_url} got />
+              </div>
+            )}
+          </DownloadCard>
         </Reveal>
 
         <div className="mx-auto max-w-4xl">

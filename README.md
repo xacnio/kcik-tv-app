@@ -19,13 +19,14 @@ The apps share one Rust core for the Kick API, chat and sessions.
 | **Ubuntu, Debian, Mint**<br><sub>.deb package</sub> | [![deb · x64](https://img.shields.io/badge/-deb%20%C2%B7%20x64-24292F?style=for-the-badge&logo=ubuntu&logoColor=E95420)](https://kcik-tv.xacnio.dev/download/linux-deb) [![deb · ARM64](https://img.shields.io/badge/-deb%20%C2%B7%20ARM64-24292F?style=for-the-badge&logo=ubuntu&logoColor=E95420)](https://kcik-tv.xacnio.dev/download/linux-deb-arm64) |
 | **Fedora, openSUSE**<br><sub>.rpm package</sub> | [![rpm · x64](https://img.shields.io/badge/-rpm%20%C2%B7%20x64-24292F?style=for-the-badge&logo=fedora&logoColor=51A2DA)](https://kcik-tv.xacnio.dev/download/linux-rpm) [![rpm · ARM64](https://img.shields.io/badge/-rpm%20%C2%B7%20ARM64-24292F?style=for-the-badge&logo=fedora&logoColor=51A2DA)](https://kcik-tv.xacnio.dev/download/linux-rpm-arm64) |
 | **Other Linux**<br><sub>tar.gz, run kciktv</sub> | [![tar.gz · x64](https://img.shields.io/badge/-tar.gz%20%C2%B7%20x64-24292F?style=for-the-badge&logo=linux&logoColor=FCC624)](https://kcik-tv.xacnio.dev/download/linux-tar) [![tar.gz · ARM64](https://img.shields.io/badge/-tar.gz%20%C2%B7%20ARM64-24292F?style=for-the-badge&logo=linux&logoColor=FCC624)](https://kcik-tv.xacnio.dev/download/linux-tar-arm64) |
-| **Chrome**<br><sub>The extension, for kick.com</sub> | [![Chrome extension](https://img.shields.io/badge/-Chrome%20extension-24292F?style=for-the-badge&logo=googlechrome&logoColor=4285F4)](https://kcik-tv.xacnio.dev/download/extension) |
+| **Chrome**<br><sub>The extension, for kick.com</sub> | [![Chrome Web Store](https://img.shields.io/badge/-Chrome%20Web%20Store-24292F?style=for-the-badge&logo=googlechrome&logoColor=4285F4)](https://chromewebstore.google.com/detail/kciktv/deohmnljbhahkmoecfcmmplbecamcicb) [![zip](https://img.shields.io/badge/-zip-24292F?style=for-the-badge&logo=googlechrome&logoColor=4285F4)](https://kcik-tv.xacnio.dev/download/extension) |
 
 Each button downloads the newest version. **Not sure which one?** Almost every phone of the last years is **ARM64**;
 ARMv7 is for old and low-end ones, and the Universal APK runs on every device at twice the size (emulators and x86
 Chromebooks: [x86_64](https://kcik-tv.xacnio.dev/download/android-x86_64), [x86](https://kcik-tv.xacnio.dev/download/android-x86)).
 The Android app updates itself with the file for your device. Most PCs are **x64**; ARM64 is for ARM laptops
-(Snapdragon on Windows, ARM boards on Linux). The Mac dmg runs on every Mac. Every version is on the
+(Snapdragon on Windows, ARM boards on Linux). The Mac dmg runs on every Mac. The extension installs from the Chrome Web Store and updates itself there (the zip
+is for loading it unpacked). Every version is on the
 [releases page](https://github.com/xacnio/kcik-tv-app/releases).
 
 | Desktop | Android | Android: watching |
