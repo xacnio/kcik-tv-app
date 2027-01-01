@@ -18,6 +18,29 @@ function Invoke-Native([string]$exe, [string[]]$arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$exe failed ($LASTEXITCODE)" }
 }
 
+function Get-VisualStudio {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    & $vswhere -latest -products * -property installationPath
+}
+
+# ggml (in whisper.cpp and llama.cpp) builds for Arm only with clang: clang-cl through Ninja, in Visual Studio's
+# x64-to-arm64 environment (its libraries, and its Ninja on the path).
+function Use-ArmClang {
+    $vs = Get-VisualStudio
+    $vcvars = "$vs\VC\Auxiliary\Build\vcvarsall.bat"
+    foreach ($line in (& cmd.exe /c "`"$vcvars`" x64_arm64 >nul && set")) {
+        if ($line -match '^([^=]+)=(.*)$') { Set-Item "env:$($Matches[1])" $Matches[2] }
+    }
+    $clang = @("$vs\VC\Tools\Llvm\x64\bin\clang-cl.exe", "$env:ProgramFiles\LLVM\bin\clang-cl.exe") |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $clang) { throw "No clang-cl: install Visual Studio's C++ Clang tools or LLVM." }
+    $env:CMAKE_GENERATOR = 'Ninja'
+    $env:CC_aarch64_pc_windows_msvc = $clang
+    $env:CXX_aarch64_pc_windows_msvc = $clang
+    # The cmake crate sets the C++ flags from these, in place of CMake's own (which have exceptions on).
+    $env:CXXFLAGS_aarch64_pc_windows_msvc = '/EHsc'
+}
+
 $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
 if (-not $iscc) {
     $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
@@ -38,9 +61,10 @@ try { Invoke-Native cargo @('build', '--release', '-p', 'kciktv-desktop', '--tar
 
 # The helpers run apart from the app: captions (whisper.cpp, and sherpa-onnx's DLLs) and local translation
 # (llama.cpp). whisper.cpp and llama.cpp link the DLL C runtime, so they are built with it, and its DLLs go next
-# to them (Microsoft's app-local deployment). On Arm a helper that doesn't build is left out with a warning:
-# ggml asks for clang there.
+# to them (Microsoft's app-local deployment). On Arm they build with clang (Use-ArmClang), and one that still
+# doesn't is left out with a warning rather than holding the setup back.
 $env:RUSTFLAGS = $rustFlags
+if ($arm) { Use-ArmClang }
 $helpers = @()
 Push-Location $root
 try {
@@ -67,8 +91,7 @@ if ($helpers -contains 'kciktv-captions') {
     foreach ($dll in 'sherpa-onnx-c-api.dll', 'onnxruntime.dll') { Copy-Item "$release\$dll" $stage }
 }
 if ($helpers) {
-    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    $vs = & $vswhere -latest -products * -property installationPath
+    $vs = Get-VisualStudio
     $redist = Get-ChildItem "$vs\VC\Redist\MSVC\*\$Arch" -Directory | Sort-Object FullName | Select-Object -Last 1
     if (-not $redist) { throw "No Visual C++ redistributable files for $Arch under $vs" }
     foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'vcomp140.dll') {
