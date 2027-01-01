@@ -689,9 +689,14 @@ impl Root {
             + (34. * 3. + 12. + 28. + 14. + 40.)
             + buttons_w
             + 48.;
-        let compact = width < fixed + links_full + name_w;
-        let tight = width < fixed + links_compact + name_w;
+        // An update banner takes its room too: the links go first, then the banner keeps only the version.
+        let banner_full = crate::system::updater::banner_width(false, text_w);
+        let banner_short = crate::system::updater::banner_width(true, text_w);
+        let compact = width < fixed + links_full + name_w + banner_full;
+        let short = width < fixed + links_compact + name_w + banner_full;
+        let tight = width < fixed + links_compact + name_w + banner_short;
         crate::account::account_menu::set_compact(tight);
+        crate::system::updater::set_short(short);
         // The logo lines up with the sidebar column (the name too, unless collapsed).
         let brand = titlebar::drag(
             div()

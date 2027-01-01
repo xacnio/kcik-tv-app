@@ -577,6 +577,39 @@ fn mb(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / 1_048_576.)
 }
 
+static SHORT: AtomicBool = AtomicBool::new(false);
+
+/// The top bar is short of room: the update banner names only the version.
+pub fn set_short(short: bool) {
+    SHORT.store(short, Ordering::Relaxed);
+}
+
+/// About what [`banner`] takes of the top bar (0 with none), `short` or not, `text_w` measuring a label as the
+/// top bar does.
+pub fn banner_width(short: bool, text_w: impl Fn(&str) -> f32) -> f32 {
+    let s = STATE.read().unwrap();
+    if s.whats_new {
+        return match &s.current {
+            Some(_) => text_w(&tf("whats_new_in", &[&current_version()])) + 16. + 6. + 24.,
+            None => 0.,
+        };
+    }
+    let Some(update) = s.update.as_ref().filter(|_| !s.dismissed) else {
+        return 0.;
+    };
+    let Some(asset) = update.desktop_asset() else {
+        return 0.;
+    };
+    let label = if short {
+        update.version().to_string()
+    } else {
+        tf("update_available", &[&update.version()]).to_string()
+    };
+    let action = format!("{} · {}", t("update_install"), mb(asset.size));
+    // Paddings, the rocket, the button's icon and padding, notes and close, the gaps.
+    text_w(&label) + text_w(&action) + 162.
+}
+
 /// The update banner (or "What's new" after an update), or nothing.
 pub fn banner(root: WeakEntity<Root>, _cx: &mut App) -> Option<AnyElement> {
     let s = STATE.read().unwrap();
@@ -716,7 +749,11 @@ pub fn banner(root: WeakEntity<Root>, _cx: &mut App) -> Option<AnyElement> {
             div()
                 .text_color(theme::accent())
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(tf("update_available", &[&update.version()])),
+                .child(if SHORT.load(Ordering::Relaxed) {
+                    SharedString::from(update.version().to_string())
+                } else {
+                    tf("update_available", &[&update.version()])
+                }),
         );
     let small = |b: gpui::Stateful<Div>| b.h(px(28.)).px(px(10.)).rounded_full();
     bar = match progress {
