@@ -1,5 +1,5 @@
-## KCIKTV Desktop 1.0.2
+## KCIKTV Desktop 1.0.3
 
 ### What's new
-- **Release notes look right:** the notes of an update are shown formatted, with headings, bold text and lists, and only what's new.
-- **The update notice fits:** on a narrow window the update notice in the top bar takes less room and no longer squeezes the search box.
+- **Less memory in the tray:** put away in the tray, the app hands almost all of its memory back to the system for other programs, and takes it back when you open it again.
+- **Choose the video decoder:** Settings > Playback > Video decoding picks Auto, Hardware (the graphics card) or Software (the processor). Software can get around graphics driver problems. The player's stats show which one is playing.
