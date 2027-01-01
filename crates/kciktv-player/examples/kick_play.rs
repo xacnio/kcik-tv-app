@@ -1,5 +1,5 @@
 //! Live check: plays a Kick channel (the most watched one without a slug) through kciktv-hls and the player.
-//! kick_play [slug] [seconds] [--max-height N] [--mute] [--listen] [--sound-only T+D]
+//! kick_play [slug] [seconds] [--max-height N] [--mute] [--listen] [--sound-only T+D] [--decoder auto|hw|sw]
 //! `--listen` hears the audio as captions do (16 kHz mono) and prints how much arrived. `--sound-only` goes to sound
 //! only at T s for D s without stopping (the smallest rendition, its picture not decoded), as the app does.
 //! `--mute` plays to no device at all.
@@ -16,12 +16,19 @@ fn main() -> anyhow::Result<()> {
     let flag = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let mut positional = args.iter().filter(|a| !a.starts_with("--")).filter(|a| {
         // Skip values of flags.
-        !args.windows(2).any(|w| (w[0] == "--max-height" || w[0] == "--sound-only") && &w[1] == *a)
+        !args
+            .windows(2)
+            .any(|w| (w[0] == "--max-height" || w[0] == "--sound-only" || w[0] == "--decoder") && &w[1] == *a)
     });
     let slug = positional.next().cloned();
     let seconds: f64 = positional.find_map(|s| s.parse().ok()).unwrap_or(15.0);
     let maximum_height: i32 = flag("--max-height").and_then(|h| h.parse().ok()).unwrap_or(0);
     let muted = args.iter().any(|a| a == "--mute");
+    kciktv_player::set_video_decoding(match flag("--decoder").as_deref() {
+        Some("hw") => kciktv_player::VideoDecoding::Hardware,
+        Some("sw") => kciktv_player::VideoDecoding::Software,
+        _ => kciktv_player::VideoDecoding::Auto,
+    });
     let listen = args.iter().any(|a| a == "--listen");
     let sound_only: Option<(f64, f64)> = flag("--sound-only").and_then(|v| {
         let (at, length) = v.split_once('+')?;

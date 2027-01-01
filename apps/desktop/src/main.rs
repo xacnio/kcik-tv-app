@@ -189,6 +189,8 @@ fn main() {
             }
             // Releases what only the visible window needs while minimized or in the tray.
             system::background::start(cx);
+            // The saved video decoder, before any player opens (reading the player settings sets it).
+            let _ = player::player_prefs::get();
             cx.on_window_closed(|cx| {
                 if cx.windows().is_empty() {
                     cx.quit();

@@ -20,18 +20,32 @@ impl Output {
     }
 }
 
-/// telecine's decoder for `codec`: the GPU's, or the CPU's where the GPU has none.
+/// telecine's decoder for `codec` as [`crate::VideoDecoding`] asks: the GPU's, or the CPU's where the GPU has none.
 pub(super) fn decoder(_: &Output, codec: telecine::VideoCodec) -> Result<telecine::VideoDecoder> {
-    telecine::VideoDecoder::new(codec).map_err(|e| anyhow::anyhow!("{e}"))
+    let made = match crate::video_decoding() {
+        crate::VideoDecoding::Auto => telecine::VideoDecoder::new(codec),
+        crate::VideoDecoding::Hardware => gpu(codec),
+        crate::VideoDecoding::Software => telecine::VideoDecoder::with_decoder(codec, telecine::Decoder::Cpu),
+    };
+    made.map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// The GPU's decoder only: NVDEC, then VA-API.
+#[cfg(target_os = "linux")]
+fn gpu(codec: telecine::VideoCodec) -> telecine::Result<telecine::VideoDecoder> {
+    telecine::VideoDecoder::with_decoder(codec, telecine::Decoder::Nvdec)
+        .or_else(|_| telecine::VideoDecoder::with_decoder(codec, telecine::Decoder::VaApi))
+}
+
+/// The GPU's decoder only: VideoToolbox.
+#[cfg(target_os = "macos")]
+fn gpu(codec: telecine::VideoCodec) -> telecine::Result<telecine::VideoDecoder> {
+    telecine::VideoDecoder::with_decoder(codec, telecine::Decoder::VideoToolbox)
 }
 
 /// Whether the decoder runs on the GPU.
 pub(super) fn hardware(decoder: &telecine::VideoDecoder) -> bool {
-    #[cfg(target_os = "linux")]
-    let gpu = telecine::Decoder::VaApi;
-    #[cfg(target_os = "macos")]
-    let gpu = telecine::Decoder::VideoToolbox;
-    decoder.decoder() == gpu
+    decoder.decoder() != telecine::Decoder::Cpu
 }
 
 /// Writes a frame of telecine's to the picture the UI draws; its info when a new picture was made.

@@ -8,7 +8,7 @@ mod security;
 mod storage_ui;
 
 use crate::system::i18n::t;
-use crate::player::player_prefs::{CatchUp, DenoiseLevel};
+use crate::player::player_prefs::{CatchUp, DenoiseLevel, VideoDecoder};
 use crate::root::{Root, Route, go};
 use crate::{system::rt, account::session, ui::theme, ui, ui::widgets};
 use gpui::{
@@ -2278,6 +2278,35 @@ impl Render for SettingsPage {
                         pp.fill,
                         vec![(false, t("player_fit")), (true, t("player_fill"))],
                         |fill, _, _| crate::player::player_prefs::update(|p| p.fill = fill),
+                    ),
+                ),
+                row(
+                    tx!("settings_video_decoder", "Video decoding"),
+                    Some(tx!(
+                        "settings_video_decoder_hint",
+                        "Hardware decodes on the graphics card; Software on the processor, which can get around graphics driver problems but works it harder. Applies to the next stream."
+                    )),
+                    segmented(
+                        "video-decoder",
+                        pp.video_decoder,
+                        VideoDecoder::ALL
+                            .iter()
+                            .map(|&d| {
+                                (
+                                    d,
+                                    match d {
+                                        VideoDecoder::Auto => tx!("settings_auto", "Auto"),
+                                        VideoDecoder::Hardware => {
+                                            tx!("settings_decoder_hardware", "Hardware")
+                                        }
+                                        VideoDecoder::Software => {
+                                            tx!("settings_decoder_software", "Software")
+                                        }
+                                    },
+                                )
+                            })
+                            .collect(),
+                        |d, _, _| crate::player::player_prefs::update(|p| p.video_decoder = d),
                     ),
                 ),
                 row(

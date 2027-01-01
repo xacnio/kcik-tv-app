@@ -1,5 +1,5 @@
 //! Video output on Windows: telecine's decoder (on the GPU, on the output's own device), its frames drawn to a
-//! shared D3D11 texture without leaving the GPU.
+//! shared D3D11 texture without leaving the GPU. The CPU's pictures are put in textures on the same device.
 
 use anyhow::{Context, Result};
 use windows::core::Interface;
@@ -41,19 +41,27 @@ fn surface_for(output: &mut Output, size: (u32, u32)) -> Result<Option<SurfaceIn
     Ok(Some(made))
 }
 
-/// telecine's decoder for `codec`, on the output's device.
+/// telecine's decoder for `codec`, on the output's device, as [`crate::VideoDecoding`] asks.
 pub(super) fn decoder(output: &Output, codec: telecine::VideoCodec) -> Result<telecine::VideoDecoder> {
     let raw = output.device.device.as_raw();
     let device = unsafe {
         <windows_telecine::Win32::Graphics::Direct3D11::ID3D11Device as windows_telecine::core::Interface>::from_raw_borrowed(&raw)
     }
     .context("device")?;
-    telecine::VideoDecoder::new(device, codec).map_err(|e| anyhow::anyhow!("{e}"))
+    let kind = match crate::video_decoding() {
+        crate::VideoDecoding::Auto => telecine::Decoder::Auto,
+        crate::VideoDecoding::Hardware => telecine::Decoder::D3d11va,
+        crate::VideoDecoding::Software => telecine::Decoder::Cpu,
+    };
+    let mut decoder = telecine::VideoDecoder::with_decoder(device, codec, kind).map_err(|e| anyhow::anyhow!("{e}"))?;
+    // The CPU's pictures in textures too, drawn as the GPU's are.
+    decoder.set_textures(true);
+    Ok(decoder)
 }
 
-/// Whether the decoder runs on the GPU: always here.
-pub(super) fn hardware(_: &telecine::VideoDecoder) -> bool {
-    true
+/// Whether the decoder runs on the GPU (Auto may hand a stream to the CPU).
+pub(super) fn hardware(decoder: &telecine::VideoDecoder) -> bool {
+    !decoder.is_cpu()
 }
 
 /// Draws a frame of telecine's to the shared surface (before the next `receive`, which may reuse its slot);
@@ -90,7 +98,7 @@ pub(super) fn show_tele(
             size,
         )?);
     }
-    let raw = windows_telecine::core::Interface::as_raw(&frame.texture);
+    let raw = windows_telecine::core::Interface::as_raw(frame.texture.as_ref().context("frame texture")?);
     let texture = unsafe { ID3D11Texture2D::from_raw_borrowed(&raw) }
         .context("frame texture")?
         .clone();

@@ -62,6 +62,8 @@ pub struct PlayerPrefs {
     pub auto_pop_out: bool,
     /// A chosen quality caps Auto, switched while playing without the picture stopping.
     pub dynamic_quality: bool,
+    /// Which decoder streams opened from now on use.
+    pub video_decoder: VideoDecoder,
     /// Where the mini player was dragged to: its gaps to the page's right and bottom edges (px). None: the corner.
     pub mini_place: Option<(f32, f32)>,
     pub captions: bool,
@@ -92,6 +94,29 @@ pub struct PlayerPrefs {
     pub translate_api_model: String,
     /// API keys by engine, sealed by the vault.
     pub translate_keys: std::collections::BTreeMap<String, String>,
+}
+
+/// Who decodes the picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VideoDecoder {
+    /// The graphics card, the processor for what it turns down.
+    #[default]
+    Auto,
+    Hardware,
+    Software,
+}
+
+impl VideoDecoder {
+    pub const ALL: [VideoDecoder; 3] = [VideoDecoder::Auto, VideoDecoder::Hardware, VideoDecoder::Software];
+
+    pub fn player(self) -> kciktv_player::VideoDecoding {
+        match self {
+            VideoDecoder::Auto => kciktv_player::VideoDecoding::Auto,
+            VideoDecoder::Hardware => kciktv_player::VideoDecoding::Hardware,
+            VideoDecoder::Software => kciktv_player::VideoDecoding::Software,
+        }
+    }
 }
 
 /// When captions and local translation go light.
@@ -279,6 +304,7 @@ impl Default for PlayerPrefs {
             fill: false,
             auto_pop_out: false,
             dynamic_quality: true,
+            video_decoder: VideoDecoder::Auto,
             mini_place: None,
             captions: false,
             caption_model: String::new(),
@@ -315,8 +341,11 @@ impl PlayerPrefs {
     }
 }
 
-static PREFS: LazyLock<RwLock<PlayerPrefs>> =
-    LazyLock::new(|| RwLock::new(read().unwrap_or_default()));
+static PREFS: LazyLock<RwLock<PlayerPrefs>> = LazyLock::new(|| {
+    let prefs = read().unwrap_or_default();
+    kciktv_player::set_video_decoding(prefs.video_decoder.player());
+    RwLock::new(prefs)
+});
 
 fn path() -> Option<std::path::PathBuf> {
     Some(crate::system::secret::config_dir()?.join("player.json"))
@@ -353,6 +382,7 @@ pub fn update(change: impl FnOnce(&mut PlayerPrefs)) {
         change(&mut prefs);
         (before, prefs.clone())
     };
+    kciktv_player::set_video_decoding(saved.video_decoder.player());
     count_features(before, &saved);
     save(&saved);
 }

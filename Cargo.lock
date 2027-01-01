@@ -8987,9 +8987,9 @@ dependencies = [
 
 [[package]]
 name = "telecine"
-version = "0.1.2"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4141f10760f9197be5f6da78302233f2b8ad3126bf38954a4c651af8db86f4f5"
+checksum = "47ed7ee9c4a7a8efc04e06713baa0ade0ce9b33bfaf2c30c549a66fc7c3bc7f5"
 dependencies = [
  "block2",
  "cc",
