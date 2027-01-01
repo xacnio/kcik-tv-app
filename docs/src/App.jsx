@@ -847,6 +847,28 @@ const findAsset = (releases, ofApp, match) => {
   return null;
 };
 
+// What's new of a release's notes: the download buttons, install help and commit list that follow it are left to
+// the cards above and the release page.
+const whatsNew = (body = '') => {
+  const text = body.replace(/\r\n/g, '\n');
+  const ends = ['<!-- downloads -->', '\n### First start', '\n---', '\n<details>']
+    .map((cut) => text.indexOf(cut))
+    .filter((i) => i >= 0);
+  return text.slice(0, Math.min(text.length, ...ends)).trim();
+};
+
+const Notes = ({ release }) => {
+  const text = whatsNew(release.body);
+  return (
+    <>
+      {text ? <MarkdownBody>{text}</MarkdownBody> : <p className="text-sm text-muted">No release notes.</p>}
+      <a href={release.html_url} target="_blank" rel="noreferrer" className="link mt-3 inline-flex items-center gap-1 text-[13px]">
+        Full notes on GitHub <ArrowUpRight size={13} />
+      </a>
+    </>
+  );
+};
+
 const MarkdownBody = ({ children }) => (
   <ReactMarkdown
     remarkPlugins={[remarkGfm]}
@@ -932,7 +954,7 @@ const PastVersionItem = ({ release, platform }) => {
             <DownloadSimple size={14} /> {file.name}
           </a>
         )}
-        {release.body ? <MarkdownBody>{release.body}</MarkdownBody> : <p className="text-sm text-muted">No release notes.</p>}
+        <Notes release={release} />
       </div>
     </details>
   );
@@ -972,7 +994,7 @@ const ReleaseNotes = ({ releases }) => {
               {latest.prerelease && <span className="tag h-5 bg-surface-hi px-2 text-[10.5px] text-muted">Beta</span>}
               <span>{formatDate(latest.published_at)}</span>
             </div>
-            {latest.body ? <MarkdownBody>{latest.body}</MarkdownBody> : <p className="text-sm text-muted">No release notes.</p>}
+            <Notes release={latest} />
           </div>
           {past.length > 0 && (
             <details className="group/past mt-6">
