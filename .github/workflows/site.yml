@@ -35,6 +35,8 @@ jobs:
     name: Build Landing Page
     runs-on: ubuntu-latest
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
 
     steps:
       - name: Checkout Code
@@ -77,6 +79,7 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Upload Artifact
+        id: upload
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/dist
@@ -90,14 +93,42 @@ jobs:
     needs: build
 
     steps:
-      # Pages knows a deployment by its build version, the commit: a second deploy of the same commit (a release
-      # made after the last push) changes nothing, and the updates/ manifests stay old. Each run gets its own.
+      # Pages knows a deployment by its build version, which deploy-pages takes from the commit: a second deploy of
+      # the same commit (a release made after the last push) changes nothing, and the updates/ manifests stay old.
+      # So each run deploys with a build version of its own, as deploy-pages does but for that.
       - name: Deploy to GitHub Pages
         id: deployment
         continue-on-error: true
-        uses: actions/deploy-pages@v4
+        uses: actions/github-script@v7
         env:
-          GITHUB_SHA: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+        with:
+          script: |
+            const version = `${context.sha}-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`
+            const { data } = await github.request('POST /repos/{owner}/{repo}/pages/deployments', {
+              ...context.repo,
+              artifact_id: Number(process.env.ARTIFACT_ID),
+              pages_build_version: version,
+              oidc_token: await core.getIDToken(),
+            })
+            const id = data.id || data.status_url?.split('/').pop() || version
+            core.info(`Deployment ${id}`)
+            for (let i = 0; i < 120; i++) {
+              await new Promise(done => setTimeout(done, 5000))
+              const { data: now } = await github.request('GET /repos/{owner}/{repo}/pages/deployments/{id}', {
+                ...context.repo,
+                id,
+              })
+              core.info(now.status)
+              if (now.status === 'succeed') {
+                core.setOutput('page_url', data.page_url)
+                return
+              }
+              if (/^deployment_(failed|perms_error|content_failed|cancelled|lost)$/.test(now.status)) {
+                throw new Error(`Pages deployment: ${now.status}`)
+              }
+            }
+            throw new Error('Pages deployment: no result in 10 minutes')
 
       - name: Deploy to GitHub Pages (by commit)
         id: same_commit
