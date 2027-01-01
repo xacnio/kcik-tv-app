@@ -91,11 +91,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url || steps.same_commit.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
 
     steps:
       # Pages knows a deployment by its build version, which deploy-pages takes from the commit: a second deploy of
       # the same commit (a release made after the last push) changes nothing, and the updates/ manifests stay old.
-      # So each run deploys with a build version of its own, as deploy-pages does but for that.
+      # So each run deploys as deploy-pages does but with a build version of its own. Pages wants a commit there
+      # (any other string is Not Found): a commit of the same tree on top of this one, on no branch.
       - name: Deploy to GitHub Pages
         id: deployment
         continue-on-error: true
@@ -104,7 +109,14 @@ jobs:
           ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
         with:
           script: |
-            const version = `${context.sha}-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`
+            const { data: head } = await github.rest.git.getCommit({ ...context.repo, commit_sha: context.sha })
+            const { data: stamp } = await github.rest.git.createCommit({
+              ...context.repo,
+              message: `Site deploy ${context.runId}.${process.env.GITHUB_RUN_ATTEMPT}`,
+              tree: head.tree.sha,
+              parents: [context.sha],
+            })
+            const version = stamp.sha
             const { data } = await github.request('POST /repos/{owner}/{repo}/pages/deployments', {
               ...context.repo,
               artifact_id: Number(process.env.ARTIFACT_ID),
