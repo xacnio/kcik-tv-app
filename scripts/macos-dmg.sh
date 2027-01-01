@@ -48,7 +48,10 @@ mkdir "$folder"
 cp -R "$app" "$folder/"
 ln -s /Applications "$folder/Applications"
 rm -f "$dmg"
-hdiutil create -volname KCIKTV -srcfolder "$folder" -ov -format UDZO "$dmg"
+# hdiutil's own guess at the size runs short for a large app ("No space left on device"): a fifth more, and room
+# for the file system.
+size_mb="$(du -sm "$folder" | cut -f1)"
+hdiutil create -volname KCIKTV -srcfolder "$folder" -size "$((size_mb + size_mb / 5 + 32))m" -ov -format UDZO "$dmg"
 
 if [ -n "$identity" ]; then
     codesign --force --timestamp --keychain "$keychain" --sign "$identity" "$dmg"
