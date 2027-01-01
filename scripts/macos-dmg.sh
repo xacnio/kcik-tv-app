@@ -32,6 +32,11 @@ if [ -n "${MACOS_CERTIFICATE_BASE64:-}" ]; then
     security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
     identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*) \([0-9A-F]\{40\}\) "Developer ID Application:.*/\1/p' | head -1)"
     [ -n "$identity" ] || fail "MACOS_CERTIFICATE_BASE64 has no valid Developer ID Application certificate."
+    # The helpers and their dylibs first (notarization wants every one signed), then the app.
+    for file in "$app"/Contents/MacOS/*; do
+        [ "$(basename "$file")" = kciktv ] && continue
+        codesign --force --timestamp --options runtime --keychain "$keychain" --sign "$identity" "$file"
+    done
     codesign --force --timestamp --options runtime --keychain "$keychain" --sign "$identity" "$app"
 else
     echo "::warning::No Developer ID certificate in the secrets: the Mac app is signed ad hoc."

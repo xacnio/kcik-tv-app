@@ -204,14 +204,14 @@ fn gave_up(slot: &mut Option<Helper>, message: String) -> anyhow::Error {
 
 fn helper_exe(gpu: bool) -> Option<PathBuf> {
     captions::helper_exe_named(if gpu {
-        "kciktv-translate-cuda.exe"
+        "kciktv-translate-cuda"
     } else {
-        "kciktv-translate.exe"
+        "kciktv-translate"
     })
 }
 
 fn spawn(model: &Path, family: &str, gpu: bool) -> anyhow::Result<Helper> {
-    let exe = helper_exe(gpu).ok_or_else(|| anyhow::anyhow!("kciktv-translate.exe is missing"))?;
+    let exe = helper_exe(gpu).ok_or_else(|| anyhow::anyhow!("the translation helper (kciktv-translate) is missing"))?;
     let mut command = Command::new(exe);
     command
         .stdin(Stdio::piped())

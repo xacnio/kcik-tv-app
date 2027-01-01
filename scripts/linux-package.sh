@@ -21,12 +21,18 @@ esac
 
 target_dir="${CARGO_TARGET_DIR:-target}"
 if [ "$profile" = "debug" ]; then
-    cargo build --locked -p kciktv-desktop
+    build=()
     out="$target_dir/debug"
 else
-    cargo build --release --locked -p kciktv-desktop
+    build=(--release)
     out="$target_dir/release"
 fi
+cargo build "${build[@]}" --locked -p kciktv-desktop
+# The helpers run apart from the app: captions (whisper.cpp; sherpa-onnx's libraries beside it, found through
+# its $ORIGIN rpath) and local translation (llama.cpp).
+for helper in kciktv-captions kciktv-translate; do
+    cargo build "${build[@]}" --locked -p "$helper" --features engine --bin "$helper"
+done
 
 dist="artifacts"
 mkdir -p "$dist"
@@ -40,6 +46,15 @@ install -Dm755 "$out/kciktv" "$stage/usr/bin/kciktv"
 install -Dm644 docs/public/logo.svg "$stage/usr/share/icons/hicolor/scalable/apps/kciktv.svg"
 install -Dm644 apps/desktop/resources/app-icon.png "$stage/usr/share/icons/hicolor/256x256/apps/kciktv.png"
 install -Dm644 LICENSE "$stage/usr/share/doc/kciktv/copyright"
+install -Dm644 apps/desktop/resources/THIRD-PARTY.txt "$stage/usr/share/doc/kciktv/THIRD-PARTY.txt"
+# The helpers and their libraries, where the app looks for them (../lib/kciktv from its bin).
+helpers="$stage/usr/lib/kciktv"
+install -Dm755 "$out/kciktv-captions" "$helpers/kciktv-captions"
+install -Dm755 "$out/kciktv-translate" "$helpers/kciktv-translate"
+for lib in "$out"/libsherpa-onnx-c-api.so "$out"/libonnxruntime.so*; do
+    [ -f "$lib" ] || { echo "$lib is missing (sherpa-onnx's libraries)" >&2; exit 1; }
+    install -m644 "$lib" "$helpers/"
+done
 # Named after the window's class (kciktv, system/app_icon.rs), so docks match the window to it. The app
 # writes no entry of its own when this one is installed.
 mkdir -p "$stage/usr/share/applications"
@@ -64,6 +79,8 @@ description="Live streams, chat, past broadcasts and clips from Kick, with capti
 tarball="$work/KCIKTV"
 mkdir -p "$tarball"
 cp "$stage/usr/bin/kciktv" LICENSE "$tarball/"
+# Next to kciktv here: the app looks beside itself first.
+cp -a "$helpers/." "$tarball/"
 cp -r "$stage/usr/share" "$tarball/share"
 tar -C "$work" -czf "$dist/${name}_$arch.tar.gz" KCIKTV
 echo "packaged $dist/${name}_$arch.tar.gz"
@@ -73,7 +90,9 @@ if command -v dpkg-deb >/dev/null && command -v dpkg-shlibdeps >/dev/null; then
     cp -a "$stage" "$deb"
     mkdir -p "$deb/DEBIAN" "$work/shlibs/debian"
     printf 'Source: kciktv\n\nPackage: kciktv\nArchitecture: any\n' > "$work/shlibs/debian/control"
-    libraries="$(cd "$work/shlibs" && dpkg-shlibdeps -O "$deb/usr/bin/kciktv" | sed -n 's/^shlibs:Depends=//p')"
+    # The helpers' own libraries ship with them: found there, not asked of the system.
+    libraries="$(cd "$work/shlibs" && dpkg-shlibdeps --ignore-missing-info -l"$deb/usr/lib/kciktv" -O \
+        "$deb/usr/bin/kciktv" "$deb"/usr/lib/kciktv/* | sed -n 's/^shlibs:Depends=//p')"
     # GPUI loads Vulkan at run time, so it isn't among the linked libraries.
     depends="${libraries:+$libraries, }libvulkan1"
     cat > "$deb/DEBIAN/control" <<CONTROL
@@ -104,6 +123,9 @@ if command -v rpmbuild >/dev/null; then
     cat > "$top/SPECS/kciktv.spec" <<SPEC
 %global debug_package %{nil}
 %global __os_install_post %{nil}
+# The helpers' libraries ship in /usr/lib/kciktv: neither asked of the system nor offered to it.
+%global __requires_exclude ^lib(sherpa-onnx-c-api|onnxruntime)\\.so
+%global __provides_exclude_from ^/usr/lib/kciktv/.*$
 %define _build_id_links none
 Name: kciktv
 Version: $version

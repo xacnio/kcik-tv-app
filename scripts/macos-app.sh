@@ -10,20 +10,40 @@ profile="${1:-release}"
 # The oldest macOS in Info.plist, and the one the binaries are built for.
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
 
+# The helpers run apart from the app: captions (whisper.cpp; sherpa-onnx's dylibs beside it, found through its
+# @loader_path rpath) and local translation (llama.cpp).
+helpers=(kciktv-captions kciktv-translate)
 if [ "$profile" = "universal" ]; then
     out="target/universal-apple-darwin/release"
     mkdir -p "$out"
     for target in aarch64-apple-darwin x86_64-apple-darwin; do
         cargo build --release --locked --target "$target" -p kciktv-desktop
+        for helper in "${helpers[@]}"; do
+            cargo build --release --locked --target "$target" -p "$helper" --features engine --bin "$helper"
+        done
     done
-    lipo -create -output "$out/kciktv" \
-        target/aarch64-apple-darwin/release/kciktv target/x86_64-apple-darwin/release/kciktv
-elif [ "$profile" = "release" ]; then
-    cargo build --release --locked -p kciktv-desktop
-    out="target/release"
+    arm="target/aarch64-apple-darwin/release"
+    intel="target/x86_64-apple-darwin/release"
+    for binary in kciktv "${helpers[@]}"; do
+        lipo -create -output "$out/$binary" "$arm/$binary" "$intel/$binary"
+    done
+    for lib in "$arm"/*.dylib; do
+        name="$(basename "$lib")"
+        [ -f "$intel/$name" ] || { echo "$name has no Intel build" >&2; exit 1; }
+        lipo -create -output "$out/$name" "$lib" "$intel/$name"
+    done
 else
-    cargo build --locked -p kciktv-desktop
-    out="target/debug"
+    if [ "$profile" = "release" ]; then
+        build=(--release)
+        out="target/release"
+    else
+        build=()
+        out="target/debug"
+    fi
+    cargo build ${build[@]+"${build[@]}"} --locked -p kciktv-desktop
+    for helper in "${helpers[@]}"; do
+        cargo build ${build[@]+"${build[@]}"} --locked -p "$helper" --features engine --bin "$helper"
+    done
 fi
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
@@ -31,7 +51,16 @@ app="target/dist/KCIKTV.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$out/kciktv" "$app/Contents/MacOS/"
+for helper in "${helpers[@]}"; do
+    cp "$out/$helper" "$app/Contents/MacOS/"
+done
+libs=("$out"/libsherpa-onnx-c-api.dylib "$out"/libonnxruntime*.dylib)
+for lib in "${libs[@]}"; do
+    [ -f "$lib" ] || { echo "$lib is missing (sherpa-onnx's libraries)" >&2; exit 1; }
+    cp "$lib" "$app/Contents/MacOS/"
+done
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
+cp apps/desktop/resources/THIRD-PARTY.txt "$app/Contents/Resources/THIRD-PARTY.txt"
 
 # Every icon size macOS asks for, from the 1024 px picture.
 work="$(mktemp -d)"
@@ -71,9 +100,17 @@ PLIST
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 
 identity="${KCIKTV_SIGN_IDENTITY:-}"
+# What's inside first, then the app. Ad hoc the helpers go without the hardened runtime: its library validation
+# wants the dylibs from the same team, and ad hoc signatures have none.
+nested=()
+for file in "$app"/Contents/MacOS/*; do
+    [ "$(basename "$file")" = kciktv ] || nested+=("$file")
+done
 if [ -n "$identity" ]; then
+    codesign --force --timestamp --options runtime --sign "$identity" "${nested[@]}"
     codesign --force --timestamp --options runtime --sign "$identity" "$app"
 else
+    codesign --force --sign - "${nested[@]}"
     # The hardened runtime here too: it keeps other programs from loading a library into the app.
     codesign --force --options runtime --sign - "$app"
 fi

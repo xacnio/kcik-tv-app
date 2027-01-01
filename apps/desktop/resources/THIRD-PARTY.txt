@@ -1,0 +1,12 @@
+KCIKTV's captions and translation helpers include these projects. Their licences apply to them.
+
+whisper.cpp and ggml: MIT License, Copyright (c) 2023-2024 The ggml authors
+  https://github.com/ggml-org/whisper.cpp
+llama.cpp: MIT License, Copyright (c) 2023-2024 The ggml authors
+  https://github.com/ggml-org/llama.cpp
+sherpa-onnx: Apache License 2.0, Copyright (c) Xiaomi Corporation
+  https://github.com/k2-fsa/sherpa-onnx
+ONNX Runtime: MIT License, Copyright (c) Microsoft Corporation
+  https://github.com/microsoft/onnxruntime
+Microsoft Visual C++ runtime (Windows): redistributed under the Microsoft Visual Studio licence terms
+  https://visualstudio.microsoft.com/license-terms/

@@ -223,21 +223,22 @@ fn light_model() -> Option<&'static proto::Model> {
         .find(|m| crate::player::models::Pack::Speech(m).installed())
 }
 
-/// The helper builds next to the app: the CUDA one and the CPU one.
+/// A helper program shipped with the app, by its name without `.exe`: next to the app (Windows, the macOS
+/// bundle), or in `lib/kciktv` beside the app's `bin` (the Linux packages, with the libraries it loads).
 pub(crate) fn helper_exe_named(name: &str) -> Option<PathBuf> {
-    let path = std::env::current_exe().ok()?.parent()?.join(name);
-    path.is_file().then_some(path)
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    [dir.join(&file), dir.join("../lib/kciktv").join(&file)]
+        .into_iter()
+        .find(|path| path.is_file())
 }
 
 fn helper_exe(gpu: bool) -> Option<PathBuf> {
-    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-    let name = if gpu {
-        "kciktv-captions-cuda.exe"
+    helper_exe_named(if gpu {
+        "kciktv-captions-cuda"
     } else {
-        "kciktv-captions.exe"
-    };
-    let path = dir.join(name);
-    path.is_file().then_some(path)
+        "kciktv-captions"
+    })
 }
 
 /// Whether a GPU build of the helper ships with the app (looked up once: it asks the disk).
@@ -606,7 +607,7 @@ fn spawn(
     instant: Option<proto::Instant>,
     alone: Option<&str>,
 ) -> anyhow::Result<Helper> {
-    let exe = helper_exe(gpu).ok_or_else(|| anyhow::anyhow!("kciktv-captions.exe is missing"))?;
+    let exe = helper_exe(gpu).ok_or_else(|| anyhow::anyhow!("the captions helper (kciktv-captions) is missing"))?;
     let mut command = Command::new(&exe);
     command
         .stdin(Stdio::piped())
