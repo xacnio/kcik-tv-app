@@ -196,7 +196,7 @@ impl AboutPage {
 }
 
 impl Render for AboutPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let status = updater::status();
 
         let header = theme::glass_card_r(theme::R_PANEL + 4.)
@@ -420,7 +420,7 @@ impl Render for AboutPage {
             .update
             .as_ref()
             .and_then(|u| u.body.clone())
-            .filter(|b| !b.trim().is_empty())
+            .filter(|b| !updater::notes_text(b).is_empty())
         {
             updates.push(
                 div()
@@ -434,13 +434,12 @@ impl Render for AboutPage {
                     .border_1()
                     .border_color(theme::edge())
                     .child(widgets::caps_label(t("about_release_notes")))
-                    .child(
-                        div()
-                            .pt(px(6.))
-                            .text_sm()
-                            .text_color(theme::muted())
-                            .child(notes),
-                    )
+                    .child(div().pt(px(6.)).child(updater::notes_view(
+                        "about-release-notes",
+                        &notes,
+                        window,
+                        cx,
+                    )))
                     .into_any_element(),
             );
         }

@@ -9,7 +9,7 @@ use crate::root::{Root, Route, go};
 use crate::{system::rt, ui::theme, ui, ui::widgets};
 use gpui::{
     AnyElement, App, Corner, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled,
-    WeakEntity, div, prelude::*, px,
+    WeakEntity, Window, div, prelude::*, px,
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::popover::Popover;
@@ -365,7 +365,7 @@ fn note_version(s: &mut State) {
         Some(_)
             if s.current
                 .as_ref()
-                .is_some_and(|r| r.body.as_deref().is_some_and(|b| !b.trim().is_empty())) =>
+                .is_some_and(|r| r.body.as_deref().is_some_and(|b| !notes_text(b).is_empty())) =>
         {
             s.whats_new = true
         }
@@ -577,6 +577,41 @@ fn mb(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / 1_048_576.)
 }
 
+/// A release's notes as the app shows them: its "What's new", without the title line (the app names the
+/// version itself), the first-start help and the commit list.
+pub fn notes_text(body: &str) -> String {
+    let body = body.replace("\r\n", "\n");
+    let mut end = body.len();
+    for cut in ["\n### First start", "\n<details>", "\n<!-- downloads -->"] {
+        if let Some(i) = body.find(cut) {
+            end = end.min(i);
+        }
+    }
+    let text = body[..end].trim();
+    let text = match text.split_once('\n') {
+        Some((first, rest)) if first.starts_with("## ") => rest.trim(),
+        None if text.starts_with("## ") => "",
+        _ => text,
+    };
+    text.to_string()
+}
+
+/// [`notes_text`] drawn as Markdown.
+pub fn notes_view(id: &str, body: &str, window: &mut Window, cx: &mut App) -> AnyElement {
+    gpui_component::text::TextView::markdown(
+        SharedString::from(id.to_string()),
+        notes_text(body),
+        window,
+        cx,
+    )
+    .text_sm()
+    .text_color(theme::muted())
+    .w_full()
+    .min_w_0()
+    .style(gpui_component::text::TextViewStyle::default().paragraph_gap(gpui::rems(0.5)))
+    .into_any_element()
+}
+
 static SHORT: AtomicBool = AtomicBool::new(false);
 
 /// The top bar is short of room: the update banner names only the version.
@@ -637,7 +672,7 @@ pub fn banner(root: WeakEntity<Root>, _cx: &mut App) -> Option<AnyElement> {
                         mark_seen();
                     }
                 })
-                .content(move |_, _, cx| {
+                .content(move |_, window, cx| {
                     let popover = cx.entity();
                     let url = release.html_url.clone();
                     widgets::pop_in(
@@ -686,7 +721,12 @@ pub fn banner(root: WeakEntity<Root>, _cx: &mut App) -> Option<AnyElement> {
                                     .overflow_y_scroll()
                                     .text_sm()
                                     .text_color(theme::muted())
-                                    .child(release.body.clone().unwrap_or_default()),
+                                    .child(notes_view(
+                                        "whats-new-notes",
+                                        release.body.as_deref().unwrap_or_default(),
+                                        window,
+                                        cx,
+                                    )),
                             )
                             .child(
                                 div()
@@ -866,6 +906,14 @@ pub fn banner(root: WeakEntity<Root>, _cx: &mut App) -> Option<AnyElement> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notes_keep_only_whats_new() {
+        let body = "## KCIKTV Desktop 1.0.1\r\n\r\n### What's new\r\n- **Lighter**\r\n\r\n### First start\r\n- setup\r\n\r\n<details>\r\n- fix(x): y\r\n</details>";
+        assert_eq!(notes_text(body), "### What's new\n- **Lighter**");
+        assert_eq!(notes_text("## KCIKTV Desktop 1.0.1"), "");
+        assert_eq!(notes_text("- just a line"), "- just a line");
+    }
 
     #[test]
     fn versions() {
